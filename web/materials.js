@@ -79,7 +79,7 @@ export function materials(state,refresh,event){
       refresh()
     }
     const inline=document.querySelector('[data-load="'+i+'"]')
-    return {row,button,inline,bar:row.querySelector('progress'),value:row.querySelector('span')}
+    return {row,button,inline,meter:inline.querySelector('progress'),bar:row.querySelector('progress'),value:row.querySelector('span')}
   })
   swap.onclick=()=>bins[1].button.click()
   for(const btn of root.querySelectorAll('[data-fill]')){
@@ -107,7 +107,7 @@ export function materials(state,refresh,event){
     if(empty)colors[0]=1
     const highest=Math.max(...colors)
     const cart=frameCart(state)
-    const key=[cart.height,cart.held,state.mass,...colors,...state.bins,...state.recovered,...state.pending,state.plan,state.exchange,state.delivery].join('/')
+    const key=[cart.height,cart.held,state.glassSheets,state.mass,...colors,...state.bins,...state.recovered,...state.pending,state.plan,state.exchange,state.delivery].join('/')
     if(key!==prev){
       prev=key
       announce(cart)
@@ -116,7 +116,7 @@ export function materials(state,refresh,event){
       for(const el of root.querySelectorAll('select,[data-fill]'))el.disabled=state.delivery||state.exchange>=0
       Array.from(lamps.children).forEach((el,i)=>el.classList.toggle('lit',highest===i))
       root.querySelector('.recovery-total b').textContent=kg(sum(state.recovered))
-      bins.forEach(({row,value,bar,button,inline},i)=>{
+      bins.forEach(({row,value,bar,button,inline,meter},i)=>{
         const current=state.bins[i],{limit,name}=outlets[i]
         const severity=i===1?cart.severity:level(current,limit)
         if(i!==1&&severity&&row.dataset.level!==String(severity))event(lights[severity]+' · '+name)
@@ -127,8 +127,18 @@ export function materials(state,refresh,event){
         value.textContent=readout+(pending?' · '+kg(pending)+' waiting':'')
         // Show the more constrained of weight and usable stack height.
         const fraction=i===1?Math.max(current/limit,cart.height/frameLimit):current/limit
-        bar.value=fraction*limit
-        if(i===1)bar.setAttribute('aria-valuetext',readout)
+        // Round down so a nearly full receiver never reads 100% before the stop.
+        const pct=Math.min(100,Math.floor(fraction*1000+1e-8)/10)
+        const percent=(fraction>0&&!pct?'<0.1':pct)+'%'
+        const heightLimited=i===1&&cart.height/frameLimit>current/limit
+        const fill=(heightLimited?'Height · ':'')+percent
+        const description=lights[severity]+' · '+fill+' · '+readout
+        for(const el of [bar,meter]){
+          el.value=fraction*limit
+          el.setAttribute('aria-valuetext',description)
+        }
+        meter.nextElementSibling.textContent=fill
+        inline.title=name+' · '+description
         inline.dataset.level=severity
         inline.querySelector('strong').textContent=readout
         button.disabled=!current||state.delivery||state.exchange>=0

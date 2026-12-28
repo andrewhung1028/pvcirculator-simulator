@@ -20,10 +20,11 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     button.innerHTML='<span>'+number(i)+'</span><b>'+s.short+'</b><em></em>'+icon('next',15)+'<span class="process-step"></span><small></small>'
     const detail=button.querySelector('small')
     detail.className='station-detail'
-    outlets.forEach(({station},k)=>{
+    outlets.forEach(({station,name,limit},k)=>{
       if(station!==i)return
       const label=['Junction box bag','Frame cart','Cyclone','Filter','Cyclone · Cell powder','Filter · EVA & copper','Glass pallet'][k]
-      detail.innerHTML+='<span data-load="'+k+'"><span>'+label+'</span><strong></strong></span>'
+      detail.innerHTML+=`<span data-load="${k}"><span>${label}</span><strong></strong>
+        <span class="fill-meter"><progress value="0" max="${limit}" aria-label="${name}"></progress><span></span></span></span>`
     })
     button.title='View '+s.title
     button.onclick=()=>state.focus===i?overview():select(i)
@@ -306,7 +307,9 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const done=times.at(-1)>=i+1,active=slot>=0
       row.dataset.level=colors[i]
       row.title=lights[colors[i]]+' · View '+stops[i].title
-      const text=changing&&outlets[state.exchange].station===i?'Changing':colors[i]?lights[colors[i]]:done?'Done':active?(run?state.pallet?'P'+number(count+slot):'Running':status):'Idle'
+      // Only the affected receiver carries the alarm. Other stations are on hold.
+      const localStatus=changing||status==='Danger'||status==='Held'?'Held':status
+      const text=changing&&outlets[state.exchange].station===i?'Changing':colors[i]?lights[colors[i]]:done?'Done':active?(run?state.pallet?'P'+number(count+slot):'Running':localStatus):'Idle'
       row.classList.toggle('now',active)
       row.classList.toggle('done',done)
       if(row.getAttribute('aria-pressed')!==String(focus===i))row.setAttribute('aria-pressed',String(focus===i))
