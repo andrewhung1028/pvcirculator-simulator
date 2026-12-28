@@ -23,7 +23,7 @@ function refresh(){
   const {plan,plus,focus,shell,run,loop,speed,time}=state
   document.body.classList.toggle('focused',focus>=0)
   $('heading').hidden=focus>=0
-  $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&innerWidth>=720)
+  $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&$('booking').hidden&&innerWidth>=720)
   $('bags')?.setAttribute('aria-pressed',String(scene?.cam.view==='bags'))
   $('tip').hidden=focus>=0
   const {version,label}=modelFor(state)
@@ -203,7 +203,32 @@ function help(){
   <button id="again">Reset demonstration</button></div>`)
   $('again').onclick=()=>{dialog.close();reset()}
 }
-const client=customer({state,reset,select,overview,refresh})
+// Booking and the PLC share a single side column. Swapping panels leaves
+// the current camera, playback and unsent form fields intact.
+let restorePLC=false
+function setBooking(open){
+  $('booking').hidden=!open
+  $('book').setAttribute('aria-expanded',String(open))
+  document.body.classList.toggle('with-booking',open)
+  refresh()
+}
+function openBooking(){
+  if(dialog.open)dialog.close()
+  if($('booking').hidden){
+    restorePLC=!$('hmi').hidden
+    if(restorePLC)plc.show(false)
+    setBooking(true)
+  }
+  $('booking-title').focus({preventScroll:true})
+}
+function closeBooking(){
+  setBooking(false)
+  $('booking-body').replaceChildren()
+  if(restorePLC)plc.show(true)
+  $('book').focus({preventScroll:true})
+}
+$('booking-close').onclick=closeBooking
+const client=customer({state,reset,select,openBooking,closeBooking})
 const tours=guided({state,getScene:()=>scene,select,overview,refresh})
 function page(name){
   if(document.body.classList.contains('following')&&!['guide','help'].includes(name)){notify('Leave the guided tour to explore independently.');return}
@@ -223,7 +248,12 @@ $('menu').onclick=()=>{
 $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
-  if(dialog.open||document.body.classList.contains('following'))return
+  if(dialog.open)return
+  if(e.key==='Escape'&&!$('booking').hidden){
+    closeBooking()
+    return
+  }
+  if(document.body.classList.contains('following'))return
   if(e.key==='Escape'&&e.target.closest('#hmi,#hmi-divider,#plc-toggle')){
     $('hmi-close').click()
     return
@@ -254,7 +284,9 @@ function frame(now){
   }
   requestAnimationFrame(frame)
 }
-plc=consolePanel({state,refresh,play,reset,select,overview})
+plc=consolePanel({state,refresh,play,reset,select,overview,beforeOpen(){
+  if(!$('booking').hidden)setBooking(false)
+}})
 plc.init()
 requestAnimationFrame(frame)
 createScene($('stage'),pins).then(s=>{

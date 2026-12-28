@@ -484,3 +484,47 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   #card .cardnum{font-size:12px}
   #card #bags svg{display:none}
 }
+
+/* The booking form scrolls within its own column, independently of the line. */
+.with-booking #exhibit{grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
+.with-booking main{--m:2.1vw;container-type:inline-size}
+.with-booking #book{display:none}
+#booking{
+  min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;container-type:inline-size;
+  background:white;border-left:1px solid var(--line);scrollbar-width:thin;scroll-padding-top:76px
+}
+#booking .dialoghead{padding:15px 14px 15px 5cqw;gap:6px}
+#booking-title{font-size:clamp(17px,5.5cqw,23px);outline:none}
+#booking-close{padding:0;min-width:36px;min-height:36px}
+#booking-close:hover{background:var(--soft)}
+#booking-body{padding:clamp(14px,5cqw,26px);font-size:14px;overflow-wrap:anywhere}
+#booking-body p{color:var(--grey)}
+#booking-body .note a{white-space:nowrap}
+#booking-body .stack{gap:16px;grid-template-columns:minmax(0,1fr)}
+#booking-body label{min-width:0}
+#booking-body :is(input:not([type=checkbox]),select,textarea){max-width:100%;min-width:0}
+#booking-body button.primary{min-height:46px}
+#booking #selected button{max-width:100%}
+@container (max-width:360px){
+  #visit>.row:not(#selected){display:grid;grid-template-columns:minmax(0,1fr)}
+  #booking-body .stack{gap:12px}
+  #booking-body button{white-space:normal}
+}
+@media(max-width:1023px){
+  .with-booking #exhibit{grid-template-columns:minmax(0,1fr);grid-template-rows:42% 58%}
+  .with-booking footer,.with-booking :is(#tools,#tip,#active,#card,#sub){display:none}
+  .with-booking main{--m:12px}
+  .with-booking #heading{top:12px}
+  .with-booking #heading h1{font-size:21px}
+  .with-booking #mode{top:9px}
+  .with-booking #views{left:12px;bottom:8px;transform:none}
+  .with-booking #views button{width:31px}
+  #booking{border-left:0;border-top:1px solid var(--line)}
+  #booking .dialoghead{padding:8px 14px 8px 18px}
+  #booking-body{padding:16px 18px calc(24px + env(safe-area-inset-bottom))}
+  #booking-body :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+}
+@media(min-width:640px) and (max-width:1023px) and (orientation:landscape){
+  .with-booking #exhibit{grid-template-columns:minmax(0,1fr) minmax(280px,36%);grid-template-rows:minmax(0,1fr)}
+  #booking{border-left:1px solid var(--line);border-top:0}
+}

@@ -7,7 +7,7 @@ const activity=['Feeding panel','Measuring panel','Removing junction box','Remov
 
 // This console is a second view of the public playback state. No device,
 // engineering or network interface is needed for any of the controls.
-export function consolePanel({state,refresh,play,reset,select,overview}){
+export function consolePanel({state,refresh,play,reset,select,overview,beforeOpen}){
   const panel=$('hmi'),toggle=$('plc-toggle'),divider=$('hmi-divider')
   const wide=matchMedia('(min-width:1024px)')
   const log=$('hmi-events')
@@ -27,7 +27,8 @@ export function consolePanel({state,refresh,play,reset,select,overview}){
     if(log.children.length>60)log.lastChild.remove()
   }
   function show(open){
-    if(!open)release()
+    if(open)beforeOpen()
+    else release()
     visiblePhase=-1
     panel.hidden=divider.hidden=!open
     document.body.classList.toggle('with-plc',open)

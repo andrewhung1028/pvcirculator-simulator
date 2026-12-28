@@ -12,7 +12,7 @@ const atDate=value=>new Date(value).toLocaleDateString('en-US',{dateStyle:'mediu
 const choice=(name,label,value=false)=>`<label class="row"><input type="checkbox" id="${name}" ${value?'checked':''}>${label}</label>`
 const media=url=>!url?'':url.endsWith('.mp4')?`<video controls muted playsinline class="media" src="${esc(url)}"></video>`:`<img class="media" src="${esc(url)}" alt="Delivery progress">`
 
-export function customer({state,reset,select,overview}){
+export function customer({state,reset,select,openBooking,closeBooking}){
   let token=fragment.get('mou')||sessionStorage.getItem('pass'),grant=null
   function clear(){
     sessionStorage.removeItem('pass')
@@ -101,7 +101,12 @@ export function customer({state,reset,select,overview}){
     update(selected)
   }
   function visit(){
-    show('Book a California tour',`<form class="stack" id="visit">
+    openBooking()
+    const body=$('booking-body')
+    if(body.childElementCount)return
+    $('booking').scrollTop=0
+    $('booking-title').textContent='Book a California tour'
+    body.innerHTML=`<form class="stack" id="visit">
       <p>Request a machine trial for February 22–28, 2027. A sales representative will confirm availability by email.</p>
       <label>Full name<input name="name" autocomplete="name" required maxlength="120"></label>${companyFields}
       <div class="row"><label>Preferred date<select name="day" required><option value="">Choose a day</option>
@@ -110,8 +115,8 @@ export function customer({state,reset,select,overview}){
       <label>Panels for your trial (optional)<input id="search" maxlength="100" type="search" autocomplete="off" placeholder="Search brand or model, e.g. CS6"></label>
       <div id="models" hidden></div><div class="row" id="selected"></div>
       <label>Trial notes (optional)<textarea name="note" maxlength="1200" rows="2" placeholder="Panel condition, models or questions"></textarea></label>
-      ${privacy}<button class="primary">Request a visit ${icon('right')}</button></form>`)
-    const selected=new Set()
+      ${privacy}<button class="primary">Request a visit ${icon('right')}</button></form>`
+    const form=$('visit'),selected=new Set()
     const search=$('search'),models=$('models'),chips=$('selected')
     function render(){
       chips.innerHTML=[...selected].map(m=>`<button type="button" title="Remove panel">${esc(m)} ${icon('close',14)}</button>`).join('')
@@ -146,11 +151,15 @@ export function customer({state,reset,select,overview}){
     submit('visit',async data=>{
       const res=await api('visit',{...data,models:[...selected]})
       activate(res)
-      show('Visit requested',`<div class="stack"><p>We received your preference for <b>${atDate(data.day)} at ${esc(data.time)} Pacific time</b>. Your appointment is pending confirmation by email.</p>
+      if(!form.isConnected)return
+      $('booking-title').textContent='Visit requested'
+      body.innerHTML=`<div class="stack"><p>We received your preference for <b>${atDate(data.day)} at ${esc(data.time)} Pacific time</b>. Your appointment is pending confirmation by email.</p>
         <p class="note">Request ${esc(res.id.slice(0,8))}</p>
-        <button id="compare" class="primary">Compare configurations</button><button id="done">Back to the line</button></div>`)
-      $('done').onclick=()=>dialog.close()
-      $('compare').onclick=configure
+        <button id="visit-compare" class="primary">Compare configurations</button><button id="done">Back to the line</button></div>`
+      $('booking').scrollTop=0
+      if(!$('booking').hidden)$('booking-title').focus({preventScroll:true})
+      $('done').onclick=closeBooking
+      $('visit-compare').onclick=()=>{closeBooking();configure()}
     })
   }
   async function question(i){

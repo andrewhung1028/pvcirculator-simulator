@@ -59,7 +59,7 @@
   <div id="tourline" hidden></div>
   <svg id="ink" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
   <div id="tip"><i data-ico="mouse"></i> Drag to rotate <span>·</span> Scroll to zoom</div>
-  <button id="book" class="primary"><i data-ico="calendar"></i>Book a tour<i data-ico="arrow"></i></button>
+  <button id="book" class="primary" aria-controls="booking" aria-expanded="false"><i data-ico="calendar"></i>Book a tour<i data-ico="arrow"></i></button>
   <article id="card" hidden></article>
   <div id="message" role="status" hidden></div>
 </main>
@@ -98,6 +98,13 @@
   <div id="hmi-stations"></div>
   <ol id="hmi-events" hidden></ol>
   <div class="hmi-note"><button id="hmi-help" aria-label="PLC operating guide"><i data-ico="help"></i>Guide</button><span>Simulation only · No machine control</span></div>
+</aside>
+<aside id="booking" aria-labelledby="booking-title" hidden>
+  <div class="dialoghead">
+    <h2 id="booking-title" tabindex="-1">Book a California tour</h2>
+    <button id="booking-close" aria-label="Close booking"><i data-ico="close"></i></button>
+  </div>
+  <div id="booking-body"></div>
 </aside>
 </div>
 <footer>
