@@ -353,6 +353,14 @@ body{grid-template-columns:minmax(0,1fr)}
 #hmi-stations button svg{color:#ababab}
 #hmi-events{list-style:none;margin:0;padding:0 var(--pad);font-size:13px}
 #hmi-events li{padding:13px 0;display:flex;gap:14px;border-bottom:1px solid var(--edge)}
+#hmi-events details{flex:1;min-width:0}
+#hmi-events summary{cursor:pointer;line-height:1.45}
+#hmi-events summary::marker{color:var(--gold)}
+#hmi-events table{width:100%;font-size:12px;font-variant-numeric:tabular-nums;border-collapse:collapse}
+#hmi-events caption{text-align:left;color:var(--quiet);padding:10px 0 6px}
+#hmi-events :is(td,th){text-align:right;padding:4px 0 4px 4px;white-space:nowrap;border-bottom:1px solid var(--edge)}
+#hmi-events :is(td,th):first-child{text-align:left;padding-left:0;white-space:normal}
+@container (max-width:345px){#hmi-events li:has(details[open]){flex-direction:column;gap:5px}}
 #hmi-events time{color:var(--quiet);font-variant-numeric:tabular-nums}
 .hmi-note{gap:7px;padding:6px var(--pad);color:var(--quiet);font-size:12px;margin-top:auto}
 .hmi-note svg{width:15px}

@@ -1,4 +1,4 @@
-import {timing,stageTicks,stagePosition,feedWindow,recordExit,clockState,elapsedAt} from './timing.js'
+import {timing,stageTicks,stagePosition,panelTiming,newTimingSeed,recordExit,clockState,elapsedAt} from './timing.js'
 import {blocked,collect,checkFrameDrop} from './recovery.js'
 // One station index drives camera targets, PLC phases, cards and tour navigation.
 export const stops = [
@@ -54,11 +54,12 @@ export function seek(t,plan){
 // measurement, leaving the preceding sheet free to continue downstream.
 export const palletSize=20
 const pickup=.5
-export function beginBatch(state,size=palletSize){
+export function beginBatch(state,size=palletSize,timingSeed=newTimingSeed()){
   // Resume a preview in place, but never carry a finished run into a new batch.
   const time=state.time<7?state.time:0
+  const elapsed=time?elapsedAt(panelTiming(timing(state.plan,state.lengthMm),timingSeed,0,0),time):0
   fractions.delete(state)
-  Object.assign(state,{...clockState(),time,elapsed:elapsedAt(timing(state.plan,state.lengthMm),time),batch:size,pallet:Math.min(size,palletSize),baseCount:0,count:0,tail:[]})
+  Object.assign(state,{...clockState(),timingSeed,time,elapsed,batch:size,pallet:Math.min(size,palletSize),baseCount:0,count:0,tail:[]})
 }
 
 export function panelTimes(state){
@@ -95,18 +96,30 @@ export function palletLift({size,index,time}){
 // Centisecond steps keep handoffs exact at every speed. A busy receiving
 // station holds the sender at its transfer point, while other stations run.
 const fractions=new WeakMap()
+// Cache only the current pallet, never the whole order. Profiles move with
+// the panel when the head of the pipeline finishes or pauses for service.
+const schedules=new WeakMap()
+function currentPallet(state){
+  const standard=timing(state.plan,state.lengthMm)
+  const {timingSeed,baseCount=0,pallet}=state
+  const saved=schedules.get(state)
+  if(saved&&saved.standard===standard&&saved.timingSeed===timingSeed&&saved.baseCount===baseCount&&saved.pallet===pallet)return saved.profiles
+  const profiles=Array.from({length:pallet||1},(_,i)=>panelTiming(standard,timingSeed,baseCount+i,i))
+  schedules.set(state,{standard,timingSeed,baseCount,pallet,profiles})
+  return profiles
+}
 export function tickLine(state,seconds){
-  const profile=timing(state.plan,state.lengthMm)
+  const profiles=currentPallet(state)
   const ticks=seconds*100+(fractions.get(state)||0)
   fractions.set(state,ticks-Math.floor(ticks))
   let completed=0
-  for(let i=0;i<Math.floor(ticks)&&state.run;i++)completed+=advanceLine(state,profile)
+  for(let i=0;i<Math.floor(ticks)&&state.run;i++)completed+=advanceLine(state,profiles)
   return completed
 }
-function move(t,prior,profile,index,base){
+function move(t,prior,profile){
   const i=Math.floor(t)
   if(i>=7)return 7
-  const window=i?profile.windows[i]:feedWindow(profile,index,base)
+  const window=profile.windows[i]
   const total=window.at(-1)[1],at=stageTicks(window,t-i)
   let receiver=i+1
   while(receiver<7&&!profile.durations[receiver])receiver++
@@ -114,12 +127,20 @@ function move(t,prior,profile,index,base){
   if(at+1>=total)return receiver
   return i+stagePosition(window,at+1)
 }
-function advanceLine(state,profile){
+// Use the same handoff check for PLC explanations as for actual motion.
+export function waitingFor(state,times,slot){
+  if(!state.batch||!slot)return -1
+  const t=times[slot],prior=times[slot-1]
+  const profile=currentPallet(state)[state.count-state.baseCount+slot]
+  if(!profile||move(t,prior,profile)!==t)return -1
+  return phase(prior,state.plan)
+}
+function advanceLine(state,profiles){
   if(state.delivery||state.resumeRequired||state.exchange>=0||blocked(state)){state.run=state.stepping=false;return 0}
   const {time,loop,stepping,batch,draining,count,baseCount=0}=state
   const index=batch?count-baseCount:0
-  const next=move(time,Infinity,profile,index,baseCount)
-  const tail=(state.tail||[]).map((t,i)=>move(t,i?state.tail[i-1]:time,profile,index+i+1,baseCount))
+  const next=move(time,Infinity,profiles[index])
+  const tail=(state.tail||[]).map((t,i)=>move(t,i?state.tail[i-1]:time,profiles[index+i+1]))
   // Block the whole set before any of its rails are released.
   const entering=(from,to)=>from<4&&to>=3
   if((entering(time,next)||tail.some((t,i)=>entering(state.tail[i],t)))&&!checkFrameDrop(state))return 0
@@ -127,8 +148,9 @@ function advanceLine(state,profile){
   if(Math.floor(next)!==Math.floor(time))collect(state,time,next)
   tail.forEach((t,i)=>{if(Math.floor(t)!==Math.floor(state.tail[i]))collect(state,state.tail[i],t)})
   const last=tail.at(-1)??next
+  const feeding=profiles[index+tail.length]
   if(loop&&!draining&&count+tail.length+1<baseCount+state.pallet&&
-    (last>=2||last>=1&&stageTicks(profile.windows[1],last-1)>=profile.release))tail.push(pickup)
+    (last>=2||last>=1&&stageTicks(feeding.windows[1],last-1)>=feeding.release))tail.push(pickup)
   state.time=next
   if(stepping&&phase(next,state.plan)!==phase(time,state.plan))state.run=state.stepping=false
   if(next>=7){

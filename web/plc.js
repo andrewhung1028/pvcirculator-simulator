@@ -1,11 +1,11 @@
-import {timingLength,timing} from './timing.js'
+import {timingLength,timing,panelTiming} from './timing.js'
 import {actionAt} from './sequence.js'
 import {bindModel} from './recipe.js'
 import {modelName} from './models.js'
 import {$,icon,show as openDialog,dialog} from './ui.js'
 import {materials} from './materials.js'
 import {outlets,lights,blocked,frameCart,yieldKg} from './recovery.js'
-import {available,phase,stops,palletView,panelTimes,beginBatch,palletSize} from './process.js'
+import {available,phase,stops,palletView,panelTimes,waitingFor,beginBatch,palletSize} from './process.js'
 
 const number=i=>String(i+1).padStart(2,'0')
 
@@ -30,12 +30,36 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     $('hmi-stations').append(button)
     return button
   })
+  function panelReport(label,index){
+    const standard=timing(state.plan,state.lengthMm)
+    const base=panelTiming(standard,0,index,index%palletSize).durations
+    const work=panelTiming(standard,state.timingSeed,index,index%palletSize).durations
+    const details=document.createElement('details')
+    const summary=document.createElement('summary')
+    summary.textContent=label
+    details.append(summary)
+    const table=document.createElement('table')
+    table.innerHTML='<caption>Simulated work, excluding waits</caption><thead><tr><th>Station</th><th>Work</th><th>vs. std.</th></tr></thead>'
+    const body=table.createTBody()
+    stops.forEach(({short},i)=>{
+      if(!available(i,state.plan))return
+      // On pre-stripped layouts the direct transfer is part of infeed.
+      const transfer=i===0&&!available(1,state.plan)?work[1]:0
+      const diff=work[i]-base[i]
+      const row=body.insertRow()
+      row.insertCell().textContent=short
+      row.insertCell().textContent=((work[i]+transfer)/100).toFixed(2)+' s'
+      row.insertCell().textContent=(diff>0?'+':'')+(diff/100).toFixed(2)+' s'
+    })
+    details.append(table)
+    return details
+  }
   function event(text){
     const li=document.createElement('li'),time=document.createElement('time')
     time.textContent=new Date().toLocaleTimeString('en-GB',{hour12:false})
     li.append(time,text)
     log.prepend(li)
-    if(log.children.length>60)log.lastChild.remove()
+    if(log.children.length>180)log.lastChild.remove()
   }
   function show(open){
     if(open)beforeOpen()
@@ -103,7 +127,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const pass=ready&&valid&&total<=1000&&!oversized
       const length=model()?.length,mm=timingLength(length)
       const note=length&&mm===Math.round(length)?'Length-based estimate':'Reference timing'
-      $('timing-info').textContent=note+' · '+mm+' mm · First sheet '+(timing(state.plan,mm).total/100).toFixed(2)+' s'
+      $('timing-info').textContent=note+' · '+mm+' mm · First sheet estimate '+(timing(state.plan,mm).total/100).toFixed(2)+' s'
       const result=$('feed-check')
       result.textContent=(!valid?'Enter a positive whole number and a valid weight':
         oversized?'One frame set exceeds the cart limit':
@@ -152,6 +176,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     <p><b>04 Frame</b> checks both the estimated pile height and cart weight. Level frames to reduce the height without removing weight. If leveling cannot make room, the system calls an AGV automatically. Glass pallets are also exchanged automatically. Press Resume after a hold.</p>
     <p>These demo thresholds and weight splits are illustrative. Change pauses the line. The AGV exchanges the frame cart and glass pallet. An operator uses an electric pallet truck to change bags. The total is preserved. Reset clears all weights.</p>
     <p>Run time follows simulated production seconds. First sheet includes pallet delivery. Last interval measures the time between successive outputs. Parallel stations can work on different panels. User pauses are excluded.</p>
+    <p>Batch timing varies by panel and station. Open a completed panel in <b>Event log</b> to compare simulated work times with the standard recipe. Transfer waits affect delivery intervals but are excluded from station work times.</p>
     <p>The bottom timeline is for quick previews outside a batch. All readings are simulated.</p></div>`)
   $('hmi-run').onclick=()=>{
     if(!state.resumeRequired&&!state.batch&&!state.run&&(state.time===0||state.time===7))recipe(true)
@@ -230,14 +255,20 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     if(mode!==lastMode)event(mode+' selected')
     if(speed!==lastSpeed)event('Speed set to '+speed+'×')
     if(loop!==lastLoop)event('Continuous feed '+(loop?'on':'off'))
-    if(count>lastCount)event('Panel '+count+' completed · '+((state.interval||state.firstExit)/100).toFixed(2)+' s'+(state.interval?' since previous':' to first sheet'))
+    if(count>lastCount){
+      const label='Panel '+count+' completed · '+((state.interval||state.firstExit)/100).toFixed(2)+' s'+(state.interval?' since previous':' to first sheet')
+      event(state.timingSeed?panelReport(label,count-1):label)
+    }
     if(status!==previous||current!==previousPhase||count!==lastCount){
       if(status!=='Complete')event(status+' · '+number(current)+' '+stops[current].short)
     }
     lastSpeed=speed;lastLoop=loop;lastMode=mode
     previousPhase=current;previous=status;lastCount=count
     if(panel.hidden){lastDisplay=null;return}
-    const descriptions=times.map((t,k)=>actionAt(active[k],t,plan))
+    const descriptions=times.map((t,k)=>{
+      const receiver=waitingFor(state,times,k)
+      return receiver<0?actionAt(active[k],t,plan):'Waiting for '+stops[receiver].short
+    })
     const selected=focus>=0?active.indexOf(focus):-1
     const follow=selected<0?0:selected
     const operation=number(active[follow])+' · '+descriptions[follow]

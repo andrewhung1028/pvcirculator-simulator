@@ -68,9 +68,60 @@ export function positionAt(profile,ticks){
   }
   return 7
 }
-export const clockState=()=>({elapsed:0,lastExit:0,interval:0,firstExit:0})
+export const clockState=()=>({timingSeed:0,elapsed:0,lastExit:0,interval:0,firstExit:0})
 export function recordExit(state){
   state.interval=state.lastExit?state.elapsed-state.lastExit:0
   if(!state.lastExit)state.firstExit=state.elapsed
   state.lastExit=state.elapsed
+}
+
+// Draw once per batch. A panel's process times depend only on its absolute
+// sequence number, so pausing, changing speed or following a tour can't
+// resample the sheet. Seed zero selects the unmodified reference schedule.
+export const newTimingSeed=()=>1+Math.floor(Math.random()*0xffffffff)
+function panelNoise(seed,number){
+  let x=seed^Math.imul(number+1,0x9e3779b9)
+  function uniform(){
+    x=(x+0x6d2b79f5)|0
+    let z=Math.imul(x^x>>>15,x|1)
+    z^=z+Math.imul(z^z>>>7,z|61)
+    return ((z^z>>>14)>>>0)/4294967296
+  }
+  return ()=>uniform()+uniform()-1
+}
+
+// Illustrative, bounded spreads in centiseconds, not measured tolerances.
+// Vary only work segments. Fixed transfer, pallet delivery and interlock
+// windows remain unchanged. Adding an offset moves all later boundaries.
+export function panelTiming(standard,seed,number,index){
+  const feed=feedWindow(standard,index,number-index)
+  const windows=[feed,...standard.windows.slice(1)]
+  const durations=[feed.at(-1)[1],...standard.durations.slice(1)]
+  if(seed){
+    const noise=panelNoise(seed,number)
+    // A difficult alignment or an uneven surface can affect several stations.
+    const alignment=noise(),surface=noise()
+    function adjust(station,changes){
+      if(!durations[station])return
+      let offset=0
+      windows[station]=windows[station].map(([pos,t])=>{
+        offset+=Math.round(changes[pos]||0)
+        return [pos,t+offset]
+      })
+      durations[station]+=offset
+    }
+    adjust(0,{.645:6*noise(),.72:12*noise()+6*alignment})
+    if(durations[2]){
+      adjust(1,{.16:16*alignment+10*noise(),.43:15*noise(),.74:22*noise()})
+      adjust(2,{.2:18*alignment+14*noise(),.42:42*noise(),.55:24*noise()})
+    }
+    adjust(3,{.21:15*alignment+12*noise(),.31:10*noise(),.5625:25*noise()})
+    for(const i of [4,5]){
+      const cut=windows[i][5][1]-windows[i][4][1]
+      adjust(i,{.16:10*alignment+8*noise(),.23:32*noise(),.30:40*noise(),
+        .72:cut*(.018*surface+.032*noise()),.78:12*noise()})
+    }
+    adjust(6,{.19:9*noise(),.25:12*alignment+14*noise(),.4375:6*noise(),.78:7*noise()})
+  }
+  return {windows,durations,gates:standard.gates,release:standard.release+durations[1]-standard.durations[1]}
 }
