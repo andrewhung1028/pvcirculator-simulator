@@ -10,11 +10,39 @@ import {findVolume,monthly,maxVolume} from './quick-math.js'
 
 const report='https://www.pvcirconomy.com/business-case/'
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:3})
+const whole=new Intl.NumberFormat('en-US',{maximumFractionDigits:0})
 function slider(key,min){
+  const attributes=key==='fee'?'type="number" inputmode="decimal" min="0" step="any"':'type="text" inputmode="numeric" autocomplete="off"'
   return `<div class="qe-input" id="qe-${key}-row" ${key==='goal'?'hidden':''}>
-    <label><span id="qe-${key}-label"></span><input id="qe-${key}" type="number" inputmode="decimal" min="${min}" step="any" required></label>
+    <label><span id="qe-${key}-label"></span><input id="qe-${key}" ${attributes} required></label>
     <input id="qe-${key}-slider" type="range" aria-labelledby="qe-${key}-label" min="${min}">
   </div>`
+}
+function writeField(key,value){
+  const input=$('qe-'+key)
+  input.setCustomValidity('')
+  input.value=Number.isFinite(value)?(key==='fee'?value:whole.format(value)):''
+}
+function readWhole(input,key,typing){
+  const text=input.value.trim().normalize('NFKC').replaceAll(',','')
+  const value=/^\d+(?:\.\d+)?$/.test(text)?Math.round(Number(text)):NaN
+  if(!Number.isSafeInteger(value)||value<1||key==='volume'&&value>maxVolume){
+    input.setCustomValidity(key==='volume'?'Enter 1 to '+whole.format(maxVolume)+' panels.':'Enter a positive whole amount.')
+    return NaN
+  }
+  // Finish a typed fraction before rounding, so a second fractional digit
+  // cannot accidentally become a new digit in the integer.
+  if(typing&&text.includes('.')){
+    input.setCustomValidity('')
+    return value
+  }
+  // Count digits to the right so adding a comma never moves the caret past a digit.
+  const tail=input.value.slice(input.selectionStart).split('.')[0].replace(/\D/g,'').length
+  writeField(key,value)
+  let pos=input.value.length
+  for(let left=tail;pos>0&&left>0;)if(input.value[--pos]!==',')left--
+  input.setSelectionRange(pos,pos)
+  return value
 }
 async function request(action,values,signal){
   const response=await fetch('/api/ces',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -48,9 +76,8 @@ export function quickEstimate(state){
       <p>Monthly EBITDA is annual EBITDA divided by 12. Targets use whole panels and account for additional shifts and lines. Daily counts round up.</p>
       <button id="qe-reset">${icon('reset',14)} Reset this estimate</button>
     </details>
-    <div class="qe-cta"><a class="button primary" id="qe-report" href="${report}" target="_blank" rel="noopener noreferrer">View Full Business Case ${icon('arrow',17)}</a>
-    <p>Opens the calculator on PV Circonomy.</p></div>
-  </div>`
+  </div>
+  <div class="qe-cta"><a class="button primary" id="qe-report" href="${report}" target="_blank" rel="noopener noreferrer">View Full Business Case ${icon('arrow',17)}</a></div>`
 
   const selector=$('qe-model'),regions=$('qe-region')
   const controls=root.querySelectorAll('input,select,.qe-tabs button')
@@ -120,13 +147,13 @@ export function quickEstimate(state){
     }
     try{
       const base=mode==='goal'&&baseline?.fee===fee ? baseline.result :
-        await calculate(mode==='volume'?volume:defaultPanelsForRegion(data,reg))
+        await calculate(mode==='volume'?volume:Math.round(defaultPanelsForRegion(data,reg)))
       if(signal.aborted)return
       baseline={fee,result:base}
       if(mode==='volume'){
         draft.goal=Math.max(1,Math.floor(base.ebitda))
         $('qe-by-goal').disabled=false
-        $('qe-goal').value=draft.goal
+        writeField('goal',draft.goal)
         $('qe-goal-slider').max=Math.max(10,draft.goal*4)
         sync('goal')
         return display(base)
@@ -136,7 +163,7 @@ export function quickEstimate(state){
       if(signal.aborted)return
       if(!result)return pending('No volume up to '+number.format(maxVolume)+' panels/month meets this goal. Review the fee or target.',true)
       draft.volume=result.panels
-      $('qe-volume').value=result.panels
+      writeField('volume',result.panels)
       sync('volume')
       display(result)
     }catch{failure(signal)}
@@ -169,19 +196,17 @@ export function quickEstimate(state){
     $('qe-context').textContent=modelName(model)+' · '+count+' stations. All models use the PV Circulator Standard financial reference.'
     const id=reg.code+'-'+selector.value
     const preset=!reset&&previousInputs?.region===reg.code?previousInputs:null
-    if(reset||!drafts.has(id))drafts.set(id,{mode:'volume',volume:preset?.volume??defaultPanelsForRegion(data,reg),
+    if(reset||!drafts.has(id))drafts.set(id,{mode:'volume',volume:Math.round(preset?.volume??defaultPanelsForRegion(data,reg)),
       fee:preset?.fee??reg.defaultFee,compare:preset?.compare??'CONVENTIONAL'})
     draft=drafts.get(id)
     const fields={
-      volume:['Panels per month',Math.ceil(defaultPanelsForRegion(data,reg)*4),reg.code==='JP' ? .01 : 1],
+      volume:['Panels per month',Math.ceil(defaultPanelsForRegion(data,reg)*4),1],
       goal:['Monthly EBITDA goal ('+reg.currency+')',Math.max(10,(draft.goal||1)*4),1],
       fee:['Processing fee ('+reg.feeUnit+')',Math.max(1,reg.defaultFee*5),reg.currency==='JPY'?1:.01]
     }
-    $('qe-volume').max=maxVolume
-    $('qe-volume').step=reg.code==='JP' ? .01 : 1
     for(const [key,[label,max,step]] of Object.entries(fields)){
       $('qe-'+key+'-label').textContent=label
-      $('qe-'+key).value=draft[key]??''
+      writeField(key,draft[key])
       Object.assign($('qe-'+key+'-slider'),{max,step})
       sync(key)
     }
@@ -190,8 +215,17 @@ export function quickEstimate(state){
   }
   for(const key of ['volume','goal','fee']){
     const input=$('qe-'+key),range=$('qe-'+key+'-slider')
-    input.oninput=()=>{
-      draft[key]=input.valueAsNumber
+    if(key!=='fee')input.onbeforeinput=e=>{
+      const pos=input.selectionStart
+      if(pos!==input.selectionEnd)return
+      if(e.inputType==='deleteContentBackward'&&input.value[pos-1]===',')input.setSelectionRange(pos-1,pos-1)
+      if(e.inputType==='deleteContentForward'&&input.value[pos]===',')input.setSelectionRange(pos+1,pos+1)
+    }
+    if(key!=='fee')input.onblur=()=>{
+      if(input.value.includes('.')&&Number.isFinite(draft[key]))writeField(key,draft[key])
+    }
+    input.oninput=e=>{
+      draft[key]=key==='fee'?input.valueAsNumber:readWhole(input,key,e?.inputType==='insertText'&&e.data?.length===1)
       sync(key)
       update(350)
     }
@@ -207,6 +241,7 @@ export function quickEstimate(state){
     const {signal}=controller
     $('qe-title').focus({preventScroll:true})
     root.scrollTop=0
+    root.querySelector('.qe-content').scrollTop=0
     for(const el of controls)el.disabled=true
     const prior=reg?.code
     reg=null
