@@ -4,7 +4,8 @@ import {blocked,level,emptyCart,emptyBins,advanceExchange,startExchange,frameCar
 import {infeedLevel,infeedStatus,inletJob} from '../web/infeed.js'
 import {tickLine,beginBatch} from '../web/process.js'
 import {actionAt,outfeedPose,glassPitch,sampleTime} from '../web/sequence.js'
-import {dispatch,deliver,canPlay} from '../web/transfers.js'
+import {hourlyRate,serviceImpact} from '../web/indicators.js'
+import {dispatch,deliver,canPlay,resumeService} from '../web/transfers.js'
 
 function batch(size=45){
   const s={...emptyCart(),plan:'Premium',mass:19,run:false,loop:true,time:0,exchange:-1,glassSheets:0,
@@ -182,4 +183,94 @@ test('Last plate calls only an empty pallet pickup, without blocking the final o
   beginBatch(s,2)
   assert.equal(inletJob(s),null)
   assert.equal(infeedStatus(s).level,0)
+})
+
+test('Auto Resume handles a held frame pile, the AGV and every full bag in sequence',()=>{
+  const s=batch()
+  Object.assign(s,{time:3.9,frameHeld:true,frameSets:14})
+  s.bins[1]=45
+  assert.equal(dispatch(s),undefined)
+  s.autoResume=true
+  assert.equal(dispatch(s),'Level frames')
+  advanceExchange(s,4.17)
+  assert.equal(s.serviceTicks,417)
+  assert.equal(s.frameLeveled,0)
+  assert.ok(!resumeService(s))
+  assert.ok(advanceExchange(s,6).leveled)
+  assert.equal(s.frameLeveled,14)
+  assert.equal(s.bins[1],45)
+  assert.equal(s.serviceTicks,1000)
+  assert.ok(resumeService(s))
+  for(const [i,o] of outlets.entries())s.bins[i]=o.limit
+  s.pending[0]=.08
+  for(const i of [1,6,0,2,3,4,5]){
+    assert.equal(dispatch(s),outlets[i].name)
+    assert.ok(!s.run&&!resumeService(s))
+    assert.equal(dispatch(s),undefined)
+    advanceExchange(s,110)
+    if(i!==5)assert.ok(!resumeService(s))
+  }
+  assert.equal(s.elapsed,1000+800+7537+5000)
+  assert.equal(s.serviceTicks,s.elapsed)
+  assert.equal(s.bins[0],.08)
+  assert.deepEqual(s.pending,emptyBins())
+  assert.deepEqual(s.recovered,emptyBins())
+  assert.ok(resumeService(s)&&s.run)
+})
+
+test('Auto Resume respects explicit holds, manual feed, disabling during a change and batch boundaries',()=>{
+  const s=batch()
+  s.autoResume=true
+  assert.equal(dispatch(s),'Infeed pallet')
+  deliver(s,101)
+  assert.equal(s.serviceTicks,0)
+  for(const key of ['manualHold','draining','stepping']){
+    s[key]=true
+    assert.ok(!resumeService(s))
+    s[key]=false
+  }
+  s.loop=false
+  assert.ok(!resumeService(s))
+  s.loop=true
+  assert.ok(resumeService(s))
+  s.run=false
+  assert.ok(!resumeService(s))
+  s.bins[0]=100
+  assert.equal(dispatch(s),'Junction box bag')
+  s.autoResume=false
+  advanceExchange(s,10)
+  assert.ok(s.resumeRequired&&!resumeService(s))
+  s.autoResume=true
+  assert.ok(resumeService(s))
+  Object.assign(s,{run:false,time:7,batch:0,resumeRequired:true})
+  assert.ok(!resumeService(s))
+  beginBatch(s,2)
+  assert.equal(s.serviceTicks,0)
+})
+
+test('Auto Resume runs across pallets and charges only non-overlapping service time at any speed',()=>{
+  const run=dt=>{
+    const s=batch(65)
+    Object.assign(s,{timingSeed:3528971,autoResume:true})
+    for(let k=0;s.batch&&k<16000;k++){
+      dispatch(s)
+      if(s.delivery)deliver(s,dt)
+      else if(s.exchange>=0)advanceExchange(s,dt)
+      else {
+        resumeService(s)
+        assert.ok(s.run)
+        tickLine(s,dt)
+      }
+    }
+    assert.equal(s.count,65)
+    assert.equal(s.batch,0)
+    assert.equal(s.serviceTicks,4*1000+2*800+7537)
+    assert.equal(s.elapsed,s.lastExit)
+    s.recovered.forEach((n,i)=>assert.ok(Math.abs(n-65*yieldKg(i,s.plan,s.mass))<1e-7))
+    const {rate,percent}=serviceImpact(s)
+    assert.ok(hourlyRate(s)<rate)
+    assert.ok(Math.abs(hourlyRate(s)-rate*(1-percent/100))<1e-8)
+    return s.elapsed
+  }
+  assert.equal(run(.51),run(9.6))
 })

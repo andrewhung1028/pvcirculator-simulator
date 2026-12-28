@@ -38,7 +38,8 @@ test('With variation disabled, first output and pipeline pitch match reference r
       assert.equal(s.count,20)
       assert.equal(s.firstExit,first)
       assert.equal(s.interval,gap)
-      assert.equal(s.lastExit,first+19*gap)
+      assert.equal(s.serviceTicks,1000) // One simulated frame leveling stop
+      assert.equal(s.lastExit,first+19*gap+s.serviceTicks)
     }
   }
 })
@@ -107,7 +108,7 @@ test('The same sheets keep their timing across speeds, pauses, downstream waits 
         assert.deepEqual(s,before)
         s.run=true
       }
-      if(tickLine(s,delta))exits.push(s.lastExit)
+      if(tickLine(s,delta))exits.push(s.lastExit-s.serviceTicks)
       if(s.frameHeld){assert.ok(levelFrames(s));s.run=true}
     }
     assert.equal(exits.length,20)

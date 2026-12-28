@@ -61,10 +61,22 @@ export function checkFrameDrop(state){
   state.run=state.stepping=state.draining=false
   return false
 }
-export function levelFrames(state){
-  if(state.exchange>=0||!frameCart(state).canLevel)return false
+// Illustrative service times, in simulated seconds. Only the time that
+// actually stops the batch is charged against throughput.
+const levelingSeconds=10
+export function addDowntime(state,ticks){
+  if(!state.batch)return
+  state.elapsed=(state.elapsed||0)+ticks
+  state.serviceTicks=(state.serviceTicks||0)+ticks
+}
+function finishLevel(state){
   state.frameLeveled=state.frameSets
   state.frameHeld=false
+}
+export function levelFrames(state){
+  if(state.exchange>=0||!frameCart(state).canLevel)return false
+  addDowntime(state,levelingSeconds*100)
+  finishLevel(state)
   return true
 }
 export function signals(state,infeed=infeedStatus(state).level){
@@ -99,9 +111,10 @@ export function collect(state,from,to){
 }
 
 export const byAGV=i=>i===1||i===6
-export function startExchange(state,i){
+export function startExchange(state,i,leveling=false){
+  if(leveling&&(i!==1||!frameCart(state).canLevel))return false
   if(state.delivery||state.exchange>=0||!state.bins[i]||!present(i,state.plan))return false
-  Object.assign(state,{run:false,stepping:false,draining:false,exchange:i,progress:0})
+  Object.assign(state,{run:false,stepping:false,draining:false,exchange:i,leveling,progress:0})
   return true
 }
 export function advanceExchange(state,dt){
@@ -111,16 +124,26 @@ export function advanceExchange(state,dt){
     const prev=state.progress<.9?state.progress*40/.9:40+(state.progress-.9)*353.7
     const next=Math.min(75.37,prev+dt)
     state.progress=next>=75.37?1:next<40?next*.9/40:.9+(next-40)/353.7
-    if(state.batch)state.elapsed+=Math.round(next*100)-Math.round(prev*100)
-  }else state.progress=Math.min(1,state.progress+dt/(byAGV(state.exchange)?8:10))
+    addDowntime(state,Math.round(next*100)-Math.round(prev*100))
+  }else{
+    const duration=state.leveling?levelingSeconds:byAGV(state.exchange)?8:10
+    const prev=state.progress*duration,next=Math.min(duration,prev+dt)
+    state.progress=next/duration
+    addDowntime(state,Math.round(next*100)-Math.round(prev*100))
+  }
   if(state.progress<1)return
   const i=state.exchange,load=state.bins[i]
+  state.resumeRequired=!!state.batch||state.time>0&&state.time<7
+  state.exchange=-1
+  state.progress=0
+  if(state.leveling){
+    state.leveling=false
+    finishLevel(state)
+    return {i,load,leveled:true}
+  }
   state.bins[i]=Math.min(state.pending?.[i]||0,outlets[i].limit)
   if(state.pending)state.pending[i]-=state.bins[i]
   if(i===1)Object.assign(state,emptyCart())
   if(i===6)Object.assign(state,{glassReady:true,glassSheets:0})
-  state.resumeRequired=!!state.batch||state.time>0&&state.time<7
-  state.exchange=-1
-  state.progress=0
   return {i,load}
 }

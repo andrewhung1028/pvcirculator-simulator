@@ -4,6 +4,14 @@ export function hourlyRate({elapsed,lastExit,count}){
   return lastExit>0&&elapsed>=lastExit&&count>0 ? count*360000/elapsed : null
 }
 
+export function serviceImpact({elapsed,serviceTicks=0,count,lastExit}){
+  const productive=elapsed-serviceTicks
+  return {
+    percent:elapsed>0?100*serviceTicks/elapsed:0,
+    rate:count>0&&lastExit>0&&productive>0?count*360000/productive:null
+  }
+}
+
 export function recoveredKg({recovered}){
   return recovered.reduce((sum,kg)=>sum+kg,0)
 }

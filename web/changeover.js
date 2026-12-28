@@ -78,7 +78,7 @@ export function changeover(line,frameSurface,bags,part,shadow){
   }
   let vehicle,worker
   return function update(state,deck,sheets){
-    const {plan,exchange:i,progress:t,bins}=state,active=i>=0
+    const {plan,progress:t,bins}=state,i=state.leveling?-1:state.exchange,active=i>=0
     const {approach,reach,lift,travel}=motion(t)
     const fill=k=>k===i&&t>=.5?0:Math.min(1,bins[k]/outlets[k].limit)
     if(vehicle)vehicle.chassis.visible=false

@@ -10,13 +10,17 @@ export function materials(state,refresh,event){
   const lamps=$('hmi-lamps')
   lamps.innerHTML=lights.map((name,i)=>`<span data-level="${i}">${name}</span>`).join('')
   root.innerHTML=`<div class="recovery-total">Recovered <b></b><button id="estimate-roi">Estimate ROI</button></div>
+    <div class="service-impact">
+      <span>Changeover downtime <b id="service-time">00:00:00</b></span>
+      <span title="Same batch excluding changeover downtime, including startup">Without changeover stops <b id="no-stop-rate">—</b></span>
+    </div>
     <p>Simulated weights · Current load / limit</p>
     <div id="receivers"></div>
     <div class="practice">
       <label>Changeover practice<select id="practice-bin" aria-label="Practice container">
       ${outlets.map((o,i)=>`<option value="${i}">${o.name}</option>`).join('')}</select></label>
       <button id="high-stack" hidden>Simulate uneven frames</button>
-      <p>Full carts and glass pallets call an AGV. Select Change for bags. Practice loads are excluded from the total.</p>
+      <p>Full carts and glass pallets call an AGV. Select Change for bags or enable Auto Resume during a batch. Practice loads are excluded from the total.</p>
       <div class="practice-levels">${thresholds.map((pct,i)=>`<button data-level="${i+1}" data-fill="${pct}" title="${lights[i+1]}">${pct}%</button>`).join('')}</div>
     </div>`
   $('estimate-roi').onclick=()=>estimate(state)
@@ -143,7 +147,7 @@ export function materials(state,refresh,event){
         inline.dataset.level=severity
         inline.querySelector('strong').textContent=readout
         button.disabled=!current||state.delivery||state.exchange>=0
-        button.textContent=state.exchange===i?'Changing…':byAGV(i)?'Call AGV':'Change'
+        button.textContent=state.exchange===i?state.leveling?'Leveling…':'Changing…':byAGV(i)?'Call AGV':'Change'
       })
     }
     return colors

@@ -1,5 +1,6 @@
 import {market,markets,chooseMarket,marketReady,region} from './preferences.js'
-import {hourlyRate,recoveredKg} from './indicators.js'
+import {runTime} from './timing.js'
+import {hourlyRate,recoveredKg,serviceImpact} from './indicators.js'
 import {$,show,icon,esc} from './ui.js'
 import {track} from './marketing.js'
 import {modelName} from './models.js'
@@ -46,6 +47,10 @@ export function updateProduction(state){
   if($('hmi').hidden)return
   const rate=hourlyRate(state)
   set('hourly-rate',rate===null?'—':rate.toFixed(1))
+  const impact=serviceImpact(state)
+  set('service-time',runTime(state.serviceTicks/100))
+  set('no-stop-rate',impact.rate===null?'—':impact.rate.toFixed(1)+' panels/h')
+  set('rate-detail',state.serviceTicks?impact.percent.toFixed(1)+'% changeover downtime':'Batch average')
   set('total-kg',recoveredKg(state).toFixed(2))
 }
 export function setScenario(result){

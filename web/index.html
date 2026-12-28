@@ -118,7 +118,8 @@
     </div>
     <div class="hmi-options">
       <label class="switch"><input id="hmi-loop" type="checkbox"><span></span><b id="feed-label">Manual feed</b></label>
-      <label>Speed<select id="hmi-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option><option value="32">32×</option></select></label>
+      <label class="switch" title="Simulate frame leveling, bag changes and AGV service, then resume the batch"><input id="hmi-auto-resume" type="checkbox"><span></span><b>Auto Resume</b></label>
+      <label>Speed<select id="hmi-speed" aria-label="Speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option><option value="32">32×</option></select></label>
     </div>
   </div>
   <div class="hmi-tabs">
@@ -141,10 +142,10 @@
 </div>
 <footer>
   <section id="indicators" aria-label="Simulation and business case">
-    <div class="metric" title="Completed panels divided by simulated run hours, including startup">
+    <div class="metric" title="Completed panels divided by simulated run hours, including startup and changeovers">
       <span><i data-ico="gauge"></i>Throughput</span>
       <strong><b id="hourly-rate">—</b> <small>panels/h</small></strong>
-      <small>Batch average</small>
+      <small id="rate-detail">Batch average</small>
     </div>
     <div class="metric" title="Simulated recovery since reset, excluding practice loads">
       <span><i data-ico="weight"></i>Total recovered</span>

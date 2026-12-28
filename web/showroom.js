@@ -4,7 +4,7 @@ import {calculator,updateProduction,setScenario} from './business.js'
 import {track,enabled,privacySignal,resetCampaign} from './marketing.js'
 import {infeedStatus} from './infeed.js'
 import {runTime,timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
-import {dispatch,deliver,canPlay} from './transfers.js'
+import {dispatch,deliver,canPlay,automaticService,resumeService} from './transfers.js'
 import {expandClip} from './clip.js'
 import {blocked,emptyBins,emptyCart,frameCart,advanceExchange,outlets,byAGV} from './recovery.js'
 import {modelFor} from './models.js'
@@ -16,7 +16,7 @@ import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
 import {guided} from './guided.js'
 
-const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
+const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,autoResume:false,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
 let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>t>=3600?runTime(t):Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
@@ -235,6 +235,7 @@ function play(step=false){
     if(state.batch&&state.count>state.baseCount&&state.time===0)state.time=.5
     if(state.focus>=0&&!state.stepping&&(!state.batch||state.focus!==0&&state.time===0))overview()
   }
+  state.manualHold=step||state.run
   state.run=!state.run
   refresh()
 }
@@ -286,7 +287,7 @@ function help(){
   show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. Double-click or double-tap a part in Process to inspect it. Drag to orbit the part. Enlarge a station clip to slow it down or inspect a single frame.</p>
   <p><strong>Start line</strong> runs the batch with automatic feed. Each pallet holds up to 20 panels. Turn off continuous feed before starting to preview one panel on the timeline.</p>
-  <p>AGVs deliver each infeed pallet and exchange full frame carts and glass pallets automatically. Press <strong>Resume</strong> after service. For a full bag, choose <strong>Recovery → Change</strong>.</p>
+  <p>AGVs deliver each infeed pallet and exchange full frame carts and glass pallets automatically. Enable <strong>Auto Resume</strong> in PLC Monitor to simulate changeovers and continue the batch automatically. Otherwise press <strong>Resume</strong> after service. For a full bag, choose <strong>Recovery → Change</strong>.</p>
   <p>Open <strong>PLC Monitor</strong> to the right of Guided tour. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
   <p>The PLC Monitor runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
@@ -372,6 +373,11 @@ function exchangeLabel(){
   const box=$('exchange'),i=state.exchange
   box.hidden=i<0
   if(i<0)return
+  if(state.leveling){
+    box.firstChild.textContent='04 · Leveling frames'
+    box.lastChild.textContent='Keeping the current cart · '+Math.floor(state.progress*100)+'%'
+    return
+  }
   const action=byAGV(i)?'AGV':'Operator · Electric pallet truck'
   const portion=state.progress
   const title=action+' · '+outlets[i].name
@@ -388,38 +394,44 @@ function frame(now){
   if(local){
     const job=dispatch(state)
     if(job){
-      plc.event('AGV dispatched · '+job)
+      const agent=state.delivery||byAGV(state.exchange)&&!state.leveling?'AGV':'Operator'
+      plc.event(agent+' dispatched · '+job)
+      refresh()
+    }else if(resumeService(state)){
+      $('message').hidden=true
+      plc.event('Auto Resume · Service complete')
       refresh()
     }
     if(state.delivery){
       dirty=true
       if(deliver(state,delta*state.speed)){
         plc.event('AGV clear · Infeed pallet ready')
-        notify('Pallet ready · Press Resume')
+        if(!automaticService(state)||!state.loop)notify('Pallet ready · Press Resume')
         refresh()
       }else timeline()
     }
   }
   if(local&&state.exchange>=0){
-    const glass=state.exchange===6
-    const done=advanceExchange(state,glass?delta*state.speed:delta)
+    const done=advanceExchange(state,state.exchange===6||automaticService(state)?delta*state.speed:delta)
     dirty=true
     if(done){
-      const msg=outlets[done.i].name+' changed · '+done.load.toFixed(2)+' kg removed'
+      const msg=done.leveled?'04 · Frames leveled · '+done.load.toFixed(2)+' kg retained':outlets[done.i].name+' changed · '+done.load.toFixed(2)+' kg removed'
       plc.event(msg)
-      notify(msg+(state.resumeRequired&&!blocked(state)?' · Press Resume':''))
-      if(blocked(state)&&!byAGV(state.bins.findIndex((kg,i)=>kg>=outlets[i].limit)))plc.recovery()
+      if(!automaticService(state)){
+        notify(msg+(state.resumeRequired&&!blocked(state)?' · Press Resume':''))
+        if(blocked(state)&&!byAGV(state.bins.findIndex((kg,i)=>kg>=outlets[i].limit)))plc.recovery()
+      }
       refresh()
-    }else {exchangeLabel();if(glass)timeline()}
+    }else {exchangeLabel();timeline()}
   }
   if(local&&state.run){
     const {stepping,draining,batch,baseCount}=state
     const completed=tickLine(state,delta*state.speed)
     if(state.baseCount!==baseCount){
       plc.event('Pallet '+(1+state.baseCount/palletSize)+' · '+state.pallet+' panels')
-      if(state.resumeRequired&&!blocked(state))notify('Pallet ready · Press Resume')
+      if(state.resumeRequired&&!blocked(state)&&(!automaticService(state)||!state.loop))notify('Pallet ready · Press Resume')
     }
-    if(!state.run&&blocked(state)){
+    if(!state.run&&blocked(state)&&!automaticService(state)){
       if(state.frameHeld)plc.show(true)
       else plc.recovery()
     }

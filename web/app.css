@@ -576,6 +576,18 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
 #hmi-stations button[data-level] em:before{background:var(--signal)}
 #hmi-stations button:not([data-level="0"]) em{color:var(--signal)}
 #hmi .hmi-tabs{justify-content:space-between;gap:6px}
+.service-impact{display:grid;gap:4px;border-block:1px solid var(--edge);padding:9px 0;margin-bottom:10px;color:var(--quiet)}
+.service-impact span{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.service-impact b{color:white;white-space:nowrap}
+@container(max-width:390px){
+  .hmi-options label{gap:4px}
+  .hmi-options label:last-child{font-size:0;gap:0}
+  #hmi .hmi-options select{width:60px;padding-inline:4px}
+}
+@container(max-width:314px){
+  .hmi-options{flex-wrap:wrap}
+  .hmi-options label:last-child{width:100%;font-size:11px;justify-content:space-between}
+}
 #hmi #hmi-recovery{flex:1 0 156px;overflow:auto;scrollbar-width:thin;padding:0 var(--pad) 14px;font-size:12px;font-variant-numeric:tabular-nums}
 .recovery-total{display:flex;align-items:baseline;justify-content:space-between;font-weight:650;font-size:14px;margin:12px 0 3px}
 .recovery-total b{font-size:20px;color:var(--mint)}
@@ -604,7 +616,7 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
 }
 @media(max-width:1023px),(max-height:780px){
   #hmi-lamps{margin:6px 0 9px}
-  #hmi:has(#hmi-recovery:not([hidden])) :is(.hmi-mode,.hmi-metrics,.hmi-options){display:none}
+  #hmi:has(#hmi-recovery:not([hidden])) :is(.hmi-mode,.hmi-metrics){display:none}
 }
 @media(max-width:1023px){
   #hmi:has(#hmi-recovery:not([hidden])) .hmi-note{display:none}
@@ -654,7 +666,7 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
 #hmi #frame-alert button:first-child,#hmi #frame-alert button[hidden]+button{background:var(--gold);border-color:var(--gold);color:var(--ink)}
 #hmi #high-stack{margin-top:5px;min-height:32px;width:100%;white-space:normal}
 @media(max-width:1023px),(max-height:800px){
-  #hmi-controls:has(#frame-alert:not([hidden])) :is(.hmi-mode,.hmi-metrics,.hmi-options){display:none}
+  #hmi-controls:has(#frame-alert:not([hidden])) :is(.hmi-mode,.hmi-metrics){display:none}
   #frame-alert{margin:6px 0;padding:6px 9px}
   #frame-alert p{margin:1px 0 5px}
 }

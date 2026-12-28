@@ -169,6 +169,7 @@ const simTicks=value=>Number.isSafeInteger(value)&&value>=0
 const fields = {
   infeedTicks:value=>Number.isInteger(value)&&range(value,-1,11525),
   timingSeed:value=>Number.isInteger(value)&&range(value,0,0xffffffff),
+  autoResume:boolean, manualHold:boolean, leveling:boolean, serviceTicks:simTicks,
   elapsed:simTicks, firstExit:simTicks, lastExit:simTicks, interval:simTicks,
   lengthMm:value=>Number.isInteger(value)&&range(value,1525,2199),
   frameSets: value => Number.isSafeInteger(value) && range(value, 0, 1000),
