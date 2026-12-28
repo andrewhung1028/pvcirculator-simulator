@@ -603,5 +603,5 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
 #card #flow-key{font-size:12px;margin-top:5px}
 #flow-key span{font-weight:700;margin-right:7px;color:#a44b00}
 #flow-key span+span{color:#006e82}
-#hmi-recovery .recovery-total{position:sticky;top:0;background:#242424;padding-block:6px;margin-top:2px}
+#hmi-recovery .recovery-total{position:sticky;top:0;z-index:1;background:#242424;padding-block:6px;margin-top:2px}
 #hmi-recovery .receiver{scroll-margin-top:42px}

@@ -26,6 +26,7 @@ export function materials(state,refresh,event){
     const button=row.querySelector('button')
     button.onclick=()=>{
       if(!startExchange(state,i))return
+      $('message').hidden=true
       event((byAGV(i)?'AGV':'Operator')+' changing '+name)
       refresh()
     }
