@@ -1,4 +1,4 @@
-import {blocked,emptyBins,advanceExchange,outlets,byAGV} from './recovery.js'
+import {blocked,emptyBins,emptyCart,frameCart,advanceExchange,outlets,byAGV} from './recovery.js'
 import {modelFor} from './models.js'
 import {$,all,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
@@ -8,7 +8,7 @@ import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
 import {guided} from './guided.js'
 
-const state={time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false,exchange:-1,progress:0,baseCount:0,batch:0,pallet:0,tail:[],bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
+const state={time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false,exchange:-1,progress:0,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
 let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
@@ -44,7 +44,7 @@ function refresh(){
   $('loop').checked=loop
   $('loop').disabled=state.draining||state.exchange>=0
   exchangeLabel()
-  $('time').disabled=!!state.batch||state.draining||state.exchange>=0
+  $('time').disabled=blocked(state)||!!state.batch||state.draining||state.exchange>=0
   $('status').lastElementChild.textContent=(run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&state.count?' · '+state.count:'')
   $('play').disabled=state.draining||blocked(state)||state.exchange>=0
   $('status').classList.toggle('paused',!run&&time>0&&time<7)
@@ -65,9 +65,9 @@ function timeline(){
     const label=empty?'Pallet empty':remaining+' left'
     if($('status').lastElementChild.textContent!==label)$('status').lastElementChild.textContent=label
   }
-  if(blocked(state))$('status').lastElementChild.textContent='Danger'
+  if(blocked(state))$('status').lastElementChild.textContent=state.frameHeld?(frameCart(state).action==='level'?'Level frames':'Change cart'):'Danger'
   const activeStations=state.batch?panelTimes(state).map(t=>phase(t,state.plan)):[]
-  const selected=focus>=0?focus:run||time>0&&time<7?phase(time,state.plan):-1
+  const selected=state.frameHeld?3:focus>=0?focus:run||time>0&&time<7?phase(time,state.plan):-1
   const label=selected<0?'':stops[selected].short
   if($('active').textContent!==label){
     $('active').textContent=label
@@ -93,7 +93,7 @@ function select(i,preserve=false){
   if(!available(i,state.plan))return
   if(!preserve){
     state.focus=i
-    if(!state.batch&&!state.draining){
+    if(!state.batch&&!state.draining&&!state.frameHeld){
       state.stepping=false;state.run=false;state.time=stops[i].at;state.pallet=0
     }
     camera('station')
@@ -189,8 +189,9 @@ function play(step=false){
 }
 function reset(){
   state.stepping=false
+  $('message').hidden=true
   plc?.event('Line reset')
-  Object.assign(state,{time:0,run:false,exchange:-1,progress:0,baseCount:0,batch:0,pallet:0,tail:[],bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false})
+  Object.assign(state,{time:0,run:false,exchange:-1,progress:0,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false})
   state.count=0;overview()
 }
 $('reset').onclick=reset
@@ -330,7 +331,10 @@ function frame(now){
     const {stepping,draining,batch,baseCount}=state
     const completed=tickLine(state,delta*state.speed*7/60)
     if(state.baseCount!==baseCount)plc.event('Pallet '+(1+state.baseCount/20)+' · '+state.pallet+' panels')
-    if(!state.run&&blocked(state)&&!document.body.classList.contains('following'))plc.recovery()
+    if(!state.run&&blocked(state)&&!document.body.classList.contains('following')){
+      if(state.frameHeld)plc.show(true)
+      else plc.recovery()
+    }
     if(completed&&draining&&!state.run)plc.event('Stop complete · Line clear')
     else if(completed&&batch&&!state.batch)plc.event('Batch complete')
     if(completed&&draining&&!state.run||stepping&&!state.run&&state.focus>=0)overview()

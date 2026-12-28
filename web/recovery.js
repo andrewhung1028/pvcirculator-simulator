@@ -29,14 +29,51 @@ export function yieldKg(i,plan,mass){
 export function level(kg,limit){
   return kg>=limit?3:kg>=limit*.9?2:kg>=limit*.8?1:0
 }
+// Display envelope for S04. A loose pile grows faster than parallel rails.
+// Height and weight are independent. No sensor data or machine controls.
+export const frameLimit=355
+export const emptyCart=()=>({frameSets:0,frameLeveled:0,frameHeld:false})
+export function stackHeight(sets,leveled){
+  const flat=40*Math.ceil(leveled/10)
+  const loose=sets-leveled
+  return flat+(loose>0?40+22*loose:0)
+}
+export function frameCart(state){
+  const {frameSets:sets=0,frameLeveled:flat=0,frameHeld=false}=state
+  const kg=state.bins[1],limit=outlets[1].limit
+  const height=stackHeight(sets,flat),next=stackHeight(sets+1,flat)
+  const nextKg=kg+yieldKg(1,state.plan,state.mass)
+  const weight=level(kg,limit),pile=level(height,frameLimit)
+  const severity=frameHeld?3:Math.max(weight,pile)
+  const overWeight=nextKg>limit+1e-8||kg>=limit
+  const fitsAfter=stackHeight(sets+1,sets)<=frameLimit
+  const canLevel=severity>0&&sets>flat&&fitsAfter&&!overWeight&&stackHeight(sets,sets)<height
+  const action=!severity?'':canLevel&&(pile>=weight||frameHeld)?'level':'change'
+  return {kg,limit,height,next,nextKg,severity,action,canLevel,overWeight,held:frameHeld||kg>=limit}
+}
+export function checkFrameDrop(state){
+  if(!state.bins)return true
+  const cart=frameCart(state)
+  if(!cart.overWeight&&cart.next<=frameLimit)return true
+  state.frameHeld=true
+  state.run=state.stepping=state.draining=false
+  return false
+}
+export function levelFrames(state){
+  if(state.exchange>=0||!frameCart(state).canLevel)return false
+  state.frameLeveled=state.frameSets
+  state.frameHeld=false
+  return true
+}
 export function signals(state){
   const lamps=Array(7).fill(0)
   outlets.forEach(({station,limit},i)=>{
     if(present(i,state.plan))lamps[station]=Math.max(lamps[station],level(state.bins[i],limit))
   })
+  lamps[3]=frameCart(state).severity
   return lamps
 }
-export const blocked=state=>state.bins?.some((kg,i)=>present(i,state.plan)&&kg>=outlets[i].limit)
+export const blocked=state=>!!state.frameHeld||state.bins?.some((kg,i)=>present(i,state.plan)&&kg>=outlets[i].limit)
 
 // Credit only real forward playback across the station exit. Camera changes,
 // seeking and repeated renders must never change a receiver's weight.
@@ -45,6 +82,7 @@ export function collect(state,from,to){
   outlets.forEach(({station},i)=>{
     if(from>=station+1||to<station+1)return
     const kg=yieldKg(i,state.plan,state.mass)
+    if(i===1)state.frameSets=(state.frameSets||0)+1
     // Hold any remainder at the outlet until a fresh container is in place.
     const load=state.bins[i]+kg
     state.bins[i]=Math.min(load,outlets[i].limit)
@@ -69,6 +107,7 @@ export function advanceExchange(state,dt){
   const i=state.exchange,load=state.bins[i]
   state.bins[i]=Math.min(state.pending?.[i]||0,outlets[i].limit)
   if(state.pending)state.pending[i]-=state.bins[i]
+  if(i===1)Object.assign(state,emptyCart())
   state.exchange=-1
   state.progress=0
   return {i,load}

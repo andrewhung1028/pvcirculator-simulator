@@ -605,3 +605,16 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
 #flow-key span+span{color:#006e82}
 #hmi-recovery .recovery-total{position:sticky;top:0;z-index:1;background:#242424;padding-block:6px;margin-top:2px}
 #hmi-recovery .receiver{scroll-margin-top:42px}
+
+#frame-alert{margin:8px 0 12px;padding:10px 12px;background:#202020;border-left:3px solid var(--signal);border-radius:5px;font-size:12px}
+#frame-alert b{color:var(--signal);font-weight:750}
+#frame-alert p{color:#f0f0f0;margin:3px 0 8px;font-size:12px;font-variant-numeric:tabular-nums}
+#frame-alert div:last-child{display:flex;gap:6px}
+#hmi #frame-alert button{min-height:32px;font-size:12px;flex:1;padding:4px}
+#hmi #frame-alert button:first-child,#hmi #frame-alert button[hidden]+button{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+#hmi #high-stack{margin-top:5px;min-height:32px;width:100%;white-space:normal}
+@media(max-width:1023px),(max-height:800px){
+  #hmi-controls:has(#frame-alert:not([hidden])) :is(.hmi-mode,.hmi-metrics,#hmi-hint,.hmi-options){display:none}
+  #frame-alert{margin:6px 0;padding:6px 9px}
+  #frame-alert p{margin:1px 0 5px}
+}

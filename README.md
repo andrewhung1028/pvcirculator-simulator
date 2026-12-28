@@ -50,6 +50,7 @@
 
 - Recipe 從 R740 唯讀的 pv_ces_panel_models 查詢官網公開面板目錄快照，依型號帶入重量。可改用自訂重量。來源有 22,531 筆，其中 83 筆有已驗證重量。尺寸、構造和重量標示來自快照，3D 板型仍是展示模型。此表獨立安裝，排演庫只有兩筆範例。用 `node tools/panels.js verify <本機目錄檔>` 逐筆核對，目錄檔不進 Git。
 - Stations 顯示各容器淨重與容量。Recovery 可選容器和起始負載，黃燈 80%、橙燈 90%、紅燈 100% 停機。Change 暫停產線，操作員用電動拖板車換袋，AGV 更換鋁框車及玻璃棧板。換料後按 Resume。練習負載不計入累計回收量，滿載餘料留到下一容器。重量依[官網公開試算](https://www.pvcirconomy.com/pv-circulator/?market=US)比例估算，分流、運動、門檻與換料皆為示意。
+- 04 鋁框車同時監看 100 kg 和 355 mm 可用堆高。兩者取較高的使用率，80% 黃燈通知、90% 橙燈警報。下一組若放不下，先暫停再提示處置。按 Level frames 模擬理料，重量不變。若整理後仍無空間或下一組會超重，按 Change cart 由 AGV 換車，再按 Resume。鋁框整組入車，不拆分重量。堆高為展間簡化估算，非實機感測。可在 Recovery 選 Frame cart，空車時按 Simulate uneven frames 練習。
 - 點擊工站會自動靜音播放可用的實拍短片。Process 的 05 工站可按 First filter 看第一道過濾桶分選示意。Rendered 保留不鏽鋼外觀。
 
 ## 資料庫和發布

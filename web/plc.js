@@ -2,7 +2,7 @@ import {bindModel} from './recipe.js'
 import {modelName} from './models.js'
 import {$,icon,show as openDialog,dialog} from './ui.js'
 import {materials} from './materials.js'
-import {outlets,lights,blocked} from './recovery.js'
+import {outlets,lights,blocked,frameCart,yieldKg} from './recovery.js'
 import {available,phase,stops,palletView,panelTimes,beginBatch,palletSize} from './process.js'
 
 const number=i=>String(i+1).padStart(2,'0')
@@ -97,9 +97,11 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const qty=$('feed-qty').valueAsNumber,kg=$('feed-mass').valueAsNumber
       const total=Math.min(qty,palletSize)*kg
       const valid=form.checkValidity()&&Number.isSafeInteger(qty)
-      const pass=ready&&valid&&total<=1000
+      const oversized=yieldKg(1,state.plan,kg)>outlets[1].limit
+      const pass=ready&&valid&&total<=1000&&!oversized
       const result=$('feed-check')
       result.textContent=(!valid?'Enter a positive whole number and a valid weight':
+        oversized?'One frame set exceeds the cart limit':
         !pass?'Pallet exceeds 1,000 kg demo limit':
         (qty<=palletSize?'1 pallet × '+qty:Math.floor(qty/palletSize)+' pallets × '+palletSize+(qty%palletSize?' + '+qty%palletSize+' on final pallet':''))+
         ' · '+(qty*kg).toFixed(2)+' kg per batch')
@@ -140,6 +142,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     <p><b>Pause</b> holds the line. <b>Step</b> finishes one station. Select any station to focus its camera.</p>
     <p>Hold <b>Stop</b> for one second to finish all panels already in the line. <b>Reset</b> immediately clears the batch and counter.</p>
     <p><b>Recovery</b> shows estimated kg for each receiver. Practice adds a starting load. Yellow at 80% means prepare a replacement, orange at 90% requests a change and red at 100% holds playback. Change the full container, then press Resume.</p>
+    <p><b>04 Frame</b> checks both the estimated pile height and cart weight. Level frames to reduce the height without removing weight. If the next set still will not fit, change the cart by AGV. Press Resume after a hold.</p>
     <p>These demo thresholds and weight splits are illustrative. Change pauses the line. The AGV exchanges the frame cart and glass pallet. An operator uses an electric pallet truck to change bags. The total is preserved. Reset clears all weights.</p>
     <p>The bottom timeline is for quick previews outside a batch. All readings are simulated.</p></div>`)
   $('hmi-run').onclick=()=>{
@@ -205,6 +208,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     const {plan,time,run,loop,speed,focus,batch,draining,mass}=state
     const feed=palletView(state),empty=state.pallet&&feed.empty
     const colors=material.update(empty)
+    const cart=frameCart(state)
     const changing=state.exchange>=0,danger=blocked(state)||changing
     const current=phase(time,plan)
     const times=panelTimes(state)
@@ -213,7 +217,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     if(fed!==previousFeed&&fed)event('Fed '+(state.baseCount+fed)+' / '+(batch||feed.size)+' · '+feed.remaining+' left on pallet')
     previousFeed=fed
     const waiting=batch&&!run&&time===0&&!loop
-    const status=changing?'Changing':danger?'Danger':draining?'Stopping':waiting?'Ready':run?(step?'Stepping':'Running'):time===7?'Complete':time>0?'Paused':'Ready'
+    const status=changing?'Changing':cart.held?'Held':danger?'Danger':draining?'Stopping':waiting?'Ready':run?(step?'Stepping':'Running'):time===7?'Complete':time>0?'Paused':'Ready'
     const mode=modelName(state)
     if(mode!==lastMode)event(mode+' selected')
     if(speed!==lastSpeed)event('Speed set to '+speed+'×')
@@ -227,7 +231,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     if(panel.hidden){lastDisplay=null;return}
     const operation=current===0&&time<23/48?(time<16/48?'AGV delivering pallet':'AGV withdrawing'):activity[current]
     active.forEach((station,i)=>rows[station].style.setProperty('--progress',Math.min(1,times[i]-station)*100+'%'))
-    const display=[status,mode,count,focus,current,speed,loop,batch,mass,quantity,operation,fed,empty,...active,...colors,...state.bins,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
+    const display=[status,mode,count,focus,current,speed,loop,batch,mass,quantity,operation,fed,empty,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
     if(display===lastDisplay&&visiblePhase!==-1)return
     lastDisplay=display
     const badge=$('hmi-status'),start=$('hmi-run')
@@ -272,15 +276,17 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       if(field.textContent!==text)field.textContent=text
       row.style.setProperty('--progress',done?'100%':active?(times[slot]-i)*100+'%':'0%')
     })
-    if($('hmi-stations').hidden)visiblePhase=current
-    if(visiblePhase!==current){
-      visiblePhase=current
+    const target=cart.action?3:current
+    if($('hmi-stations').hidden)visiblePhase=target
+    if(visiblePhase!==target){
+      visiblePhase=target
       const list=$('hmi-stations')
-      const top=rows[current].getBoundingClientRect().top-list.getBoundingClientRect().top
-      if(top<0||top+rows[current].offsetHeight>list.clientHeight)list.scrollTop+=top
+      const top=rows[target].getBoundingClientRect().top-list.getBoundingClientRect().top
+      if(top<0||top+rows[target].offsetHeight>list.clientHeight)list.scrollTop+=top
     }
     let hint='Press Start to check the line'
     if(changing)hint='Changing '+outlets[state.exchange].name
+    else if(cart.held)hint='04 · Frame cart on hold · '+cart.kg.toFixed(2)+' kg'
     else if(danger)hint='Danger · Change full container in Recovery'
     else if(draining)hint='Finishing panels in the line'
     else if(empty)hint=batch&&state.baseCount+state.pallet<batch?'Pallet empty · Next pallet after outfeed':'Pallet empty · '+count+' completed'

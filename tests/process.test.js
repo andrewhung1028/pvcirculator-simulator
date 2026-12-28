@@ -147,7 +147,7 @@ test('AGV forks track the pallet while the chassis stays grounded and resets for
 })
 
 import {beginBatch,palletView,palletLift,panelTimes} from '../web/process.js'
-import {level,emptyBins,signals,blocked,yieldKg,startExchange,advanceExchange,byAGV} from '../web/recovery.js'
+import {frameCart,levelFrames,level,emptyBins,signals,blocked,yieldKg,startExchange,advanceExchange,byAGV} from '../web/recovery.js'
 
 function start(plan='Premium'){
   const state={time:0,plan,loop:true,run:true,exchange:-1,mass:19,bins:emptyBins(),recovered:emptyBins()}
@@ -171,6 +171,10 @@ test('20 sheets share a pallet, advance concurrently and empty once on each layo
       overlap=Math.max(overlap,times.length)
       for(let j=1;j<times.length;j++)assert.ok(times[j-1]-times[j]>=1.62)
       tickLine(s,.035)
+      if(s.frameHeld){
+        assert.ok(levelFrames(s))
+        s.run=true
+      }
     }
     assert.ok(overlap>=3)
     assert.equal(seen.size,21)
@@ -230,6 +234,10 @@ test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a 
       pallets.set(s.baseCount,size)
     }
     tickLine(s,.3*32*7/60)
+    if(s.frameHeld){
+      assert.ok(levelFrames(s))
+      s.run=true
+    }
   }
   assert.deepEqual([...pallets.values()],[20,20,5])
   assert.equal(s.count,45)
@@ -238,21 +246,69 @@ test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a 
   s.bins.forEach((kg,i)=>assert.ok(Math.abs(kg-45*yieldKg(i,s.plan,10))<1e-6))
 })
 
-test('full cart holds the line and carries the remainder into the next cart',()=>{
-  const s=start()
-  beginBatch(s,45)
+test('frame height warns in stages, pauses before a drop, and levels without losing mass',()=>{
+  const s=start(),seen=new Set()
+  for(let i=0;i<2000&&s.run;i++){
+    tickLine(s,.035)
+    seen.add(signals(s)[3])
+  }
+  assert.deepEqual([...seen],[0,1,2,3])
+  const before=frameCart(s)
+  assert.equal(before.action,'level')
+  assert.ok(before.held&&before.height<355&&before.next>355&&before.kg<80)
+  const progress=panelTimes(s),totals=[...s.recovered]
+  s.run=true
+  tickLine(s,.4)
+  assert.deepEqual(panelTimes(s),progress)
+  assert.ok(!s.run&&levelFrames(s))
+  const after=frameCart(s)
+  assert.ok(!blocked(s)&&after.height<before.height&&after.next<355)
+  assert.equal(after.kg,before.kg)
+  assert.deepEqual(s.recovered,totals)
+  assert.ok(!levelFrames(s))
+  s.run=true
   untilStop(s)
-  assert.equal(s.bins[1],100)
-  assert.ok(s.pending[1]>0&&blocked(s)&&s.batch===45)
-  const held=s.pending[1]
-  startExchange(s,1)
-  advanceExchange(s,9)
-  assert.equal(s.bins[1],held)
+  assert.equal(s.count,20)
+  assert.ok(Math.abs(s.bins[1]-20*yieldKg(1,s.plan,s.mass))<1e-6)
+})
+
+test('frame cart requires AGV before the next whole set would exceed the weight limit',()=>{
+  const s=start()
+  beginBatch(s,32)
+  untilStop(s)
+  while(levelFrames(s)){
+    s.run=true
+    untilStop(s)
+  }
+  const cart=frameCart(s)
+  assert.ok(cart.held&&cart.overWeight&&cart.kg<100&&cart.nextKg>100)
+  assert.equal(cart.action,'change')
+  assert.equal(s.frameSets,30)
+  assert.ok(startExchange(s,1))
+  advanceExchange(s,8)
+  assert.equal(s.frameSets,0)
+  assert.equal(frameCart(s).height,0)
+  assert.equal(s.bins[1],0)
   assert.ok(!blocked(s)&&!s.run)
   s.run=true
   untilStop(s)
-  assert.equal(s.count,45)
-  assert.ok(Math.abs(s.bins[1]+100-s.recovered[1])<1e-6)
+  assert.equal(s.count,32)
+  assert.equal(s.frameSets,2)
+  assert.ok(Math.abs(s.bins[1]+cart.kg-s.recovered[1])<1e-6)
+})
+
+test('weight-only practice calls for a replacement and fully stacked light frames cannot be leveled forever',()=>{
+  const s=start()
+  s.bins[1]=80
+  assert.equal(frameCart(s).action,'change')
+  assert.equal(signals(s)[3],1)
+  s.bins[1]=90
+  assert.equal(signals(s)[3],2)
+  s.frameSets=71
+  assert.equal(frameCart(s).canLevel,false)
+  s.bins[1]=100
+  assert.ok(blocked(s))
+  assert.equal(signals(s)[3],3)
 })
 
 test('the walk-behind truck uses the AGV yellow and black body finishes',async()=>{

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {createAGV} from './agv.js'
 import {operator} from './operator.js'
 import {detach} from './separation.js'
-import {outlets,byAGV,present} from './recovery.js'
+import {outlets,byAGV,present,stackHeight} from './recovery.js'
 import {projectX} from './process.js'
 
 const ease=(a,b,t)=>T.MathUtils.smoothstep(t,a,b)
@@ -37,9 +37,23 @@ export function changeover(line,frameSurface,bags,part,shadow){
   }
   part(glass,0x596870,0,.097,0,1.73,.024,1.05)
   for(let j=0;j<24;j++){
-    const rail=part(rails,j%2?0xb9c6cd:0x93a5b0,0,.055+.047*Math.floor(j/4),.24*(j%4-1.5),j%3?1.63:1.06,.04,.057)
-    rail.rotation.y=.09*Math.sin(j*.96)
     part(stack,0x86b6bd,0,.115+j*.011,0,1.62,.008,.98)
+  }
+  // Representative rails form flat rows after leveling. Subsequent drops
+  // accumulate at crossing angles above those rows.
+  for(let j=0;j<48;j++)part(rails,j%2?0xb9c6cd:0x93a5b0,0,0,0,j%3?1.63:1.06,.04,.057)
+  function arrangeRails(sets,leveled,fill){
+    const rows=Math.ceil(leveled/10)
+    const peak=sets?stackHeight(sets,leveled):fill*300
+    const loose=Math.ceil((peak-rows*40)/40)
+    rails.children.forEach((rail,j)=>{
+      const flat=j<rows*6,k=flat?j:j-rows*6
+      rail.visible=fill>0&&(flat||k<loose*3)
+      if(!rail.visible)return
+      const y=flat?.04*(1+Math.floor(j/6)):peak/1000-.04*Math.floor(k/3)
+      rail.position.set(.12*Math.sin(4*j),.015+y,flat?.18*(j%6-2.5):.37*(k%3-1))
+      rail.rotation.y=flat?0:.18*Math.sin(j*1.63+.5)
+    })
   }
   // Associate the two filter bags with their existing uprights. Cyclone
   // stands travel as a unit, leaving the fixed collector supports in place.
@@ -69,10 +83,9 @@ export function changeover(line,frameSurface,bags,part,shadow){
     rails.position.copy(adapter.position)
     glass.visible=bins[6]>0||state.recovered[6]>0||i===6
     glass.position.set(projectX(8.96,plan),deck+.035+(i===6?lift*.105:0),-.11+(i===6?travel:0))
-    for(const [group,k] of [[rails,1],[stack,6]]){
-      const count=Math.ceil(fill(k)*group.children.length)
-      group.children.forEach((mesh,j)=>mesh.visible=j<count)
-    }
+    arrangeRails(state.frameSets,state.frameLeveled,fill(1))
+    const sheets=Math.ceil(fill(6)*stack.children.length)
+    stack.children.forEach((mesh,j)=>mesh.visible=j<sheets)
     for(const [k,group] of slots.entries()){
       if(!group)continue
       const {load,fill:content}=group.userData

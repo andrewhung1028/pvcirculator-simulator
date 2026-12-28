@@ -146,6 +146,9 @@ function cameraValue(v, depth = 0) {
 const boolean = value => typeof value === 'boolean'
 const weights = value => Array.isArray(value) && value.length === 7 && value.every(kg => range(kg, 0, 1e9))
 const fields = {
+  frameSets: value => Number.isSafeInteger(value) && range(value, 0, 1000),
+  frameLeveled: value => Number.isSafeInteger(value) && range(value, 0, 1000),
+  frameHeld: boolean,
   bins: weights, recovered: weights, pending: weights,
   exchange: value => Number.isInteger(value) && range(value, -1, 6),
   progress: value => range(value, 0, 1),

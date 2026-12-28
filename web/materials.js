@@ -1,5 +1,5 @@
 import {$,notify} from './ui.js'
-import {outlets,lights,present,level,signals,blocked,startExchange,byAGV} from './recovery.js'
+import {outlets,lights,present,level,frameCart,frameLimit,levelFrames,signals,blocked,startExchange,byAGV} from './recovery.js'
 
 const kg=n=>n.toFixed(2)+' kg'
 const sum=weights=>weights.reduce((a,b)=>a+b,0)
@@ -13,10 +13,57 @@ export function materials(state,refresh,event){
     <div class="practice">
       <label>Changeover practice<select id="practice-bin" aria-label="Practice container">
       ${outlets.map((o,i)=>`<option value="${i}">${o.name}</option>`).join('')}</select></label>
+      <button id="high-stack" hidden>Simulate uneven frames</button>
       <p>Choose a starting load, then press Change. Practice loads are excluded from the total.</p>
       <div class="practice-levels">${[80,90,100].map((pct,i)=>`<button data-level="${i+1}" data-fill="${pct}" title="${lights[i+1]}">${pct}%</button>`).join('')}</div>
     </div>`
   const picker=$('practice-bin')
+  const alert=$('frame-alert'),levelButton=$('level-frames'),swap=$('swap-cart')
+  const practice=$('high-stack')
+  picker.onchange=()=>practice.hidden=picker.value!=='1'
+  practice.onclick=()=>{
+    if(state.exchange>=0||state.bins[1])return
+    // A separate starting load for practice. It does not credit production.
+    $('message').hidden=true
+    state.frameSets=14
+    state.frameLeveled=0
+    state.bins[1]=45
+    event('04 · Uneven stack practice')
+    refresh()
+  }
+  levelButton.onclick=()=>{
+    const before=frameCart(state)
+    if(!levelFrames(state))return
+    const after=frameCart(state)
+    const text='04 · Frames leveled · '+before.height+' → '+after.height+' mm · '+kg(after.kg)+' retained'
+    event(text)
+    notify(text)
+    refresh()
+  }
+  let lastWarning=''
+  function announce(cart){
+    const {height,kg:load,next,nextKg,action,severity,held,overWeight}=cart
+    const leveling=action==='level'
+    alert.hidden=!action||state.exchange===1
+    if(alert.hidden){lastWarning='';return}
+    const title=leveling?(held?'Level frames to continue':'Level the frame stack'):
+      held?'Change the frame cart':severity===2?'Change the frame cart soon':'Prepare an empty frame cart'
+    const reason=leveling?height+' mm high · '+(held?'Next set: '+next+' / '+frameLimit+' mm':'Leveling retains '+kg(load)+'.'):
+      held&&load>=cart.limit?'Cart full · '+kg(load):
+      held&&overWeight?'Next set would reach '+kg(nextKg)+' / '+cart.limit+' kg':
+      held?'Next set would reach '+next+' / '+frameLimit+' mm':
+      kg(load)+' on cart · '+height+' mm high'
+    const label='04 · '+lights[severity]+' · '+title
+    alert.dataset.level=severity
+    if(label!==lastWarning){
+      alert.querySelector('b').textContent=label
+      event(label)
+      lastWarning=label
+    }
+    alert.querySelector('p').textContent=reason
+    levelButton.hidden=!cart.canLevel
+    levelButton.disabled=swap.disabled=state.exchange>=0
+  }
   const bins=outlets.map(({station,name,limit},i)=>{
     const row=document.createElement('div')
     row.className='receiver'
@@ -33,6 +80,7 @@ export function materials(state,refresh,event){
     const inline=document.querySelector('[data-load="'+i+'"]')
     return {row,button,inline,bar:row.querySelector('progress'),value:row.querySelector('span')}
   })
+  swap.onclick=()=>bins[1].button.click()
   for(const btn of root.querySelectorAll('[data-fill]')){
     btn.onclick=()=>{
       const i=Number(picker.value),outlet=outlets[i]
@@ -50,29 +98,39 @@ export function materials(state,refresh,event){
     if(state.plan!==lastPlan){
       lastPlan=state.plan
       picker.value=String(outlets.findIndex((_,i)=>present(i,state.plan)))
+      picker.onchange()
       bins.forEach(({row},i)=>row.hidden=picker.options[i].hidden=!present(i,state.plan))
     }
     const colors=signals(state)
     if(empty)colors[0]=1
     const highest=Math.max(...colors)
-    const key=[...colors,...state.bins,...state.recovered,...state.pending,state.plan,state.exchange].join('/')
+    const cart=frameCart(state)
+    const key=[cart.height,cart.held,state.mass,...colors,...state.bins,...state.recovered,...state.pending,state.plan,state.exchange].join('/')
     if(key!==prev){
       prev=key
+      announce(cart)
+      practice.disabled=state.exchange>=0||!!state.bins[1]
+      practice.textContent=state.bins[1]?'Empty the cart to practice leveling':'Simulate uneven frames'
       for(const el of root.querySelectorAll('select,[data-fill]'))el.disabled=state.exchange>=0
       Array.from(lamps.children).forEach((el,i)=>el.classList.toggle('lit',highest===i))
       root.querySelector('.recovery-total b').textContent=kg(sum(state.recovered))
       bins.forEach(({row,value,bar,button,inline},i)=>{
         const current=state.bins[i],{limit,name}=outlets[i]
-        const severity=level(current,limit)
-        if(severity&&row.dataset.level!==String(severity))event(lights[severity]+' · '+name)
+        const severity=i===1?cart.severity:level(current,limit)
+        if(i!==1&&severity&&row.dataset.level!==String(severity))event(lights[severity]+' · '+name)
         row.dataset.level=severity
         row.title=lights[severity]+' · Total recovered '+kg(state.recovered[i])
         const pending=state.pending[i]
-        value.textContent=current.toFixed(2)+' / '+limit+' kg'+(pending?' · '+kg(pending)+' waiting':'')
-        bar.value=current
+        const readout=(i===1?cart.height+' mm · ':'')+current.toFixed(2)+' / '+limit+' kg'
+        value.textContent=readout+(pending?' · '+kg(pending)+' waiting':'')
+        // Show the more constrained of weight and usable stack height.
+        const fraction=i===1?Math.max(current/limit,cart.height/frameLimit):current/limit
+        for(const meter of [bar,inline.querySelector('progress')]){
+          meter.value=fraction*limit
+          if(i===1)meter.setAttribute('aria-valuetext',readout)
+        }
         inline.dataset.level=severity
-        inline.querySelector('strong').textContent=current.toFixed(2)+' / '+limit+' kg'
-        inline.querySelector('progress').value=current
+        inline.querySelector('strong').textContent=readout
         button.disabled=!current||state.exchange>=0
         button.textContent=state.exchange===i?'Changing…':'Change'
       })

@@ -1,4 +1,4 @@
-import {blocked,collect} from './recovery.js'
+import {blocked,collect,checkFrameDrop} from './recovery.js'
 // One station index drives camera targets, PLC phases, cards and tour navigation.
 export const stops = [
   ['Infeed','Feed','Panel infeed','A fork-type AGV delivers a pallet to the lift, which feeds one panel at a time, backsheet up. External leads are cut before loading.','Single solar module',0,[-8.5,1.36,.18]],
@@ -104,6 +104,10 @@ function advanceLine(state,delta){
   const elapsed=stepping?Math.min(delta,Math.floor(time)+1-time):delta
   const next=advance(time,elapsed,plan,false,stepping)
   const tail=(state.tail||[]).map(t=>advance(t,elapsed,plan,false).time)
+  // Stop before the next set reaches the cart. Do not advance any sheet
+  // or credit any receiver until the pending transfer can be accepted.
+  const entering=(from,to)=>from<4&&to>=3
+  if((entering(time,next.time)||tail.some((t,i)=>entering(state.tail[i],t)))&&!checkFrameDrop(state))return 0
   collect(state,time,next.time)
   tail.forEach((t,i)=>collect(state,state.tail[i],t))
   const last=displayPosition(tail.at(-1)??next.time,plan)
