@@ -1,3 +1,4 @@
+import {campaigns,campaignUrl} from './marketing.js'
 import {stops} from './process.js'
 import {visitorOrigin} from './ui.js'
 // Keep customer data and newly issued bearer links inside this dialog.
@@ -194,14 +195,17 @@ export async function staff({ container, api, startHost, copy, notify }) {
     if (active === 'invites') records.append(issued, issue)
     if(active==='marketing'){
       const {stations,channels,choices}=data.marketing
-      records.append(row(button('Refresh',()=>load(0)),note('Last 30 days · Top 100 campaigns')),
+      records.append(element('strong','','Share the showroom'),
+        row(...campaigns.map(c=>button('Copy '+c.label+' link',()=>copy(campaignUrl(c))))),
+        row(button('Refresh',()=>load(0)),note('Last 30 days · Top 100 campaigns')),
         note('Source / medium / campaign / content. A session is one browser tab, attributed to its latest tagged campaign. Visit rate counts sessions with a submitted tour request.'))
       if(!channels.length)records.append(note('No activity yet.'))
       if(stations.length)records.append(stack(element('strong','','Station opens'),
         ...stations.map(s=>note(stops[s.station-1].short+' · '+s.clicks))))
       if(choices.length)records.append(stack(element('strong','','Configurations selected'),
         ...choices.map(c=>note(c.configuration+' · '+c.selections))))
-      for(const item of channels){
+      const priority=item=>item.source==='apollo'?0:item.source==='linkedin'?1:2
+      for(const item of [...channels].sort((a,b)=>priority(a)-priority(b))){
         records.append(element('article','stack campaign',
           element('strong','',channel(item)),
           note(item.sessions+' sessions · '+(100*item.converted/item.sessions).toFixed(1)+'% visit rate'),

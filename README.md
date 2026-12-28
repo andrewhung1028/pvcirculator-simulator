@@ -80,3 +80,7 @@ R740 的 website_db 使用獨立的 pv_ces_access、pv_ces_questions、pv_ces_ro
 - 本機 .env.local 僅存 PG_HOST。密碼取自 Mac 鑰匙圈，雙向 TLS 憑證位於既有 .postgresql/pv-circonomy 目錄。正式服務與排演服務分用連接埠，僅限回送介面。
 - 獨立的 Vercel 專案由 main 建置。自訂網址須有對應 DNS。原員工網域及既有 Vercel 服務保留。vercel.json 指定測試、建置與 dist，Vercel API 僅接受正式環境 main 及目標網址同源請求。Preview 不配置正式連線。
 - 正式環境限定 PG_HOST、PG_PORT、PG_DATABASE、PG_USER、PG_PASSWORD、PG_CA_CERT、PG_CLIENT_CERT、PG_CLIENT_KEY。僅使用 web_app。CES_SALES_KEY 為可選的獨立高熵業務存取金鑰，缺少時管理介面不開放。
+
+### 開發信和社群連結
+
+業務台 Marketing 可直接複製 [Apollo Email](https://www.pvcirculator.com/?utm_source=apollo&utm_medium=email&utm_campaign=us_demo_2027) 與 [LinkedIn](https://www.pvcirculator.com/?utm_source=linkedin&utm_medium=social&utm_campaign=us_demo_2027) 連結。若需區分貼文或信件版本，增加 utm_content。請保留 UTM 以免轉址後來源遺失。首頁和分享卡使用不含追蹤參數的正式網址。網站端追蹤開始於訪客進站，不含信件開信或貼文曝光。

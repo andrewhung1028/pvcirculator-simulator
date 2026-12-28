@@ -28,7 +28,7 @@ const db=await (async()=>{
 })()
 const files = new Set(readdirSync('dist'))
 const types={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2',
-  '.html':'text/html; charset=utf-8','.gz':'application/gzip','.txt':'text/plain','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}
+  '.html':'text/html; charset=utf-8','.gz':'application/gzip','.txt':'text/plain','.xml':'application/xml','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}
 const token = randomBytes(32).toString('base64url')
 const sessionFile='scratch/desk-'+port
 mkdirSync('scratch',{recursive:true,mode:0o700})
