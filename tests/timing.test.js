@@ -42,3 +42,19 @@ test('First output and pipeline pitch match reference runs at different lengths 
     }
   }
 })
+
+test('A second batch starts its own clock and retains the loaded glass pallet',()=>{
+  const s={...emptyCart(),plan:'Premium',time:0,exchange:-1,loop:true,mass:19,bins:emptyBins(),recovered:emptyBins()}
+  for(let batch=1;batch<=2;batch++){
+    beginBatch(s,1)
+    assert.equal(s.elapsed,0)
+    assert.equal(s.firstExit,0)
+    assert.equal(dispatch(s),'Infeed pallet')
+    deliver(s,120)
+    Object.assign(s,{run:true,resumeRequired:false})
+    tickLine(s,330)
+    assert.equal(s.firstExit,31452)
+    assert.equal(s.glassSheets,batch)
+    assert.equal(s.time,7)
+  }
+})

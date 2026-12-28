@@ -55,7 +55,10 @@ export function seek(t,plan){
 export const palletSize=20
 const pickup=.5
 export function beginBatch(state,size=palletSize){
-  Object.assign(state,{...clockState(),elapsed:elapsedAt(timing(state.plan,state.lengthMm),state.time||0),batch:size,pallet:Math.min(size,palletSize),baseCount:0,count:0,tail:[]})
+  // Resume a preview in place, but never carry a finished run into a new batch.
+  const time=state.time<7?state.time:0
+  fractions.delete(state)
+  Object.assign(state,{...clockState(),time,elapsed:elapsedAt(timing(state.plan,state.lengthMm),time),batch:size,pallet:Math.min(size,palletSize),baseCount:0,count:0,tail:[]})
 }
 
 export function panelTimes(state){

@@ -293,7 +293,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const instruction=servicing?(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
         i===3&&cart.held?(cart.canLevel?'Level frames to continue':'Waiting for AGV'):
         colors[i]===3?(i===6?'Waiting for AGV':'Change the full bag in Recovery'):
-        active&&(!waiting&&(time>0||run||state.delivery))?descriptions[slot]:i===6&&state.glassSheets?state.glassSheets+' sheets on pallet':''
+        active&&(!waiting&&(time>0||run||state.delivery))?descriptions[slot]:i===6&&state.glassSheets?'Sheets on pallet · '+state.glassSheets:''
       cue.hidden=!instruction
       if(cue.textContent!==instruction)cue.textContent=instruction
     })
