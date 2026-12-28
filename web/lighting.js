@@ -62,16 +62,20 @@ export function contactPass(renderer,stage,camera){
         vec3 p=point(coord);
         vec3 n=normalize(texture2D(normals,coord).xyz*2.-1.);
         float phi=6.283*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-        float radius=clamp(.37/(-p.z*inverseP[1][1]*2.*pixel.y),6.,110.);
+        // Limit the halo in physical and screen space. Shallow sheet-metal
+        // seams already have a real grey reveal and need no extra shadow.
+        float radius=clamp(.135/(-p.z*inverseP[1][1]*2.*pixel.y),5.,42.);
         float sum=0.;
         for(int i=0;i<28;i++){
           float t=(float(i)+.5)/28.;
           float a=phi+float(i)*2.39996;
           vec3 v=point(coord+vec2(cos(a),sin(a))*pixel*(1.5+t*t*radius))-p;
           float d=max(.0005,length(v));
-          sum+=max(0.,(dot(n,v)-.002)/d-.035)*(1.-smoothstep(.04,.42,d));
+          float rise=dot(n,v);
+          float weight=smoothstep(.006,.015,rise)*(1.-smoothstep(.025,.15,d));
+          sum+=max(0.,rise/d-.07)*weight;
         }
-        gl_FragColor=vec4(vec3(min(.46,sum*.053)),1.);
+        gl_FragColor=vec4(vec3(min(.21,sum*.026)),1.);
       }`
   }))
   const overlay=new T.Mesh(geometry,new T.ShaderMaterial({
@@ -81,12 +85,15 @@ export function contactPass(renderer,stage,camera){
       uniform sampler2D mask;
       uniform vec2 pixel;
       void main(){
-        float a=texture2D(mask,coord).r*4.;
-        for(int j=0;j<8;j++){
-          float angle=float(j)*.785398;
-          a+=texture2D(mask,coord+vec2(cos(angle),sin(angle))*pixel*1.5).r;
+        // A compact tent filter blends neighbouring samples without
+        // leaving a row of discrete dark dots along thin horizontal edges.
+        float a=0.;
+        for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+          vec2 offset=vec2(i,j);
+          vec2 weight=2.-abs(offset);
+          a+=weight.x*weight.y*texture2D(mask,coord+offset*pixel*1.33).r;
         }
-        gl_FragColor=vec4(.035,.055,.08,a/12.);
+        gl_FragColor=vec4(.08,.09,.10,a/16.);
       }`
   }))
   return (w,h)=>{
