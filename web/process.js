@@ -1,20 +1,25 @@
-// Public tour stops are visitor topics, not internal station IDs or PLC states.
+// One station index drives camera targets, PLC phases, cards and tour navigation.
 export const stops = [
-  ['Infeed','Infeed & alignment','A lift presents one retired panel at a time. The conveyor aligns it and checks its dimensions before dismantling.','Aligned solar module',0,0,'lift'],
-  ['Junction box','Junction box removal','The Premium line separates the junction box from the back of the panel. External cables are cut before loading.','Junction box & cables',2,12,'box'],
-  ['Frame','Aluminum frame removal','The line supports the glass while separating the aluminum rails and routing them to a dedicated outlet.','Aluminum frame',3,25,'frame'],
-  ['Delamination','Room-temperature separation','Mechanical passes remove the backsheet and encapsulated cells, layer by layer, without heating or shredding the entire panel.','Backsheet, EVA, silver-bearing silicon & copper',4,45,'layers'],
-  ['Glass','Glass recovery','The remaining glass transfers to the discharge end. The glass cleaner removes residue for a reported glass purity above 99%.','Recovered glass',6,62,'glass'],
-  ['Collection','Material collection','Separate outlets keep recovered materials apart. Basic and Premium recover at least 99.3% of the input by weight across the line.','Separated material streams',6.8,2,'bins'],
-  ['PLUS','PLUS option','A separate processing unit handles damaged and dual-glass panels. Its placement here illustrates the space it would require.','Recovered material fractions',0,null,'plus']
-].map(([short,title,description,output,at,clip,icon])=>({short,title,description,output,at,clip,icon}))
+  ['Infeed','Feed','Panel infeed','A lift presents one panel at a time, backsheet up. External leads are cut before loading.','Single solar module',0,[-8.5,1.36,.18]],
+  ['Measurement','Measure','Panel measurement','The line aligns each panel, checks its dimensions and thickness, and locates the junction box for removal.','Aligned panel and measured dimensions',0,[-6.3,2.04,-.11],'pvc-process-02','Identification'],
+  ['Junction box','J-box','Junction box removal','The removal head separates the junction box from the back of the panel and directs it to its own outlet.','Junction box',12,[-3.53,2.04,-.11]],
+  ['Frame','Frame','Aluminum frame removal','The line supports the glass while separating the aluminum rails and routing them to a dedicated outlet.','Aluminum frame',25,[-.75,2.04,-.11]],
+  ['Milling I','Mill I','Milling I · Backsheet','The first mechanical pass removes the backsheet at room temperature without shredding the panel.','Backsheet',45,[2.22,2.04,-.11]],
+  ['Milling II','Mill II','Milling II · Cell layer','The second pass separates the cells and encapsulant. Enclosed collection outlets keep the material streams separate. Basic and Premium recover at least 99.3% by weight across the line.','EVA, silver-bearing silicon and copper',2,[5.38,2.04,-.11],'pvc-process-06','Material collection'],
+  ['Glass outfeed','Glass','Glass outfeed','The remaining glass travels to the unloading lift. The glass cleaner removes residue for a reported glass purity above 99%.','Recovered glass',62,[9.55,.89,.27]]
+].map(([short,compact,title,description,output,clip,pin,video='pvc-operation',caption='PV Circonomy'],at)=>
+  ({short,compact,title,description,output,clip,pin,video,caption,at}))
 
-export const available=(i,plan)=>!(i===1 && plan!=='Premium')
-export const cuts=plan=>plan==='Premium'?[]:plan==='Basic'?[[-4.58,-1.82]]:[[-4.58,-1.82],[3.79,6.955]]
+export const available=(i,plan)=>!(plan!=='Premium'&&[1,2].includes(i)||plan==='Economic'&&i===5)
+export const cuts=plan=>plan==='Premium'?[]:plan==='Basic'?[[-4.91,-2.15]]:[[-4.91,-2.15],[3.805,6.97]]
 export function projectX(x,plan){
   return x-cuts(plan).reduce((s,[a,b])=>s+Math.max(0,Math.min(x,b)-a),0)
 }
-export const phase=t=>t<2?0:t<3?1:t<4?2:t<6?3:t<6.62?4:5
+export function phase(t,plan='Premium'){
+  let i=Math.max(0,Math.min(6,Math.floor(t)))
+  while(!available(i,plan))i--
+  return i
+}
 export function advance(t, delta, plan, loop){
   let time=t+delta
   if(plan!=='Premium' && time>=2 && t<3)time+=1

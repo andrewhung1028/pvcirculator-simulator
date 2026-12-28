@@ -1,4 +1,4 @@
-import {$,api,copy,dialog,fragment,icon,notify,show,submit} from './ui.js'
+import {visitorOrigin,$,api,copy,dialog,fragment,icon,notify,show,submit} from './ui.js'
 import {staff} from './staff.js'
 
 // Only the 3D viewport, simulation controls and pen coordinates are shared.
@@ -16,7 +16,7 @@ export function guided({state,getScene,overview,select,refresh}){
       'matrix('+sx+' 0 0 '+sy+' '+(dest.cx-cx*sx)*1000+' '+(dest.cy-cy*sy)*1000+')')
   }
   function lock(following){
-    for(const node of document.querySelectorAll('#stage,#pins,#tools,#views,footer,.wordmark,#pages,#menu'))
+    for(const node of document.querySelectorAll('#stage,#pins,#tools,#views,#mode,footer,.wordmark,#pages,#menu'))
       node.inert=following
   }
   function paint(){
@@ -114,7 +114,7 @@ export function guided({state,getScene,overview,select,refresh}){
     document.body.classList.toggle('following',!hosting)
     bar.innerHTML=hosting?`<button id="copyRoom" title="Copy invite link">${icon('copy',16)}${code}</button><button id="draw" aria-pressed="false" aria-label="Draw">${icon('pen',16)}</button><button id="erase" aria-label="Clear marks">${icon('clear',16)}</button><button id="leave">End tour</button>`:'<b>Following host</b><button id="leave">Leave tour</button>'
     if(hosting){
-      $('copyRoom').onclick=()=>copy(location.origin+'/#room='+code)
+      $('copyRoom').onclick=()=>copy(visitorOrigin+'/#room='+code)
       $('draw').onclick=()=>$('draw').setAttribute('aria-pressed',ink.classList.toggle('drawing'))
       $('erase').onclick=()=>{strokes=[];stroke=null;anchor=null;paint()}
     }

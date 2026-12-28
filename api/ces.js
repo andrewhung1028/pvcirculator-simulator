@@ -4,7 +4,7 @@ import { checkServerIdentity } from 'node:tls'
 import { Pool } from 'pg'
 import { handle } from '../server/http.js'
 
-const hostname = 'www.pvcirculator.com'
+const hosts = new Set(['www.pvcirculator.com', 'pvcirculator-simulator.vercel.app'])
 const maxBytes = 32768
 const unavailable = () => Error('unavailable')
 
@@ -131,7 +131,7 @@ export function createHandler(env = process.env, connect = createDatabase) {
         fail(405, 'method_not_allowed')
       }
       const h = req.headers
-      if (req.url !== '/api/ces' || h.host !== hostname || h.origin !== 'https://' + hostname ||
+      if (req.url !== '/api/ces' || !hosts.has(h.host) || h.origin !== 'https://' + h.host ||
           (h['sec-fetch-site'] && h['sec-fetch-site'] !== 'same-origin')) fail(403, 'forbidden')
       if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(h['content-type'] || '')) fail(415, 'json_required')
       const body = await readBody(req)

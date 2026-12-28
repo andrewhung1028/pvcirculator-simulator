@@ -1,3 +1,5 @@
+import {stops} from './process.js'
+import {visitorOrigin} from './ui.js'
 // Keep customer data and newly issued bearer links inside this dialog.
 function element(tag, className, ...children) {
   const node = document.createElement(tag)
@@ -82,7 +84,7 @@ export async function staff({ container, api, startHost, copy, notify }) {
     const contact = { email: email.value.trim(), company: company.value.trim() }
     run(async () => {
       const result = await api('invite', contact)
-      const link = location.origin + '/#mou=' + encodeURIComponent(result.token)
+      const link = visitorOrigin + '/#mou=' + encodeURIComponent(result.token)
       latestId = result.id
       const field = Object.assign(element('input'), { readOnly: true, value: link })
       field.onfocus = () => field.select()
@@ -139,7 +141,7 @@ export async function staff({ container, api, startHost, copy, notify }) {
     input.oninput = () => drafts.set(item.id, input.value)
     const submit = element('button', '', item.answer ? 'Update reply' : 'Post reply')
     const form = element('form', 'stack',
-      element('strong', '', 'Station ' + String(item.station).padStart(2, '0')),
+      element('strong', '', 'Station ' + String(item.station).padStart(2, '0') + ' · ' + stops[item.station-1].short),
       element('div', '', item.question),
       element('label', '', 'Reply visible to everyone with this MOU link', input), submit)
     form.onsubmit = event => {

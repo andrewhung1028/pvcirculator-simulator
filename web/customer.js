@@ -177,7 +177,7 @@ export function customer({state,reset,select,overview}){
       ${!items.length?'<p>Factory and shipment dates are awaiting confirmation. Check back every two weeks for field updates.</p>':''}
       <button id="trial" class="primary">Request a late-February visit ${icon('calendar')}</button>
       ${items.map(u=>`<article class="entry stack"><strong>${atDate(u.date)} · ${steps[u.step]}</strong><p>${esc(u.text)}</p>${media(u.media)}</article>`).join('')}
-      <h3>See the recycling process</h3><div class="videoLinks">${stops.slice(0,6).map((s,i)=>`<button data-clip="${i}">${icon('video',16)} ${esc(s.short)}</button>`).join('')}</div>
+      <h3>See the recycling process</h3><div class="videoLinks">${stops.map((s,i)=>`<button data-clip="${i}">${icon('video',16)} ${esc(s.short)}</button>`).join('')}</div>
       ${info.staff?`<form id="post" class="stack entry"><h3>Post a verified update</h3>
         <label>Milestone<select name="step">${steps.map((s,i)=>`<option value="${i}">${s}</option>`).join('')}</select></label>
         <label>Observed on<input name="date" type="date" required max="${today}" value="${today}"></label>

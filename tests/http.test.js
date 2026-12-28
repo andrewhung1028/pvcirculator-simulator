@@ -65,6 +65,13 @@ test('production identity, same-origin host and JSON POST checks happen before d
   assert.equal(attempts, 0)
 })
 
+test('the stable Vercel alias permits only same-origin production calls',async()=>{
+  const request=make()
+  const host='pvcirculator-simulator.vercel.app'
+  assert.equal((await request(info,{host})).statusCode,403)
+  assert.equal((await request(info,{host,origin:'https://'+host})).statusCode,200)
+})
+
 test('db identity is constrained and configuration failures are sanitized', async () => {
   const settings = {
     PG_HOST: '192.0.2.1', PG_PORT: '5433', PG_USER: 'web_app', PG_DATABASE: 'website_db',

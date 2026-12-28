@@ -1,6 +1,6 @@
-# PV Circulator · CES 2027 數位展間
+# PV Circulator · 數位展間
 
-此版在 Andrew 的 Mac 執行。展間只聽取 127.0.0.1，內部模擬器及其員工登入維持原狀。預定對外網址為 `https://www.pvcirculator.com/`。本機連結只能在同一台電腦上的瀏覽器開啟。使用者確認公開前，保留本機版本。
+公開展間由 GitHub main 部署至 [Vercel](https://pvcirculator-simulator.vercel.app/)，自訂網域為 www.pvcirculator.com。業務台在本機執行，與公開展間共用正式資料庫。內部模擬器及員工登入維持原狀。
 
 ## 開啟與驗收
 
@@ -15,8 +15,8 @@
 
 ## 三分鐘導覽
 
-1. **第一分鐘**　先讓來賓拖曳產線、切換俯視與外罩。點選 01 到 07 看近景與英文說明，前六站按 Watch clip 看實機。07 是 PLUS 選配示意。
-2. **第二分鐘**　按 Start line 啟動單片示範，拖動時間軸、暫停、切換 0.5 到 4 倍速或 Continuous feed 重複進料。Premium 展示時間為 60 秒。此為瀏覽器端動畫，不連實機、不寫 PLC，工站名稱代表參觀主題。工程 I/O、手動軸控、刀路、故障演練、BOM 和原始 CAD 不在前端檔案中。
+1. **第一分鐘**　Process 與 Rendered 可隨時切換，鋁擠型透明度 75%。Premium 依序為 01 進料、02 量測、03 接線盒、04 拆框、05 銑削一、06 銑削二、07 玻璃出料。PLUS 為獨立選配。
+2. **第二分鐘**　按 Start line 啟動單片示範，拖動時間軸、暫停、切換 0.5 到 4 倍速或 Continuous feed 重複進料。Premium 展示時間為 60 秒。此為瀏覽器端動畫，不連實機、不寫 PLC，減配跳過的工站保留原編號。工程 I/O、手動軸控、刀路、故障演練、BOM 和原始 CAD 不在前端檔案中。
 3. **第三分鐘**　用 Measure 選擇英尺或公尺，點兩點量距離，輸入廠房長寬、通道與一或兩條線。40′ HC 與 53′ trailer 比對單條整線與內部平面。每條線四周暫按 1.5 m，另加共用通道。這些值只作初步比較，需另核實轉彎、拆裝、裝載、載重與現場要求。
 4. 留下公司與 Email 後可在 Configure 切換 Economic、Basic、Premium 與 PLUS，查看設備占地及電力，另開美國市場的 Basic 營運試算與詢價。配置畫面為展示模型的增減示意，PLUS 的預留空間依直線排列估算。
 5. 右下 Book a tour 收集姓名、聯絡資料、2027 年 2 月 22–28 日的偏好日期和加州時間、選帶的面板型號及備註。此區間是對「2 月底」的規劃假設。未接正式日曆，預約由業務人工確認。查不到型號可填備註。本站不會自行寄信或保證可試跑。
@@ -24,7 +24,7 @@
 ## 業務台
 
 - 在 Leads & visits 查看聯絡資料、預約需求及面板清單，更新跟進狀態。對已簽 MOU 的公司核實後才建立連結。連結只在建立時顯示，持有連結的人可看同一公司浮水印、留言與回覆。遺失或誤傳時在 MOU links 撤銷。新連結至少有效 30 天，CES 期間簽發的連結涵蓋至加州 2 月底。業務台 Questions 可回覆問題，來賓可在同站或公司選單查閱。訪客端每 30 秒重新檢查存取權。
-- 先按 Host a guided tour，點房號複製連結。另一個瀏覽器用連結或 Guided tour 輸入房號。20 分鐘內同步鏡頭、工站、播放和畫筆，轉動鏡頭會清掉原視角的筆跡。表單、名單、MOU 連結及桌面不參與同步。用 End tour 提前結束。正式上線前只在同機測試，請勿把 localhost 連結寄給外部。
+- 先按 Host a guided tour，點房號複製連結。另一個瀏覽器用連結或 Guided tour 輸入房號。20 分鐘內同步鏡頭、工站、播放和畫筆，轉動鏡頭會清掉原視角的筆跡。表單、名單、MOU 連結及桌面不參與同步。用 End tour 提前結束。本機正式業務台產生公開展間連結，排演服務只產生本機連結。
 - 在有權限的分頁關閉業務台，開 US updates，選階段、實際日期、公開說明和已核准的官網圖片或 MP4 位址。勾選核實後新增。進度顯示最新一筆日期的階段，沒有證據時保留空白。已寫入的紀錄採附加方式，請發布前複核。進行中的展覽機不要使用業務分頁。
 
 ## 建議內容節奏
@@ -42,7 +42,7 @@
 
 - 精簡展示外觀 `web/static/line.gz` 與展示動作源於內部模擬器 2.2 Premium 的合併表面。相機、參觀熱點及配置另行實作。使用原設備字標、官方 [PV 標誌](https://www.pvcirconomy.com/images/pv-infinity.svg)、Manrope、Three.js 與 Lucide，授權檔與前端同目錄。外觀在瀏覽器可以擷取，公開 GitHub 也會提供檔案本身。
 - [官網產品規格](https://www.pvcirconomy.com/pv-circulator/?market=US#specification)及[營運試算](https://www.pvcirconomy.com/business-case/?market=US#operation)。玻璃純度及 Basic、Premium 進料重量回收率依官網說明。未把未附報告的 SGS 背書或零排放當成已驗證結論。
-- 前五站暫用[官網運轉影片](https://www.pvcirconomy.com/videos/pvc-operation.mp4) 0、12、25、45、62 秒為起點，第六站用[官網集料影片](https://www.pvcirconomy.com/videos/pvc-process-06.mp4) 2 秒為起點。每段播放約 10 秒。第七站用[破損板照片](https://www.pvcirconomy.com/images/pvc-feedstock-broken.jpg)。影片與照片在線讀取。公開影片來源不等於指定麻豆六支原片，素材替換位置在 web/process.js 與 web/showroom.js。
+- 01、03、04、05、07 暫用[官網運轉影片](https://www.pvcirconomy.com/videos/pvc-operation.mp4) 0、12、25、45、62 秒片段。02 配[辨識畫面](https://www.pvcirconomy.com/videos/pvc-process-02.mp4)，06 配[集料畫面](https://www.pvcirconomy.com/videos/pvc-process-06.mp4)。片段每段約 10 秒，並非已交付的麻豆新片，可在 web/process.js 替換。
 - 面板目錄使用[官網查詢 API](https://www.pvcirconomy.com/api/panel-models/?q=CS6)，單次最多列出 30 筆，可跨搜尋勾選 20 款。本機驗證時上游回報 uploaded-reference，沒有證據確認總數為 456。
 - [40 呎高櫃](https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/40-standard-high-cube.html)及[53 呎拖車內部尺寸範例](https://storagetrailersllc.com/files-static/VanSpecs.pdf)。實際車型可能不同。
 
@@ -53,5 +53,5 @@ R740 的 website_db 使用獨立的 pv_ces_access、pv_ces_questions、pv_ces_ro
 - `npm run db -- verify` 唯讀查驗。 `npm run db -- smoke` 執行應用情境並回滾。
 - `npm test` 執行資料庫、API、配置與動畫測試。 `npm run browser` 需先啟動排演服務，使用 Chrome 實測兩個瀏覽器情境。測試腳本會先核實 sandbox 狀態。
 - 本機 .env.local 僅存 PG_HOST。密碼取自 Mac 鑰匙圈，雙向 TLS 憑證位於既有 .postgresql/pv-circonomy 目錄。正式服務與排演服務分用連接埠，僅限回送介面。
-- 待確認後再將新專案推送 GitHub，接到獨立的 Vercel 專案，由 main 建置。目標網址 www.pvcirculator.com 需另完成網域綁定和 DNS。原員工網域及既有 Vercel 服務保留。vercel.json 指定測試、建置與 dist，Vercel API 僅接受正式環境 main 及目標網址同源請求。Preview 不配置正式連線。
-- 正式環境需由授權人設定 PG_HOST、PG_PORT、PG_DATABASE、PG_USER、PG_PASSWORD、PG_CA_CERT、PG_CLIENT_CERT、PG_CLIENT_KEY。僅使用 web_app。CES_SALES_KEY 為可選的獨立高熵業務存取金鑰，缺少時管理介面不開放。公開前應確認業務授權方式、正式網域、影片及時段，另做跨裝置遠端驗收。
+- 獨立的 Vercel 專案由 main 建置。自訂網址須有對應 DNS。原員工網域及既有 Vercel 服務保留。vercel.json 指定測試、建置與 dist，Vercel API 僅接受正式環境 main 及目標網址同源請求。Preview 不配置正式連線。
+- 正式環境限定 PG_HOST、PG_PORT、PG_DATABASE、PG_USER、PG_PASSWORD、PG_CA_CERT、PG_CLIENT_CERT、PG_CLIENT_KEY。僅使用 web_app。CES_SALES_KEY 為可選的獨立高熵業務存取金鑰，缺少時管理介面不開放。

@@ -1,10 +1,16 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {phase,advance,stops,displayPosition,seek,projectX} from '../web/process.js'
+import {phase,available,advance,stops,displayPosition,seek,projectX} from '../web/process.js'
 import {plans} from '../web/layout.js'
-test('Six production hotspots align with start/resume phases. PLUS is a separate option.',()=>{
-  stops.slice(0,6).forEach((s,i)=>assert.equal(phase(s.at),i))
-  assert.equal(stops.length,7)
+test('All seven Premium stations align with camera targets and playback',()=>{
+  assert.deepEqual(stops.map(s=>s.short),['Infeed','Measurement','Junction box','Frame','Milling I','Milling II','Glass outfeed'])
+  stops.forEach((s,i)=>{
+    assert.equal(phase(s.at),i)
+    assert.equal(phase(s.at+.999),i)
+    if(i>0)assert.ok(s.pin[0]>stops[i-1].pin[0])
+  })
+  assert.equal(phase(7),6)
+  assert.equal(phase(1.5,'Basic'),0)
 })
 test('The displayed footprint and animation use the same removed lengths and timing',()=>{
   for(const plan of ['Premium','Basic','Economic']){
@@ -16,6 +22,7 @@ test('The displayed footprint and animation use the same removed lengths and tim
     let t=0,run=true,completed=0
     for(let i=0;i<700&&run;i++){
       const a=advance(t,.015,plan,false)
+      assert.ok(available(phase(a.time,plan),plan))
       t=a.time;run=a.run;completed+=a.completed
       if(plan!=='Premium')assert.equal(t>=2&&t<3,false)
       if(plan==='Economic')assert.equal(t>=5&&t<6,false)

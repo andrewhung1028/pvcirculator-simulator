@@ -25,8 +25,8 @@ function refresh(){
   $('tip').hidden=focus>=0
   $('title').textContent=plan+(plus?' + PLUS':'')
   $('sub').textContent=plan==='Premium'&&!plus?'Solar panel recycling line':'Illustrative configuration'
-  $('inside').setAttribute('aria-pressed',String(!shell))
-  $('inside').innerHTML=icon(shell?'inside':'outside')+'<span>'+(shell?'See inside':'Exterior')+'</span>'
+  $('process').setAttribute('aria-pressed',String(!shell))
+  $('rendered').setAttribute('aria-pressed',String(shell))
   $('play').innerHTML=icon(run?'pause':'play')+(run?'Pause':time===7?'Replay':time>0?'Resume':'Start line')
   $('speed').textContent=speed+'×'
   $('loop').checked=loop
@@ -43,15 +43,16 @@ function timeline(){
   $('time').value=position*1000
   $('time').style.setProperty('--value',position/displayPosition(7,state.plan)*100+'%')
   $('elapsed').textContent=clock(secs(time))
-  const selected=focus>=0?focus:run||time>0&&time<7?phase(time):-1
+  const selected=focus>=0?focus:run||time>0&&time<7?phase(time,state.plan):-1
   const label=selected<0?'':stops[selected].short
   if($('active').textContent!==label){
     $('active').textContent=label
     if(selected>=0 && innerWidth<900)stations[selected].scrollIntoView({block:'nearest',inline:'center',behavior:'instant'})
   }
   stations.forEach((el,i)=>{
+    pins[i].classList.toggle('current',i===selected)
     el.classList.toggle('selected',i===selected)
-    el.classList.toggle('done',i<6&&time>0&&(i<phase(time)||time===7))
+    el.classList.toggle('done',time>0&&(i<phase(time,state.plan)||time===7))
     const status=i===selected?(run?'Active':'Selected'):el.classList.contains('done')?'Complete':'Idle'
     el.title=stops[i].title+' · '+status
   })
@@ -65,29 +66,28 @@ function overview(mode='orbit'){
 function select(i,preserve=false){
   if(!available(i,state.plan))return
   if(!preserve){
-    state.focus=i;state.run=false;state.shell=false;state.time=stops[i].at
+    state.focus=i;state.run=false;state.time=stops[i].at
     camera('station')
   }
   refresh()
   const s=stops[i]
   let description=s.description
   if(state.plan!=='Premium'&&i===0)description='Feed panels with the junction boxes already removed. The model illustrates the transfer to the frame removal bay.'
-  if(state.plan==='Economic'&&i===5)description='Separate outlets collect the aluminum frame and backsheet. Glass and cell material leave together.'
-  if(state.plan==='Economic'&&i===3)description='The Economic configuration removes the backsheet. Cell separation and glass cleaning require an upgraded line.'
-  if(state.plan==='Economic'&&i===4)description='Glass remains bonded to the cell layer on this line. Select Basic or Premium for separate cell recovery and glass cleaning.'
-  const hasClip=s.clip!==null&&!(state.plan==='Economic'&&[3,4].includes(i))
+  const bonded=state.plan==='Economic'&&i===6
+  if(bonded)description='Glass leaves with the cell layer attached. Basic and Premium include cell separation and glass cleaning.'
+  const hasClip=!bonded
   const card=$('card')
   card.hidden=false
-  const url=official+'/videos/'+(i===5?'pvc-process-06.mp4':'pvc-operation.mp4')
+  const url=official+'/videos/'+s.video+'.mp4'
   card.innerHTML=`<div class="row"><span class="cardnum">${num(i)} / 07</span>
     <button class="bare" id="prev" aria-label="Previous stop">${icon('prev')}</button>
     <button class="bare" id="next" aria-label="Next stop">${icon('next')}</button>
     <button class="bare" id="back" aria-label="Return to overview">${icon('close')}</button></div>
     <h2>${s.title}</h2><p>${description}</p>
-    ${hasClip?`<div class="footage"><video playsinline muted preload="metadata" aria-label="${s.title} machine footage" src="${url}#t=${s.clip},${s.clip+10}"></video><figcaption>PV Circonomy · 10 s</figcaption><button id="watch">${icon('play',14)} Watch clip</button></div>`:i===6?`<div class="footage"><img src="${official}/images/pvc-feedstock-broken.jpg" alt="Damaged solar panel"></div>`:''}
-    <div class="out"><b>Output</b> · ${state.plan==='Economic'&&i===4?'Glass with cell layer':state.plan==='Economic'&&i===3?'Backsheet':s.output}</div>
-    <button id="ask" class="question">${i===6?icon('config')+' Compare lines':icon('message')+' Ask about this stop'}</button>
-    ${i===6?'<button id="askPlus" class="question">Ask about PLUS</button>':''}`
+    ${hasClip?`<div class="footage"><video playsinline muted preload="metadata" aria-label="${s.caption} footage" src="${url}#t=${s.clip},${s.clip+10}"></video><figcaption>${s.caption} · 10 s</figcaption><button id="watch">${icon('play',14)} Watch clip</button></div>`:''}
+    <div class="out"><b>Output</b> · ${bonded?'Glass with cell layer':s.output}</div>
+    <button id="ask" class="question">${icon('message')} Ask about this stop</button>
+    ${i===6?'<button id="compare" class="question">Compare lines &amp; PLUS</button>':''}`
   card.scrollTop=0
   if(hasClip){
     const video=card.querySelector('video'),watch=$('watch')
@@ -120,12 +120,11 @@ function select(i,preserve=false){
   $('prev').onclick=()=>step(-1)
   $('next').onclick=()=>step(1)
   $('back').onclick=()=>overview()
-  $('ask').onclick=()=>i===6?client.configure():client.question(i)
-  if(i===6)$('askPlus').onclick=()=>client.question(i)
+  $('ask').onclick=()=>client.question(i)
+  if(i===6)$('compare').onclick=()=>client.configure()
 }
 $('pins').innerHTML=stops.map((s,i)=>`<button class="pin" hidden aria-label="${s.title}">${num(i)}<span>${s.title}</span></button>`).join('')
-const compact=['Feed','J-box','Frame','Layers','Glass','Sort','PLUS']
-$('stations').innerHTML=stops.map((s,i)=>`<button aria-label="${num(i)} ${s.short}"><b>${num(i)}</b><span>${s.short}</span><span>${compact[i]}</span></button>`).join('')
+$('stations').innerHTML=stops.map((s,i)=>`<button aria-label="${num(i)} ${s.short}"><b>${num(i)}</b><span>${s.short}</span><span>${s.compact}</span></button>`).join('')
 const pins=all('.pin'),stations=all('#stations button')
 stations.forEach((b,i)=>{
   b.onmouseenter=()=>pins[i].classList.add('highlight')
@@ -134,15 +133,14 @@ stations.forEach((b,i)=>{
 })
 function play(){
   if(!state.run){
-    if(state.time>=7||state.focus===6)state.time=0
-    state.shell=false
+    if(state.time>=7)state.time=0
     if(state.focus>=0)overview()
   }
   state.run=!state.run
   refresh()
 }
 function reset(){
-  Object.assign(state,{time:0,run:false,shell:false})
+  Object.assign(state,{time:0,run:false})
   count=0;overview()
 }
 $('reset').onclick=reset
@@ -152,11 +150,12 @@ $('speed').onclick=()=>{state.speed=state.speed===4?.5:state.speed*2;refresh()}
 $('loop').onchange=e=>{state.loop=e.target.checked;refresh()}
 $('time').oninput=e=>{
   const t=seek(Number(e.target.value)/1000,state.plan)
-  state.run=false;state.time=t;state.shell=false
+  state.run=false;state.time=t
   if(state.focus>=0)overview()
   refresh()
 }
-$('inside').onclick=()=>{state.shell=!state.shell;refresh()}
+$('process').onclick=()=>{state.shell=false;refresh()}
+$('rendered').onclick=()=>{state.shell=true;refresh()}
 $('fit').onclick=()=>overview()
 $('in').onclick=()=>scene?.zoom(1.2)
 $('out').onclick=()=>scene?.zoom(1/1.2)
@@ -167,7 +166,8 @@ all('[data-view]').forEach(b=>{
 })
 function help(){
   show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
-  <p><strong>Start line</strong> reveals the mechanisms and runs one panel through a 60-second Premium demonstration. Pause, move the timeline, or turn on continuous feed to repeat the cycle.</p>
+  <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. You can switch while it runs.</p>
+  <p><strong>Start line</strong> runs one panel through a 60-second Premium demonstration. Pause, move the timeline, or turn on continuous feed to repeat the cycle.</p>
   <p>The virtual PLC runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
   <button id="again">Reset demonstration</button></div>`)
