@@ -172,10 +172,7 @@ test('20 sheets share a pallet, advance concurrently and empty once on each layo
       overlap=Math.max(overlap,times.length)
       for(let j=1;j<times.length;j++)assert.ok(Math.floor(times[j-1])>Math.floor(times[j]))
       tickLine(s,1)
-      if(s.frameHeld){
-        assert.ok(levelFrames(s))
-        s.run=true
-      }
+      assert.ok(!s.frameHeld)
     }
     assert.ok(overlap>=3)
     assert.equal(seen.size,21)
@@ -250,10 +247,7 @@ test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a 
       assert.equal(s.count,s.baseCount)
       Object.assign(s,{run:true,resumeRequired:false})
     }
-    if(s.frameHeld){
-      assert.ok(levelFrames(s))
-      s.run=true
-    }
+    assert.ok(!s.frameHeld)
   }
   assert.deepEqual([...pallets.values()],[20,20,5])
   assert.equal(s.count,45)
@@ -262,30 +256,37 @@ test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a 
   s.bins.forEach((kg,i)=>assert.ok(Math.abs(kg-45*yieldKg(i,s.plan,10))<1e-6))
 })
 
-test('frame height warns in stages, pauses before a drop, and levels without losing mass',()=>{
-  const s=start(),seen=new Set()
-  for(let i=0;i<2000&&s.run;i++){
-    tickLine(s,1)
-    seen.add(signals(s)[3])
+test('frame leveling preserves the 348 mm cart load and adds no delay, with or without Auto Resume',()=>{
+  for(const autoResume of [false,true]){
+    const s=start()
+    Object.assign(s,{autoResume,time:3.2,frameSets:14,mass:10,timingSeed:12345})
+    s.bins[1]=45
+    const before=frameCart(s)
+    assert.equal(before.height,348)
+    assert.equal(before.next,370)
+    assert.equal(before.action,'level')
+    assert.equal(signals(s)[3],2)
+    const manual=structuredClone(s)
+    assert.ok(levelFrames(manual))
+    assert.equal(manual.elapsed,0)
+    assert.equal(manual.serviceTicks,0)
+    assert.equal(manual.bins[1],45)
+    for(const state of [s,manual]){
+      tickLine(state,.5)
+      assert.equal(state.elapsed,50)
+      assert.equal(state.frameLeveled,14)
+      assert.equal(state.bins[1],45)
+      assert.ok(state.run&&!state.resumeRequired&&!blocked(state))
+      assert.equal(dispatch(state),undefined)
+      assert.equal(state.exchange,-1)
+      untilStop(state)
+      assert.equal(state.serviceTicks,0)
+      assert.equal(state.count,20)
+      assert.ok(Math.abs(state.recovered[1]-20*yieldKg(1,state.plan,10))<1e-6)
+    }
+    assert.equal(s.lastExit,manual.lastExit)
+    assert.deepEqual(s.recovered,manual.recovered)
   }
-  assert.deepEqual([...seen],[0,1,2,3])
-  const before=frameCart(s)
-  assert.equal(before.action,'level')
-  assert.ok(before.held&&before.height<355&&before.next>355&&before.kg<80)
-  const progress=panelTimes(s),totals=[...s.recovered]
-  s.run=true
-  tickLine(s,.4)
-  assert.deepEqual(panelTimes(s),progress)
-  assert.ok(!s.run&&levelFrames(s))
-  const after=frameCart(s)
-  assert.ok(!blocked(s)&&after.height<before.height&&after.next<355)
-  assert.equal(after.kg,before.kg)
-  assert.deepEqual(s.recovered,totals)
-  assert.ok(!levelFrames(s))
-  s.run=true
-  untilStop(s)
-  assert.equal(s.count,20)
-  assert.ok(Math.abs(s.bins[1]-20*yieldKg(1,s.plan,s.mass))<1e-6)
 })
 
 test('frame cart requires AGV before the next whole set would exceed the weight limit',()=>{
@@ -293,9 +294,8 @@ test('frame cart requires AGV before the next whole set would exceed the weight 
   beginBatch(s,32)
   deliverAndResume(s)
   untilStop(s)
-  while(s.batch&&(s.resumeRequired||frameCart(s).canLevel)){
-    if(s.resumeRequired)Object.assign(s,{run:true,resumeRequired:false})
-    else {assert.ok(levelFrames(s));s.run=true}
+  while(s.batch&&s.resumeRequired){
+    Object.assign(s,{run:true,resumeRequired:false})
     untilStop(s)
   }
   const cart=frameCart(s)

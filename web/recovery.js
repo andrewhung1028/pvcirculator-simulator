@@ -57,26 +57,23 @@ export function checkFrameDrop(state){
   if(!state.bins)return true
   const cart=frameCart(state)
   if(!cart.overWeight&&cart.next<=frameLimit)return true
+  // The operator straightens loose rails in parallel with production.
+  // Only a cart that still cannot receive the next set holds the line.
+  if(cart.canLevel)return levelFrames(state)
   state.frameHeld=true
   state.run=state.stepping=state.draining=false
   return false
 }
-// Illustrative service times, in simulated seconds. Only the time that
-// actually stops the batch is charged against throughput.
-const levelingSeconds=10
+// Charge only the centiseconds that actually stop the batch.
 export function addDowntime(state,ticks){
   if(!state.batch)return
   state.elapsed=(state.elapsed||0)+ticks
   state.serviceTicks=(state.serviceTicks||0)+ticks
 }
-function finishLevel(state){
-  state.frameLeveled=state.frameSets
-  state.frameHeld=false
-}
 export function levelFrames(state){
   if(state.exchange>=0||!frameCart(state).canLevel)return false
-  addDowntime(state,levelingSeconds*100)
-  finishLevel(state)
+  state.frameLeveled=state.frameSets
+  state.frameHeld=false
   return true
 }
 export function signals(state,infeed=infeedStatus(state).level){
@@ -111,10 +108,9 @@ export function collect(state,from,to){
 }
 
 export const byAGV=i=>i===1||i===6
-export function startExchange(state,i,leveling=false){
-  if(leveling&&(i!==1||!frameCart(state).canLevel))return false
+export function startExchange(state,i){
   if(state.delivery||state.exchange>=0||!state.bins[i]||!present(i,state.plan))return false
-  Object.assign(state,{run:false,stepping:false,draining:false,exchange:i,leveling,progress:0})
+  Object.assign(state,{run:false,stepping:false,draining:false,exchange:i,progress:0})
   return true
 }
 export function advanceExchange(state,dt){
@@ -126,7 +122,7 @@ export function advanceExchange(state,dt){
     state.progress=next>=75.37?1:next<40?next*.9/40:.9+(next-40)/353.7
     addDowntime(state,Math.round(next*100)-Math.round(prev*100))
   }else{
-    const duration=state.leveling?levelingSeconds:byAGV(state.exchange)?8:10
+    const duration=byAGV(state.exchange)?8:10
     const prev=state.progress*duration,next=Math.min(duration,prev+dt)
     state.progress=next/duration
     addDowntime(state,Math.round(next*100)-Math.round(prev*100))
@@ -136,11 +132,6 @@ export function advanceExchange(state,dt){
   state.resumeRequired=!!state.batch||state.time>0&&state.time<7
   state.exchange=-1
   state.progress=0
-  if(state.leveling){
-    state.leveling=false
-    finishLevel(state)
-    return {i,load,leveled:true}
-  }
   state.bins[i]=Math.min(state.pending?.[i]||0,outlets[i].limit)
   if(state.pending)state.pending[i]-=state.bins[i]
   if(i===1)Object.assign(state,emptyCart())

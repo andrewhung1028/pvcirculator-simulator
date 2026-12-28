@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {blocked,level,emptyCart,emptyBins,advanceExchange,startExchange,frameCart,levelFrames,outlets,yieldKg} from '../web/recovery.js'
+import {blocked,level,emptyCart,emptyBins,advanceExchange,startExchange,outlets,yieldKg} from '../web/recovery.js'
 import {infeedLevel,infeedStatus,inletJob} from '../web/infeed.js'
 import {tickLine,beginBatch} from '../web/process.js'
 import {actionAt,outfeedPose,glassPitch,sampleTime} from '../web/sequence.js'
@@ -74,11 +74,7 @@ test('Continuous output holds the top at transfer height between panels and acro
     tickLine(s,.75)
     const current=inletJob(s)
     if(!prior&&current)calls.push(current.size?'Infeed swap':'Empty return')
-    if(s.frameHeld){
-      assert.ok(frameCart(s).canLevel)
-      levelFrames(s)
-      resume(s)
-    }
+    assert.ok(!s.frameHeld)
     const {height,incoming}=outfeedPose(sampleTime(s.time)*48,s.glassSheets,0)
     if(s.glassSheets||incoming){
       assert.ok(Math.abs(height+(s.glassSheets+incoming)*glassPitch-.809)<1e-9)
@@ -185,22 +181,9 @@ test('Last plate calls only an empty pallet pickup, without blocking the final o
   assert.equal(infeedStatus(s).level,0)
 })
 
-test('Auto Resume handles a held frame pile, the AGV and every full bag in sequence',()=>{
+test('Auto Resume handles the AGV and every full bag in sequence',()=>{
   const s=batch()
-  Object.assign(s,{time:3.9,frameHeld:true,frameSets:14})
-  s.bins[1]=45
-  assert.equal(dispatch(s),undefined)
-  s.autoResume=true
-  assert.equal(dispatch(s),'Level frames')
-  advanceExchange(s,4.17)
-  assert.equal(s.serviceTicks,417)
-  assert.equal(s.frameLeveled,0)
-  assert.ok(!resumeService(s))
-  assert.ok(advanceExchange(s,6).leveled)
-  assert.equal(s.frameLeveled,14)
-  assert.equal(s.bins[1],45)
-  assert.equal(s.serviceTicks,1000)
-  assert.ok(resumeService(s))
+  Object.assign(s,{time:3.9,autoResume:true})
   for(const [i,o] of outlets.entries())s.bins[i]=o.limit
   s.pending[0]=.08
   for(const i of [1,6,0,2,3,4,5]){
@@ -210,7 +193,7 @@ test('Auto Resume handles a held frame pile, the AGV and every full bag in seque
     advanceExchange(s,110)
     if(i!==5)assert.ok(!resumeService(s))
   }
-  assert.equal(s.elapsed,1000+800+7537+5000)
+  assert.equal(s.elapsed,800+7537+5000)
   assert.equal(s.serviceTicks,s.elapsed)
   assert.equal(s.bins[0],.08)
   assert.deepEqual(s.pending,emptyBins())
@@ -264,7 +247,7 @@ test('Auto Resume runs across pallets and charges only non-overlapping service t
     }
     assert.equal(s.count,65)
     assert.equal(s.batch,0)
-    assert.equal(s.serviceTicks,4*1000+2*800+7537)
+    assert.equal(s.serviceTicks,2*800+7537)
     assert.equal(s.elapsed,s.lastExit)
     s.recovered.forEach((n,i)=>assert.ok(Math.abs(n-65*yieldKg(i,s.plan,s.mass))<1e-7))
     const {rate,percent}=serviceImpact(s)

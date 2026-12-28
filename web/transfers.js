@@ -24,7 +24,6 @@ export function dispatch(state){
   if(cart.kg&&(cart.overWeight||cart.held&&!cart.canLevel)&&startExchange(state,1))return 'Frame cart'
   if(loaded&&startExchange(state,6))return 'Glass pallet'
   if(automaticService(state)){
-    if(cart.held&&cart.canLevel&&startExchange(state,1,true))return 'Level frames'
     const bag=outlets.findIndex(({limit},i)=>!byAGV(i)&&state.bins[i]>=limit)
     if(bag>=0&&startExchange(state,bag))return outlets[bag].name
   }

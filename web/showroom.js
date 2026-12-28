@@ -6,7 +6,7 @@ import {infeedStatus} from './infeed.js'
 import {runTime,timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
 import {dispatch,deliver,canPlay,automaticService,resumeService} from './transfers.js'
 import {expandClip} from './clip.js'
-import {blocked,emptyBins,emptyCart,frameCart,advanceExchange,outlets,byAGV} from './recovery.js'
+import {blocked,emptyBins,emptyCart,advanceExchange,outlets,byAGV} from './recovery.js'
 import {modelFor} from './models.js'
 import {$,all,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
@@ -93,7 +93,7 @@ function timeline(){
     const label=remaining?remaining+' left':job&&job.stage!=='returned'?'Infeed AGV':'Pallet empty'
     if($('status').lastElementChild.textContent!==label)$('status').lastElementChild.textContent=label
   }
-  if(blocked(state))$('status').lastElementChild.textContent=state.frameHeld?(frameCart(state).action==='level'?'Level frames':'Change cart'):'Danger'
+  if(blocked(state))$('status').lastElementChild.textContent=state.frameHeld?'Change cart':'Danger'
   const activeStations=state.batch?panelTimes(state).map(t=>phase(t,state.plan)):[]
   const selected=state.frameHeld?3:focus>=0?focus:run||time>0&&time<7?phase(time,state.plan):-1
   const label=selected<0?'':stops[selected].short
@@ -373,11 +373,6 @@ function exchangeLabel(){
   const box=$('exchange'),i=state.exchange
   box.hidden=i<0
   if(i<0)return
-  if(state.leveling){
-    box.firstChild.textContent='04 · Leveling frames'
-    box.lastChild.textContent='Keeping the current cart · '+Math.floor(state.progress*100)+'%'
-    return
-  }
   const action=byAGV(i)?'AGV':'Operator · Electric pallet truck'
   const portion=state.progress
   const title=action+' · '+outlets[i].name
@@ -394,7 +389,7 @@ function frame(now){
   if(local){
     const job=dispatch(state)
     if(job){
-      const agent=state.delivery||byAGV(state.exchange)&&!state.leveling?'AGV':'Operator'
+      const agent=state.delivery||byAGV(state.exchange)?'AGV':'Operator'
       plc.event(agent+' dispatched · '+job)
       refresh()
     }else if(resumeService(state)){
@@ -415,7 +410,7 @@ function frame(now){
     const done=advanceExchange(state,state.exchange===6||automaticService(state)?delta*state.speed:delta)
     dirty=true
     if(done){
-      const msg=done.leveled?'04 · Frames leveled · '+done.load.toFixed(2)+' kg retained':outlets[done.i].name+' changed · '+done.load.toFixed(2)+' kg removed'
+      const msg=outlets[done.i].name+' changed · '+done.load.toFixed(2)+' kg removed'
       plc.event(msg)
       if(!automaticService(state)){
         notify(msg+(state.resumeRequired&&!blocked(state)?' · Press Resume':''))
@@ -426,7 +421,9 @@ function frame(now){
   }
   if(local&&state.run){
     const {stepping,draining,batch,baseCount}=state
+    const leveled=state.frameLeveled
     const completed=tickLine(state,delta*state.speed)
+    if(state.frameLeveled>leveled)plc.event('04 · Frames leveled during production · No downtime')
     if(state.baseCount!==baseCount){
       plc.event('Pallet '+(1+state.baseCount/palletSize)+' · '+state.pallet+' panels')
       if(state.resumeRequired&&!blocked(state)&&(!automaticService(state)||!state.loop))notify('Pallet ready · Press Resume')

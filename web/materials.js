@@ -53,9 +53,9 @@ export function materials(state,refresh,event){
     const leveling=action==='level'
     alert.hidden=!action||state.exchange===1
     if(alert.hidden){lastWarning='';return}
-    const title=leveling?(held?'Level frames to continue':'Level the frame stack'):
+    const title=leveling?'Level the frame stack':
       held?'Change the frame cart':severity===2?'Change the frame cart soon':'Prepare an empty frame cart'
-    const reason=leveling?height+' mm high · '+(held?'Next set: '+next+' / '+frameLimit+' mm':'Leveling retains '+kg(load)+'.'):
+    const reason=leveling?height+' mm high · '+'Leveling does not pause production.':
       held&&load>=cart.limit?'Cart full · '+kg(load):
       held&&overWeight?'Next set would reach '+kg(nextKg)+' / '+cart.limit+' kg':
       held?'Next set would reach '+next+' / '+frameLimit+' mm':
@@ -147,7 +147,7 @@ export function materials(state,refresh,event){
         inline.dataset.level=severity
         inline.querySelector('strong').textContent=readout
         button.disabled=!current||state.delivery||state.exchange>=0
-        button.textContent=state.exchange===i?state.leveling?'Leveling…':'Changing…':byAGV(i)?'Call AGV':'Change'
+        button.textContent=state.exchange===i?'Changing…':byAGV(i)?'Call AGV':'Change'
       })
     }
     return colors

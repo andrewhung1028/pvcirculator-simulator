@@ -191,12 +191,12 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   $('hmi-help').onclick=()=>openDialog('PLC Monitor guide',`<div class="stack">
     <p><b>Start</b> checks the simulated pallet. Confirm the recipe, then choose manual or automatic feed. In manual mode press <b>Feed</b> for each panel.</p>
     <p>Infeed shows how many panels remain on the current pallet. Its percentage uses the number loaded on that pallet, including a partial last pallet. At 25% remaining the light turns yellow, at 10% orange and at zero red. An AGV takes the empty pallet away and brings a new one if the batch needs more panels. By default, press <b>Resume</b> after pallet delivery. Subsequent panels follow the selected feed mode.</p>
-    <p><b>Auto Resume</b> simulates an operator leveling frames and changing full bags. It resumes production after each service, including AGV deliveries. Use it with <b>Auto feed</b> for an unattended batch. Manual feed still waits for each feed command. Pause, Step and Stop take priority.</p>
-    <p><b>Recovery</b> compares throughput with the same batch excluding changeover downtime. Only time that stops the line counts. Startup stays in both rates. The model allows 10 s to level frames or replace a bag, 8 s to exchange a cart and 75.37 s for the glass pallet and lift. These are simulation assumptions. Time waiting for a button press is excluded.</p>
+    <p><b>Auto Resume</b> simulates an operator changing full bags. It resumes production after each service, including AGV deliveries. Use it with <b>Auto feed</b> for an unattended batch. Manual feed still waits for each feed command. Pause, Step and Stop take priority.</p>
+    <p><b>Recovery</b> compares throughput with the same batch excluding changeover downtime. Only time that stops the line counts. Startup stays in both rates. The model allows 10 s to replace a bag, 8 s to exchange a cart and 75.37 s for the glass pallet and lift. These are simulation assumptions. Time waiting for a button press is excluded.</p>
     <p><b>Pause</b> holds the line. <b>Step</b> finishes one station. Select any station to focus its camera.</p>
     <p>Hold <b>Stop</b> for one second to finish all panels already in the line. <b>Reset</b> immediately clears the batch and counter.</p>
     <p><b>Recovery</b> shows estimated kg for each receiver. Practice adds a starting load. Yellow at 75% means prepare a replacement, orange at 90% requests a change and red at 100% holds playback. With Auto Resume off, choose Change for junction box and milling bags. The operator takes the bag away on a powered pallet truck. Press Resume when the new bag is in place.</p>
-    <p><b>04 Frame</b> checks both the estimated pile height and cart weight. Level frames to reduce the height without removing weight. If leveling cannot make room, the system calls an AGV automatically. Glass pallets are also exchanged automatically. With Auto Resume off, press Resume after a hold.</p>
+    <p><b>04 Frame</b> checks both the estimated pile height and cart weight. Frames are leveled during production, with no downtime or change in weight. Select Level frames to straighten them earlier. If leveling cannot make room, the system calls an AGV automatically. Glass pallets are also exchanged automatically. With Auto Resume off, press Resume after a hold.</p>
     <p>These demo thresholds and weight splits are illustrative. Change pauses the line. The AGV exchanges the frame cart and glass pallet. An operator uses an electric pallet truck to change bags. The total is preserved. Reset clears all weights.</p>
     <p>Run time follows simulated production seconds. First sheet includes pallet delivery. Last interval measures the time between successive outputs. Parallel stations can work on different panels. User pauses are excluded.</p>
     <p>The footer shows completed panels per simulated run hour, including startup, and cumulative recovered weight since reset. Select Annual EBITDA or Simple payback to open Business Case. After the first panel, you can apply the simulated rate using the selected region’s operating schedule. Financial estimates use the calculator’s Standard reference. Reset clears them.</p>
@@ -291,8 +291,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     if(fed!==previousFeed&&fed)event('Fed '+(state.baseCount+fed)+' / '+(batch||feed.size)+' · '+feed.remaining+' left on pallet')
     previousFeed=fed
     const waiting=batch&&!run&&time===0&&!loop&&!state.delivery&&!state.resumeRequired
-    const serviceLabel=state.leveling?'Leveling':'Changing'
-    const status=state.delivery?'Loading':changing?serviceLabel:cart.held?'Held':danger?'Danger':draining?'Stopping':state.resumeRequired?'Paused':waiting?'Ready':run?(step?'Stepping':'Running'):time===7?'Complete':time>0?'Paused':'Ready'
+    const status=state.delivery?'Loading':changing?'Changing':cart.held?'Held':danger?'Danger':draining?'Stopping':state.resumeRequired?'Paused':waiting?'Ready':run?(step?'Stepping':'Running'):time===7?'Complete':time>0?'Paused':'Ready'
     const mode=modelName(state)
     if(mode!==lastMode)event(mode+' selected')
     if(speed!==lastSpeed)event('Speed set to '+speed+'×')
@@ -314,14 +313,14 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     const selected=focus>=0?active.indexOf(focus):-1
     const follow=selected<0?0:selected
     const seconds=Math.floor(state.elapsed/100)
-    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,state.autoResume,state.leveling,batch,mass,state.recipeSize,state.pallet,feed.remaining,...descriptions,state.resumeRequired,fed,task,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
+    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,state.autoResume,batch,mass,state.recipeSize,state.pallet,feed.remaining,...descriptions,state.resumeRequired,fed,task,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
     if(display===lastDisplay&&visiblePhase!==-1)return
     lastDisplay=display
     const badge=$('hmi-status'),start=$('hmi-run')
     badge.dataset.level=Math.max(...colors)
     if(badge.textContent!==status)badge.textContent=status
     badge.classList.toggle('held',status==='Paused')
-    const label=state.delivery?'Loading':changing?serviceLabel:state.resumeRequired?'Resume':waiting?'Feed':run?'Pause':time>0&&time<7?'Resume':'Start'
+    const label=state.delivery?'Loading':changing?'Changing':state.resumeRequired?'Resume':waiting?'Feed':run?'Pause':time>0&&time<7?'Resume':'Start'
     start.disabled=draining||danger
     stop.disabled=danger||draining||state.resumeRequired||!batch&&!run&&(time===0||time===7)
     $('hmi-recipe').disabled=!!batch||run||danger
@@ -350,7 +349,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       row.title=lights[colors[i]]+' · View '+stops[i].title
       // Only the affected receiver carries the alarm. Other stations are on hold.
       const localStatus=changing||status==='Danger'||status==='Held'?'Held':status
-      const text=changing&&outlets[state.exchange].station===i?serviceLabel:colors[i]?lights[colors[i]]:done?'Done':active?(run?state.pallet?'P'+number(count+slot):'Running':localStatus):'Idle'
+      const text=changing&&outlets[state.exchange].station===i?'Changing':colors[i]?lights[colors[i]]:done?'Done':active?(run?state.pallet?'P'+number(count+slot):'Running':localStatus):'Idle'
       row.classList.toggle('now',active)
       row.classList.toggle('done',done)
       if(row.getAttribute('aria-pressed')!==String(focus===i))row.setAttribute('aria-pressed',String(focus===i))
@@ -364,8 +363,8 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       if(field.textContent!==text)field.textContent=text
       const cue=row.querySelector('.process-step')
       const servicing=changing&&outlets[state.exchange].station===i
-      const instruction=i===0&&inletMessage?inletMessage:servicing?state.leveling?'Leveling frames on the cart':(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
-        i===3&&cart.held?(cart.canLevel?'Level frames to continue':'Waiting for AGV'):
+      const instruction=i===0&&inletMessage?inletMessage:servicing?(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
+        i===3&&cart.held?'Waiting for AGV':
         colors[i]===3?(i===6?'Waiting for AGV':'Change the full bag in Recovery'):
         active&&(!waiting&&(time>0||run||state.delivery))?descriptions[slot]:i===6&&state.glassSheets?'Sheets on pallet · '+state.glassSheets:''
       cue.hidden=!instruction

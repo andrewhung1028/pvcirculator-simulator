@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {runTime,elapsedAt,positionAt,timing,timingLength,panelTiming} from '../web/timing.js'
-import {emptyBins,emptyCart,levelFrames} from '../web/recovery.js'
+import {emptyBins,emptyCart} from '../web/recovery.js'
 import {dispatch,deliver} from '../web/transfers.js'
 import {beginBatch,tickLine,waitingFor,panelTimes} from '../web/process.js'
 
@@ -33,13 +33,13 @@ test('With variation disabled, first output and pipeline pitch match reference r
       Object.assign(s,{run:true,resumeRequired:false})
       for(let i=0;i<12000&&s.run;i++){
         tickLine(s,delta)
-        if(s.frameHeld){assert.ok(levelFrames(s));s.run=true}
+        assert.ok(!s.frameHeld)
       }
       assert.equal(s.count,20)
       assert.equal(s.firstExit,first)
       assert.equal(s.interval,gap)
-      assert.equal(s.serviceTicks,1000) // One simulated frame leveling stop
-      assert.equal(s.lastExit,first+19*gap+s.serviceTicks)
+      assert.equal(s.serviceTicks,0) // Leveling overlaps the process
+      assert.equal(s.lastExit,first+19*gap)
     }
   }
 })
@@ -108,8 +108,8 @@ test('The same sheets keep their timing across speeds, pauses, downstream waits 
         assert.deepEqual(s,before)
         s.run=true
       }
-      if(tickLine(s,delta))exits.push(s.lastExit-s.serviceTicks)
-      if(s.frameHeld){assert.ok(levelFrames(s));s.run=true}
+      if(tickLine(s,delta))exits.push(s.lastExit)
+      assert.ok(!s.frameHeld)
     }
     assert.equal(exits.length,20)
     assert.ok(waits.has(4))
