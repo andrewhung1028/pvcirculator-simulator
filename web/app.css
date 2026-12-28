@@ -37,9 +37,7 @@ header button,.float button,.dialoghead button,#card .bare,#menu,#close{border:0
 #pages button.active:after,#pages button:hover:after{content:"";position:absolute;bottom:0;height:4px;border-radius:2px 2px 0 0;left:0;right:0;background:var(--gold)}
 header .right{gap:9px}
 .right button:not(#quick-toggle,#plc-toggle){width:40px;padding:0}
-#quick-toggle{background:#f6bf00;color:white;font-size:14px;font-weight:800;min-height:38px;padding:0 13px;text-shadow:0 1px 2px #674900ad}
-#quick-toggle svg{filter:drop-shadow(0 1px 1px #805c0075)}
-#quick-toggle:hover,#quick-toggle[aria-expanded=true]{background:#dfaa00}
+#quick-toggle{font-size:14px;font-weight:800;min-height:38px;padding:0 13px}
 #menu{display:none}
 main{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(168deg,#fafbfc 0%,#eff3f6 50%,#e1e7ec 100%);--m:3vw}
 #stage,#pins,#ink{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
@@ -283,8 +281,9 @@ body{grid-template-columns:minmax(0,1fr)}
 @media(max-width:360px){#card .row{gap:5px}}
 
 /* Split view keeps the 3D canvas, camera overlays and annotations together. */
-#plc-toggle{transition:none;border:1px solid transparent;padding:0 12px;min-height:38px;font-size:13px}
-#plc-toggle[aria-expanded=true]{background:#000;color:#fff;border-color:#000}
+#plc-toggle{padding:0 12px;min-height:38px;font-size:13px}
+:is(#quick-toggle,#plc-toggle){transition:none;border:1px solid transparent}
+:is(#quick-toggle,#plc-toggle)[aria-expanded=true]{background:#000;color:#fff;border-color:#000}
 #plc-open{min-height:36px;background:transparent;border:none;padding:0;gap:8px}
 #plc-open svg:last-child{width:14px;color:#647686}
 #plc-open:hover{color:#876800}
