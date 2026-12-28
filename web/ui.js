@@ -94,4 +94,4 @@ export function submit(form,handler){
 
 // The local production sales desk and the public showroom share the same database.
 export const visitorOrigin=location.origin==='http://127.0.0.1:4271'
-  ? 'https://pvcirculator-simulator.vercel.app' : location.origin
+  ? 'https://www.pvcirculator.com' : location.origin

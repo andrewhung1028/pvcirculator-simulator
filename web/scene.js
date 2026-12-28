@@ -1,7 +1,16 @@
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+import {studioFloor,contactPass} from './studio.js'
 import {finish} from './finish.js'
 import {projectX,available,stops} from './process.js'
+
+// Raise the sampling rate for stills without reallocating on each animation tick.
+export function resolution(w,h,dpr,still,maxSide){
+  const phone=w<720
+  const budget=still?(phone?3500000:9200000):4500000
+  const target=still?Math.min(3.2,Math.max(dpr,2.35,3840/w)):Math.min(2.35,Math.max(dpr,1.6))
+  return Math.min(target,Math.sqrt(budget/(w*h)),maxSide/Math.max(w,h))
+}
 
 export async function createScene(container,pins){
   const data = await fetch('/line.gz')
@@ -38,6 +47,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   const ground=new T.Mesh(new T.PlaneGeometry(65,65),new T.ShadowMaterial({opacity:.135,color:0x1b3248}))
   ground.rotation.x=-Math.PI/2;ground.position.y=-.132;ground.receiveShadow=true;stage.add(ground)
+  const polish=studioFloor()
+  const shadeContacts=contactPass(render,stage,camera)
+  stage.add(polish)
   const floor=new T.GridHelper(100,100,0x9dabb8,0x9dabb8);
   floor.position.y=-.13;floor.material.transparent=true;floor.material.opacity=.105;stage.add(floor);
   const line=new T.Group();stage.add(line);
@@ -45,7 +57,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const brush=shade.getContext('2d');
   brush.filter='blur(12px)';brush.fillStyle='#17283a88';brush.fillRect(23,23,210,146);
   const shadowMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,depthWrite:false});
-  const geometry=[];
+  const geometry=[],collectors=[];
   const palette=colors.map(c=>new T.Color(c)),moving=[];
   const layers=Array.from({length:5},(_,i)=>{
     const group=new T.Group();line.add(group);
@@ -81,6 +93,16 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       }
     }
     const geo=new T.BufferGeometry();
+    if(kind===2){
+      // Keep the low-poly hoses for Process. Rendered uses a finer curved jacket.
+      const keep=[]
+      for(let i=0;i<indices.length;i+=4){
+        const j=i/4*3
+        if(colors[indices[i]]!==0x789eb1||pos[j*3+1]<2&&pos[j*3]-(pos[j*3]>4.54?3.165:0)>3.5)
+          keep.push(j,j+1,j+2)
+      }
+      collectors.push([geo,new T.Uint32BufferAttribute(keep,1)])
+    }
     geo.setAttribute('position',new T.BufferAttribute(pos,3));
     geo.setAttribute('color',new T.BufferAttribute(rgb,3));
     geo.computeBoundingBox();
@@ -166,13 +188,11 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     part(option,0x42515d,x,1.16,0,1.41,.75,1.9)
   }
   shadow(0,0,6.3,2.6,option)
-  const setTrim=finish(layers[3].group,part)
-  setTrim('Premium')
+  let updateFinish
   let current='Premium'
   function configure(plan){
     if(plan===current)return
     current=plan
-    setTrim(plan)
     // Collapse the omitted equipment bays in the fused exterior and shift
     // the remaining batches together. No manufacturing dimensions are inferred.
     for(const {obj,pivot,pos,fixed} of geometry){
@@ -230,7 +250,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     dirty=true
   })
-  canvas.onlostpointercapture=e=>pointers.delete(e.pointerId)
+  canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);dirty=true}
   canvas.oncontextmenu=e=>e.preventDefault()
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0013))},{passive:false})
   new ResizeObserver(()=>dirty=true).observe(container)
@@ -238,14 +258,20 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   let distance=0,yaw=0,pitch=0,offsetX=0,offsetY=0
   // World span and principal point align pen marks across phone and monitor views.
   const projection={}
-  function draw({focus,time,shell,plan,plus},dt){
+  function draw(state,dt){
+    const {focus,time,shell,plan,plus,run}=state
     const w=container.clientWidth,h=container.clientHeight
     if(!w||!h)return
-    if(stageW!==w||stageH!==h){
-      stageW=w;stageH=h
-      const ratio=Math.min(2.35,Math.max(devicePixelRatio||1,1.6),Math.sqrt(4500000/(w*h)))
-      render.setDrawingBufferSize(w,h,ratio)
+    stageW=w;stageH=h
+    if(shell){
+      updateFinish??=finish(layers[3].group,()=>{dirty=true})
+      updateFinish(state)
     }
+    for(const [geo,trimmed] of collectors)geo.setIndex(shell?trimmed:null)
+    floor.visible=!shell
+    container.classList.toggle('studio',shell)
+    render.toneMappingExposure=shell?.94:1
+    camera.near=.25;camera.far=320
     configure(plan)
     const mobile=w<720 && h>w*.6,close=focus!==-1
     const x=n=>projectX(n,plan)
@@ -264,12 +290,13 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     const dest=close?stops[focus].pin:null
     const mid=(x(plus?15.85:10.12)-9.97)*.5
-    const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===6?-.11:dest[2]):V(mid,1.1,.53)
-    const extent=close?V(focus===3?2.12:1.78,1.38,focus===0?2.34:1.36):V(x(plus?15.85:10.12)-mid,1.38,1.9)
+    const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===6?-.11:[4,5].includes(focus)?.59:dest[2]):V(mid,1.1,.53)
+    const extent=close?V(focus===3?2.12:1.78,1.38,focus===0?2.34:[4,5].includes(focus)?1.91:1.36):V(x(plus?15.85:10.12)-mid,1.38,1.9)
     const k=distance===0||matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*9)
     center.lerp(target,k)
-    yaw+=Math.atan2(Math.sin(cam.yaw-yaw),Math.cos(cam.yaw-yaw))*k
-    const targetPitch=cam.view==='station'&&[4,5].includes(focus)?.86:cam.pitch
+    const targetYaw=cam.view==='station'&&focus===6?.57:cam.yaw
+    yaw+=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw))*k
+    const targetPitch=cam.view==='station'&&[4,5].includes(focus)?.68:cam.pitch
     pitch+=(targetPitch-pitch)*k
     const eye=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
     const right=V(0,1,0).cross(eye).normalize(),up=eye.clone().cross(right)
@@ -319,8 +346,13 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       pin.style.transform='translate3d('+left+'px,'+(top+stem)+'px,0) translate(-50%,-50%)'
       placed.push([left,top+stem])
     })
+    tween=center.distanceTo(target)>.002||Math.abs(distance-wanted)>.002||Math.abs(Math.sin((yaw-targetYaw)/2))>.0005||Math.abs(pitch-targetPitch)>.001||Math.abs(offsetX-ox)+Math.abs(offsetY-oy)>.001
+    const still=shell&&!tween&&!run&&!pointers.size
+    const ratio=resolution(w,h,devicePixelRatio||1,still,render.capabilities.maxTextureSize)
+    if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))render.setDrawingBufferSize(w,h,ratio)
+    polish.visible=still&&render.extensions.has('EXT_color_buffer_float')
     render.render(stage,camera)
-    tween=center.distanceTo(target)>.002||Math.abs(distance-wanted)>.002||Math.abs(Math.sin((yaw-cam.yaw)/2))>.0005||Math.abs(pitch-targetPitch)>.001||Math.abs(offsetX-ox)+Math.abs(offsetY-oy)>.001
+    if(still)shadeContacts(w,h)
     dirty=false
   }
   return {projection,draw,view,zoom,dirty:()=>dirty||tween,cam,restore(value){

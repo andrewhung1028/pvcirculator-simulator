@@ -31,3 +31,14 @@ test('The displayed footprint and animation use the same removed lengths and tim
     assert.equal(advance(6.99,.02,plan,true).run,true)
   }
 })
+
+test('still renders increase detail within pixel and device budgets',async()=>{
+  const {resolution}=await import('../web/scene.js')
+  for(const [w,h,dpr] of [[1440,675,1],[1920,1080,2],[390,633,3],[7680,4320,1]]){
+    const still=resolution(w,h,dpr,true,8192)
+    assert.ok(w*h*still*still<=9200001)
+    assert.ok(Math.max(w,h)*still<=8192)
+    if(w===1440)assert.equal(Math.floor(w*still),3840)
+    if(w!==390)assert.ok(still>=resolution(w,h,dpr,false,8192))
+  }
+})
