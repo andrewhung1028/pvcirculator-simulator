@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {elapsedAt,positionAt,timing,timingLength,panelTiming} from '../web/timing.js'
+import {runTime,elapsedAt,positionAt,timing,timingLength,panelTiming} from '../web/timing.js'
 import {emptyBins,emptyCart,levelFrames} from '../web/recovery.js'
 import {dispatch,deliver} from '../web/transfers.js'
 import {beginBatch,tickLine,waitingFor,panelTimes} from '../web/process.js'
@@ -131,4 +131,11 @@ test('Starting a batch from a station preview uses the same timing as a full fir
   tickLine(s,250)
   const first=panelTiming(timing(s.plan),s.timingSeed,0,0)
   assert.equal(s.firstExit,first.durations.reduce((sum,t)=>sum+t,0))
+})
+
+test('run time carries minutes into hours and never wraps at midnight',()=>{
+  for(const [seconds,label] of [
+    [0,'00:00:00'],[59,'00:00:59'],[60,'00:01:00'],[3599,'00:59:59'],
+    [3600,'01:00:00'],[134*60+11,'02:14:11'],[86400,'24:00:00'],[360005,'100:00:05']
+  ])assert.equal(runTime(seconds),label)
 })

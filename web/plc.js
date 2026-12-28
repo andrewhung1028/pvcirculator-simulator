@@ -1,6 +1,6 @@
 import {track} from './marketing.js'
 import {infeedStatus} from './infeed.js'
-import {timingLength,timing,panelTiming} from './timing.js'
+import {timingLength,timing,panelTiming,runTime} from './timing.js'
 import {actionAt} from './sequence.js'
 import {bindModel} from './recipe.js'
 import {modelName} from './models.js'
@@ -325,7 +325,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     $('hmi-step').disabled=danger||run||time===7||state.resumeRequired
     $('hmi-loop').checked=loop
     if(Number($('hmi-speed').value)!==speed)$('hmi-speed').value=String(speed)
-    const runClock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+    const runClock=runTime(seconds)
     const secondsLabel=cs=>(cs/100).toFixed(2)+' s'
     $('hmi-first-label').textContent=state.firstExit?'First sheet':'First est.'
     for(const [id,value] of [['clock',runClock],['first',secondsLabel(state.firstExit||timing(plan,state.lengthMm).total)],['gap',state.interval?secondsLabel(state.interval):'—'],['count',batch?count+' / '+batch:String(count)]]){

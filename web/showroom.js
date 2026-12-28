@@ -1,8 +1,9 @@
+import {bindPreferences} from './preferences.js'
 import {accounts} from './account.js'
 import {calculator,updateProduction,setScenario} from './business.js'
 import {track,enabled,privacySignal,resetCampaign} from './marketing.js'
 import {infeedStatus} from './infeed.js'
-import {timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
+import {runTime,timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
 import {dispatch,deliver,canPlay} from './transfers.js'
 import {expandClip} from './clip.js'
 import {blocked,emptyBins,emptyCart,frameCart,advanceExchange,outlets,byAGV} from './recovery.js'
@@ -18,7 +19,7 @@ import {guided} from './guided.js'
 const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
 let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
-const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+const clock=t=>t>=3600?runTime(t):Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 const profile=()=>timing(state.plan,state.lengthMm)
 const official='https://www.pvcirconomy.com'
 function camera(mode){
@@ -455,6 +456,7 @@ if(new URLSearchParams(location.search).has('kiosk')&&!sessionStorage.getItem('d
     }
   },5000)
 }
+bindPreferences(()=>setScenario(null))
 client.init()
 accounts(state,client)
 tours.init()

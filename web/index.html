@@ -38,14 +38,15 @@
     <button data-page="guide" class="guide" aria-label="Guided tour"><i data-ico="users"></i><span>Guided tour</span></button>
     <button id="plc-toggle" class="primary" aria-controls="hmi" aria-expanded="false" title="PLC Monitor · Simulation"><i data-ico="plc"></i>PLC Monitor</button>
     <button id="help" title="How to use the showroom" aria-label="Help"><i data-ico="help"></i></button>
-    <button id="language" title="Language · English" aria-label="Language · English" popovertarget="languages"><i data-ico="globe"></i></button>
+    <button id="language" title="Language and market · English · United States" aria-label="Language and market · English · United States" popovertarget="languages"><i data-ico="globe"></i></button>
     <button id="account" title="Customer sign in" aria-label="Customer sign in"><i data-ico="account"></i></button>
     <button id="menu" title="Open tools" aria-label="Menu"><i data-ico="menu"></i></button>
   </div>
 </header>
-<div id="languages" popover="auto" aria-label="Language">
-  <strong>Language</strong>
-  <button type="button" lang="en" aria-current="true" popovertarget="languages" popovertargetaction="hide">English <i data-ico="check"></i></button>
+<div id="languages" popover="auto" role="group" aria-label="Language and market">
+  <label>Language<select id="locale" aria-label="Language"><option value="en" lang="en">English</option></select></label>
+  <strong id="market-label">Market</strong>
+  <div id="markets" role="group" aria-labelledby="market-label"></div>
 </div>
 <div id="exhibit">
 <main>
@@ -99,7 +100,7 @@
       <button id="hmi-recipe"><i data-ico="config"></i>Recipe</button>
     </div>
     <div class="hmi-metrics">
-      <div><small>Run time</small><b id="hmi-clock"></b></div>
+      <div><small>Run time</small><b id="hmi-clock" title="Hours : minutes : seconds">00:00:00</b></div>
       <div><small>Panels completed</small><b id="hmi-count">0</b></div>
     </div>
     <div id="hmi-timing"><span><span id="hmi-first-label">First est.</span> <b id="hmi-first"></b></span><span>Last interval <b id="hmi-gap"></b></span></div>

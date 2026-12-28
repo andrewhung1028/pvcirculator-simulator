@@ -1,3 +1,4 @@
+import {market,markets,chooseMarket} from './preferences.js'
 import {hourlyRate,recoveredKg} from './indicators.js'
 import {$,show,icon,esc} from './ui.js'
 import {track} from './marketing.js'
@@ -20,7 +21,7 @@ export function estimate(state){
     <label>Panels per month<input id="roi-volume" type="number" inputmode="numeric" required min="1" max="9999999" step="1" value="${count||recipeSize}"></label>
     <p class="note">Starting value: ${count?count+' completed panels':recipeSize+' panels in one batch'}. Enter your expected monthly volume. Playback speed and practice loads are excluded.</p>
     <div class="spec"><span>Estimated monthly recovery</span><b id="roi-weight" aria-live="polite"></b></div>
-    <p class="note">Only monthly panel volume goes to the US calculator. Its cost assumptions are a Standard (Basic) reference. Your configuration and simulated weights stay here.</p>
+    <p class="note">Market · ${markets[market]}. The calculator uses monthly panel volume and Standard (Basic) cost assumptions. Your configuration and simulated weights stay here.</p>
     <button class="primary">Open Business Case ${icon('arrow',16)}</button>
   </form>`)
   const volume=$('roi-volume')
@@ -57,7 +58,7 @@ export function setScenario(result){
 }
 export function calculator(state,volume){
   track('calculator',state)
-  const inputs={...scenario?.inputs,rate:hourlyRate(state)}
+  const inputs={market,...scenario?.inputs,rate:hourlyRate(state)}
   if(volume)inputs.volume=volume
   show('Business Case Calculator',`<iframe id="calculator" title="Business Case Calculator" data-inputs="${esc(JSON.stringify(inputs))}" src="/business-case.html"></iframe>`)
   const frame=$('calculator')
@@ -66,6 +67,7 @@ export function calculator(state,volume){
     if(e.origin!==location.origin||!frame.isConnected||e.source!==frame.contentWindow)return
     if(e.data?.type==='case-invalidated')setScenario(null)
     if(e.data?.type==='case-calculated'&&e.data.summary){
+      chooseMarket(e.data.market)
       setScenario(e.data.summary)
       track('calculated',state)
     }

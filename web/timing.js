@@ -69,6 +69,10 @@ export function positionAt(profile,ticks){
   }
   return 7
 }
+export function runTime(seconds){
+  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,Math.floor(seconds)%60]
+    .map(n=>String(n).padStart(2,'0')).join(':')
+}
 export const clockState=()=>({infeedTicks:-1,timingSeed:0,elapsed:0,lastExit:0,interval:0,firstExit:0})
 export function recordExit(state){
   state.interval=state.lastExit?state.elapsed-state.lastExit:0
