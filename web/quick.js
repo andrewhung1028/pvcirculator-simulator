@@ -4,7 +4,7 @@ import {available,stops} from './process.js'
 import {market,region,marketReady} from './preferences.js'
 import {caseInputs} from './business.js'
 import {businessCaseMarketForCountry,initialBusinessCaseRegion} from './calculator/market.ts'
-import {businessCaseDefaultShiftsPerLine,businessCaseOpexValue,defaultPanelsForRegion,shiftsPerLineParameter} from './calculator/defaults.ts'
+import {defaultPanelsForRegion} from './calculator/defaults.ts'
 import {formatCurrency} from './calculator/region-format.ts'
 import {findVolume,monthly,maxVolume,quickVolume} from './quick-math.js'
 
@@ -76,12 +76,12 @@ export function quickEstimate(state){
         <strong id="qe-value"></strong><span id="qe-caption"></span>
         <div><span id="qe-detail"></span><b id="qe-secondary"></b></div>
         <div>Panels per day<b id="qe-daily"></b></div>
-        <p id="qe-lines" hidden></p>
+        <p id="qe-lines"></p>
       </div>
     </div>
     <details><summary>Assumptions &amp; EBITDA</summary>
       <p id="qe-context"></p><p id="qe-basis"></p>
-      <p>Monthly EBITDA is annual EBITDA divided by 12. Targets use whole panels and account for additional shifts and lines. Daily counts round up.</p>
+      <p>This estimate assumes 60 panels per hour on one machine. We use local working days and up to three 8-hour shifts, then extend operation to 30 days. Staffing follows operating hours. Facility and maintenance costs cover one machine. The full calculator uses its local schedule and may include additional lines.</p>
       <button id="qe-reset">${icon('reset',14)} Reset this estimate</button>
     </details>
   </div>
@@ -157,9 +157,8 @@ export function quickEstimate(state){
     $('qe-detail').textContent=goal?'Monthly input weight':'Monthly material revenue'
     $('qe-secondary').textContent=goal?number.format(result.tonnes)+' t':money(result.materialRevenue)
     $('qe-daily').textContent=number.format(result.daily)
-    $('qe-lines').hidden=result.pv.equipmentLines<=1
-    $('qe-lines').textContent=`Business Case includes ${result.pv.equipmentLines} lines at this region’s standard operating hours.`
-    $('qe-basis').textContent=`${data.source} · ${number.format(result.days)} days/month · ${result.pv.requiredShifts} shift${result.pv.requiredShifts===1?'':'s'} · ${result.pv.equipmentLines} line${result.pv.equipmentLines===1?'':'s'}. Annual EBITDA at ${number.format(result.panels)} panels/month is ${money(result.pv.annualEbitda)}.`
+    $('qe-lines').textContent=`1 machine · ${result.shifts} × 8 h/day · ${number.format(result.days)} days/month`
+    $('qe-basis').textContent=`${data.source} · ${number.format(result.hours)} hours/month. Monthly revenue is ${money(result.revenue)} and operating costs are ${money(result.operatingCost)}. Annual EBITDA at ${number.format(result.panels)} panels/month is ${money(result.ebitda*12)}.`
     $('qe-output').parentElement.style.minHeight=''
     $('qe-output').hidden=false
     $('qe-pending').hidden=true
@@ -189,8 +188,7 @@ export function quickEstimate(state){
       if(!setGoalLimit(base))return pending('No positive whole EBITDA target at '+whole.format(maxVolume)+' panels. Increase the processing fee or choose another region.',true)
       // The top tick shows rounded currency. Verify it against the exact quote.
       const goal=draft.goal===Math.round(base.ebitda)?base.ebitda:draft.goal
-      const limit=businessCaseOpexValue(data.opex,shiftsPerLineParameter,reg.countryCode)??businessCaseDefaultShiftsPerLine
-      const result=await findVolume(base,goal,limit,calculate)
+      const result=await findVolume(base,goal,calculate)
       if(signal.aborted)return
       if(!result)return pending('No volume up to '+number.format(maxVolume)+' panels/month meets this goal. Review the fee or target.',true)
       draft.volume=result.panels

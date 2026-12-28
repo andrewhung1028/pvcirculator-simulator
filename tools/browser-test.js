@@ -60,11 +60,13 @@ try{
     }],opex:[{active:true,countryCode:'US',parameter:'DEFAULT_PANELS_PER_MONTH',value:4100}]}})
     if(action!=='calculate')return route.continue()
     const panels=values.panelsPerMonth
+    const shifts=Math.ceil(panels/(20.5*8*60)),lines=Math.ceil(shifts/3)
+    const opex={labor:800*shifts,laborBurden:160*shifts,workersComp:24*shifts,
+      facility:80*lines,maintenance:40*lines,handling:48,insurance:24,admin:24}
     return route.fulfill({json:{result:{
       region:{currency:'USD'},input:{...values,operatingDaysPerMonth:20.5,inputMetricTons:panels*.24},
-      solutions:[{code:'PVCIRCULATOR',annualEbitda:panels*values.processingFee*48-1200,
-        materialRevenue:panels*24,requiredShifts:1,equipmentLines:1,nominalCapacityPerShift:50000,
-        opex:{labor:600,laborBurden:100,workersComp:50,facility:200,maintenance:100,handling:50,insurance:50,admin:50}}]
+      solutions:[{code:'PVCIRCULATOR',annualRevenue:panels*(values.processingFee*48+24),annualEbitda:panels*values.processingFee*48-984*shifts-120*lines-96,
+        materialRevenue:panels*24,requiredShifts:shifts,equipmentLines:lines,operatingHoursPerShift:8,opex}]
     }}})
   }
   const international=await browser.newPage()
@@ -109,6 +111,9 @@ try{
   assert.equal(await p.inputValue('#qe-volume'),'43,200')
   await show(p,'#qe-output')
   assert.match(await p.getAttribute('#qe-report','href'),/panelsPerMonth=43200&/)
+  assert.equal(await text(p,'#qe-value'),'$42,822')
+  assert.equal(await text(p,'#qe-daily'),'1,440')
+  assert.equal(await text(p,'#qe-lines'),'1 machine · 3 × 8 h/day · 30 days/month')
   await p.fill('#qe-volume','4100')
   await show(p,'#qe-output')
   assert.equal(await p.inputValue('#qe-fee'),'0.25')
@@ -119,19 +124,19 @@ try{
   assert.equal(await text(p,'#qe-secondary'),'82 t')
   assert.equal(await text(p,'#qe-daily'),'200')
   assert.equal(await p.inputValue('#qe-goal'),'4,000')
-  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'43100')
-  assert.match(await text(p,'#qe-goal-limit'),/43,200 panels.*43,100/)
+  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'42822')
+  assert.match(await text(p,'#qe-goal-limit'),/43,200 panels.*42,822/)
   await p.fill('#qe-goal','89,869,310')
-  assert.equal(await p.inputValue('#qe-goal'),'43,100')
+  assert.equal(await p.inputValue('#qe-goal'),'42,822')
   await show(p,'#qe-output')
   assert.equal(await text(p,'#qe-value'),'43,200')
   await p.fill('#qe-fee','0.125')
   await show(p,'#qe-output')
-  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'21500')
-  assert.equal(await p.inputValue('#qe-goal'),'21,500')
+  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'21222')
+  assert.equal(await p.inputValue('#qe-goal'),'21,222')
   await p.fill('#qe-fee','0.25')
   await show(p,'#qe-output')
-  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'43100')
+  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'42822')
   await p.fill('#qe-goal','4001')
   assert.equal(await p.inputValue('#qe-goal'),'4,001')
   await show(p,'#qe-output')

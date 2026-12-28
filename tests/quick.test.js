@@ -3,59 +3,69 @@ import assert from 'node:assert/strict'
 import {monthly,findVolume,quickVolume,maxVolume} from '../web/quick-math.js'
 import {defaultPanelsForRegion} from '../web/calculator/defaults.ts'
 
-test('monthly income, material and throughput use the official PV result and regional schedule',()=>{
-  const result={region:{currency:'EUR'},input:{regionCode:'DE',panelsPerMonth:4200,processingFee:.35,
-    inputMetricTons:1008,operatingDaysPerMonth:21.17},solutions:[{code:'HOT_KNIFE'},
-      {code:'PVCIRCULATOR',annualEbitda:-1200,materialRevenue:24000}]}
+// Synthetic regional quote: 20 days, $10 per staffed hour, $200 per line
+// and $100 shared overhead per month. Each panel contributes $2.
+function businessCase(panels,days=20){
+  const shifts=Math.ceil(panels/(60*8*days))
+  const lines=Math.ceil(shifts/3)
+  const hours=days*8*shifts*12
+  const opex={labor:hours*8,laborBurden:hours*1.5,workersComp:hours*.5,
+    facility:1800*lines,maintenance:600*lines,handling:600,insurance:360,admin:240}
+  return {region:{currency:'EUR'},input:{regionCode:'DE',panelsPerMonth:panels,processingFee:.35,
+    inputMetricTons:panels*.24,operatingDaysPerMonth:days},solutions:[{code:'HOT_KNIFE'},
+    {code:'PVCIRCULATOR',annualRevenue:panels*36,annualEbitda:12*(panels*2-100-200*lines)-10*hours,materialRevenue:panels*24,
+      requiredShifts:shifts,equipmentLines:lines,operatingHoursPerShift:8,opex}]}
+}
+const quote=panels=>monthly(businessCase(panels))
+
+test('normal loads preserve the official operating days, costs and material revenue',()=>{
+  const result=businessCase(4200,21.17)
   const value=monthly(result)
-  assert.equal(value.ebitda,-100)
-  assert.equal(value.materialRevenue,2000)
+  assert.equal(value.ebitda,result.solutions[1].annualEbitda/12)
+  assert.equal(value.materialRevenue,8400)
   assert.equal(value.daily,199)
-  assert.equal(value.tonnes,84)
+  assert.equal(quote(1).ebitda,-1898)
   delete result.input.operatingDaysPerMonth
   assert.throws(()=>monthly(result))
   assert.equal(defaultPanelsForRegion({japan:{defaultPanels:13888.89}},{code:'JP'}),13888.89)
   assert.equal(defaultPanelsForRegion({opex:[{parameter:'DE-DEFAULT_PANELS_PER_MONTH',value:4200,active:true,countryCode:'DE'}]},{countryCode:'DE'}),4200)
 })
 
-function quote(panels){
-  const requiredShifts=Math.ceil(panels/10.5),equipmentLines=Math.ceil(requiredShifts/2)
-  const opex={labor:30*requiredShifts,laborBurden:4*requiredShifts,workersComp:2*requiredShifts,
-    facility:8*equipmentLines,maintenance:4*equipmentLines,handling:6,insurance:4,admin:2}
-  const annualEbitda=12*panels-Object.values(opex).reduce((a,b)=>a+b,0)
-  return {panels,ebitda:annualEbitda/12,pv:{annualEbitda,nominalCapacityPerShift:10.5,requiredShifts,equipmentLines,opex}}
-}
+test('full capacity charges 720 hours and one machine, preserving shared overhead',()=>{
+  for(const days of [20,21.67,30]){
+    const result=businessCase(43200,days)
+    const original=structuredClone(result)
+    const value=monthly(result)
+    assert.deepEqual([value.days,value.shifts,value.hours,value.daily],[30,3,720,1440])
+    assert.equal(value.ebitda,43200*2-720*10-200-100)
+    assert.equal(value.operatingCost,43200+720*10+200+100)
+    assert.equal(value.tonnes,864)
+    assert.deepEqual(result,original)
+  }
+  assert.throws(()=>monthly(businessCase(43201)))
+  assert.equal(quickVolume(55556),43200)
+  assert.equal(quickVolume(13888.89),13889)
+})
 
-test('inverse finds first feasible volume across shift and line cost jumps, even with a multi-line starting point',async()=>{
-  for(const goal of [1,5,5.01,9,12,12.01,14,15,16,17.5,25,35]){
-    let first=1
-    while(quote(first).ebitda<goal)first++
+test('a fully staffed regional month extends to 30 days without a fourth shift',()=>{
+  assert.equal(quote(9600).shifts,1)
+  assert.equal(quote(9601).shifts,2)
+  assert.equal(quote(19201).shifts,3)
+  assert.equal(quote(28800).hours,480)
+  assert.equal(quote(28801).shifts,3)
+  assert.equal(quote(36000).days,25)
+  assert.equal(quote(36000).ebitda,36000*2-600*10-300)
+})
+
+test('inverse finds the earliest feasible panel across shift changes and extended days',async()=>{
+  const base=quote(maxVolume)
+  for(const first of [951,9600,10401,19200,20001,28800,28801,36000,43200]){
     const checks=[]
-    const result=await findVolume(quote(27),goal,2,n=>{checks.push(n);return quote(n)})
+    const result=await findVolume(base,quote(first).ebitda,n=>{checks.push(n);return quote(n)})
     assert.equal(result.panels,first)
     assert.deepEqual(checks,[first,first-1])
   }
-})
-
-test('unattainable or unverified goals do not display a projected volume',async()=>{
-  assert.equal(await findVolume(quote(8),1e8,2,quote),null)
-  await assert.rejects(findVolume(quote(8),5,2,()=>quote(1)))
-  await assert.rejects(findVolume(quote(8),5,0,quote))
-})
-
-test('Quick Estimate applies the same inclusive monthly limit to presets and inverse results',async()=>{
-  assert.equal(maxVolume,43200)
-  assert.equal(quickVolume(55556),43200)
-  assert.equal(quickVolume(13888.89),13889)
-  const price=n=>{
-    assert.ok(n<=43200)
-    const result=quote(1)
-    result.pv.nominalCapacityPerShift=50000
-    result.panels=n
-    result.ebitda=n-5
-    result.pv.annualEbitda=result.ebitda*12
-    return result
-  }
-  assert.equal((await findVolume(price(5000),43195,3,price)).panels,43200)
-  assert.equal(await findVolume(price(5000),43196,3,price),null)
+  assert.equal(await findVolume(base,base.ebitda+1,quote),null)
+  await assert.rejects(findVolume(base,100,()=>quote(1)))
+  await assert.rejects(findVolume(base,0,quote))
 })
