@@ -63,7 +63,7 @@ try{
     return route.fulfill({json:{result:{
       region:{currency:'USD'},input:{...values,operatingDaysPerMonth:20.5,inputMetricTons:panels*.24},
       solutions:[{code:'PVCIRCULATOR',annualEbitda:panels*values.processingFee*48-1200,
-        materialRevenue:panels*24,requiredShifts:1,equipmentLines:1,nominalCapacityPerShift:9000,
+        materialRevenue:panels*24,requiredShifts:1,equipmentLines:1,nominalCapacityPerShift:50000,
         opex:{labor:600,laborBurden:100,workersComp:50,facility:200,maintenance:100,handling:50,insurance:50,admin:50}}]
     }}})
   }
@@ -119,11 +119,19 @@ try{
   assert.equal(await text(p,'#qe-secondary'),'82 t')
   assert.equal(await text(p,'#qe-daily'),'200')
   assert.equal(await p.inputValue('#qe-goal'),'4,000')
+  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'43100')
+  assert.match(await text(p,'#qe-goal-limit'),/43,200 panels.*43,100/)
   await p.fill('#qe-goal','89,869,310')
-  assert.equal(await p.inputValue('#qe-goal'),'89,869,310')
-  await show(p,'#qe-error')
-  assert.match(await text(p,'#qe-error'),/43,200/)
-  assert.doesNotMatch(await p.getAttribute('#qe-report','href'),/panelsPerMonth/)
+  assert.equal(await p.inputValue('#qe-goal'),'43,100')
+  await show(p,'#qe-output')
+  assert.equal(await text(p,'#qe-value'),'43,200')
+  await p.fill('#qe-fee','0.125')
+  await show(p,'#qe-output')
+  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'21500')
+  assert.equal(await p.inputValue('#qe-goal'),'21,500')
+  await p.fill('#qe-fee','0.25')
+  await show(p,'#qe-output')
+  assert.equal(await p.getAttribute('#qe-goal-slider','max'),'43100')
   await p.fill('#qe-goal','4001')
   assert.equal(await p.inputValue('#qe-goal'),'4,001')
   await show(p,'#qe-output')
@@ -131,6 +139,7 @@ try{
   assert.match(await p.getAttribute('#qe-report','href'),/region=US-CA&panelsPerMonth=4101&fee=0.25/)
   await p.fill('#qe-fee','0')
   await show(p,'#qe-error')
+  assert.ok(await p.isDisabled('#qe-goal'))
   assert.doesNotMatch(await p.getAttribute('#qe-report','href'),/panelsPerMonth/)
   await p.locator('#qe-fee-slider').press('ArrowRight')
   assert.equal(await p.inputValue('#qe-fee'),'0.01')

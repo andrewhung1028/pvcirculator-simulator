@@ -17,6 +17,7 @@ function slider(key,min){
     <label><span id="qe-${key}-label"></span><input id="qe-${key}" ${attributes} required></label>
     <input id="qe-${key}-slider" type="range" aria-labelledby="qe-${key}-label" min="${min}">
     ${key==='volume'?'<p>Maximum per machine · '+whole.format(maxVolume)+' panels/month</p>':''}
+    ${key==='goal'?'<p id="qe-goal-limit" aria-live="polite"></p>':''}
   </div>`
 }
 function writeField(key,value){
@@ -27,9 +28,10 @@ function writeField(key,value){
 function readWhole(input,key,typing){
   const text=input.value.trim().normalize('NFKC').replaceAll(',','')
   const value=/^\d+(?:\.\d+)?$/.test(text)?Math.round(Number(text)):NaN
-  if(key==='volume'&&value>maxVolume){
-    writeField(key,maxVolume)
-    return maxVolume
+  const maximum=key==='volume'?maxVolume:Number($('qe-goal-slider').max)
+  if(value>maximum){
+    writeField(key,maximum)
+    return maximum
   }
   if(!Number.isSafeInteger(value)||value<1){
     input.setCustomValidity(key==='volume'?'Enter 1 to '+whole.format(maxVolume)+' panels.':'Enter a positive whole amount.')
@@ -88,7 +90,7 @@ export function quickEstimate(state){
   const selector=$('qe-model'),regions=$('qe-region')
   const controls=root.querySelectorAll('input,select,.qe-tabs button')
   const drafts=new Map()
-  let data,reg,draft,current,lastMarket,previousInputs,controller,timer,baseline
+  let data,reg,draft,current,lastMarket,previousInputs,controller,timer,ceiling
   function stop(){
     clearTimeout(timer)
     controller?.abort()
@@ -116,15 +118,34 @@ export function quickEstimate(state){
     link()
   }
   function failure(signal){
+    if(!signal.aborted&&$('qe-goal').disabled)$('qe-goal-limit').textContent=''
     if(!signal.aborted)pending('Business Case unavailable. Reset this estimate to retry or open the full calculator.',true)
   }
   function sync(key){
     const range=$('qe-'+key+'-slider')
     const value=draft[key]
     if(!Number.isFinite(value))return
-    if(key!=='volume'&&value>Number(range.max))range.max=value
+    if(key==='fee'&&value>Number(range.max))range.max=value
     range.value=value
-    range.style.setProperty('--fill',(range.valueAsNumber-range.min)/(range.max-range.min)*100+'%')
+    range.style.setProperty('--fill',range.max===range.min?'100%':(range.valueAsNumber-range.min)/(range.max-range.min)*100+'%')
+  }
+  function setGoalLimit(result){
+    const input=$('qe-goal'),range=$('qe-goal-slider'),note=$('qe-goal-limit')
+    const maximum=result?Math.round(result.ebitda):0
+    input.disabled=range.disabled=maximum<1
+    range.max=Math.max(1,maximum)
+    note.textContent=result
+      ?'EBITDA at '+whole.format(maxVolume)+' panels · '+formatCurrency(result.ebitda,reg,{maximumFractionDigits:0})
+      :'Checking EBITDA at '+whole.format(maxVolume)+' panels…'
+    if(maximum<1){
+      writeField('goal',null)
+      return false
+    }
+    if(!Number.isFinite(draft.goal))draft.goal=maximum
+    draft.goal=Math.min(draft.goal,maximum)
+    if(input.value!==whole.format(draft.goal))writeField('goal',draft.goal)
+    sync('goal')
+    return true
   }
   function display(result){
     const goal=draft.mode==='goal'
@@ -145,28 +166,29 @@ export function quickEstimate(state){
     link(result)
   }
   async function run(signal){
-    const {fee,compare,volume,mode,goal}=draft
+    const {fee,compare,volume,mode}=draft
     const regionCode=reg.code
     async function calculate(panels){
+      if(panels===maxVolume&&ceiling?.fee===fee)return ceiling.result
       if(!Number.isInteger(panels)||panels<1||panels>maxVolume)throw Error('Invalid quick estimate volume')
       const {result}=await request('calculate',{regionCode,panelsPerMonth:panels,processingFee:fee,
         solutionCodes:['PVCIRCULATOR',compare]},signal)
       signal.throwIfAborted()
-      return monthly(result)
+      const quote=monthly(result)
+      if(panels===maxVolume)ceiling={fee,result:quote}
+      return quote
     }
     try{
-      const base=mode==='goal'&&baseline?.fee===fee ? baseline.result :
-        await calculate(mode==='volume'?volume:quickVolume(defaultPanelsForRegion(data,reg)))
+      const base=await calculate(mode==='volume'?volume:maxVolume)
       if(signal.aborted)return
-      baseline={fee,result:base}
       if(mode==='volume'){
-        draft.goal=Math.max(1,Math.floor(base.ebitda))
+        draft.goal=Math.max(1,volume===maxVolume?Math.round(base.ebitda):Math.floor(base.ebitda))
         $('qe-by-goal').disabled=false
-        writeField('goal',draft.goal)
-        $('qe-goal-slider').max=Math.max(10,draft.goal*4)
-        sync('goal')
         return display(base)
       }
+      if(!setGoalLimit(base))return pending('No positive whole EBITDA target at '+whole.format(maxVolume)+' panels. Increase the processing fee or choose another region.',true)
+      // The top tick shows rounded currency. Verify it against the exact quote.
+      const goal=draft.goal===Math.round(base.ebitda)?base.ebitda:draft.goal
       const limit=businessCaseOpexValue(data.opex,shiftsPerLineParameter,reg.countryCode)??businessCaseDefaultShiftsPerLine
       const result=await findVolume(base,goal,limit,calculate)
       if(signal.aborted)return
@@ -179,6 +201,7 @@ export function quickEstimate(state){
   }
   function update(delay=0){
     stop()
+    if(draft.mode==='goal'&&ceiling?.fee!==draft.fee)setGoalLimit(null)
     for(const key of [draft.mode,'fee']){
       const input=$('qe-'+key)
       if(!input.validity.valid)return pending(input.validationMessage,true)
@@ -193,10 +216,11 @@ export function quickEstimate(state){
       $('qe-'+key+'-row').hidden=key!==mode
       $('qe-by-'+key).setAttribute('aria-pressed',String(key===mode))
     }
+    if(mode==='goal')setGoalLimit(ceiling?.fee===draft.fee?ceiling.result:null)
     update()
   }
   function load(reset=false){
-    baseline=null
+    ceiling=null
     reg=data.regions.find(r=>r.code===regions.value)
     for(const el of controls)el.disabled=false
     $('qe-fee-row').hidden=false
@@ -210,7 +234,7 @@ export function quickEstimate(state){
     draft=drafts.get(id)
     const fields={
       volume:['Panels per month',maxVolume,1],
-      goal:['Monthly EBITDA goal ('+reg.currency+')',Math.max(10,(draft.goal||1)*4),1],
+      goal:['Monthly EBITDA goal ('+reg.currency+')',1,1],
       fee:['Processing fee ('+reg.feeUnit+')',Math.max(1,reg.defaultFee*5),reg.currency==='JPY'?1:.01]
     }
     for(const [key,[label,max,step]] of Object.entries(fields)){
