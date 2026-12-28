@@ -1,0 +1,243 @@
+import {$,icon} from './ui.js'
+import {models,modelFor,modelName} from './models.js'
+import {available,stops} from './process.js'
+import {market,region,marketReady} from './preferences.js'
+import {caseInputs} from './business.js'
+import {businessCaseMarketForCountry,initialBusinessCaseRegion} from './calculator/market.ts'
+import {businessCaseDefaultShiftsPerLine,businessCaseOpexValue,defaultPanelsForRegion,shiftsPerLineParameter} from './calculator/defaults.ts'
+import {formatCurrency} from './calculator/region-format.ts'
+import {findVolume,monthly,maxVolume} from './quick-math.js'
+
+const report='https://www.pvcirconomy.com/business-case/'
+const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:3})
+function slider(key,min){
+  return `<div class="qe-input" id="qe-${key}-row" ${key==='goal'?'hidden':''}>
+    <label><span id="qe-${key}-label"></span><input id="qe-${key}" type="number" inputmode="decimal" min="${min}" step="any" required></label>
+    <input id="qe-${key}-slider" type="range" aria-labelledby="qe-${key}-label" min="${min}">
+  </div>`
+}
+async function request(action,values,signal){
+  const response=await fetch('/api/ces',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action,values}),signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])})
+  if(!response.ok)throw Error('Business Case unavailable')
+  return response.json()
+}
+
+export function quickEstimate(state){
+  const root=$('quick-estimate')
+  root.innerHTML=`<div class="qe-content">
+    <div class="qe-top"><div><h2 id="qe-title" tabindex="-1">Explore Your Potential</h2>
+      <select id="qe-region" aria-label="Business Case region"></select></div>
+      <button id="qe-close" aria-label="Close quick estimate">${icon('close',19)}</button></div>
+    <div><label class="qe-model">Model<select id="qe-model">${models.map((model,i)=>`<option value="${i}">${modelName(model)}</option>`).join('')}</select></label></div>
+    <div class="qe-tabs" role="group" aria-label="Estimate by">
+      <button id="qe-by-volume" aria-pressed="true">By Volume</button><button id="qe-by-goal" aria-pressed="false">By Goal</button>
+    </div>
+    ${slider('volume',1)}${slider('goal',1)}${slider('fee',0)}
+    <div class="qe-result" role="status" aria-live="polite" aria-atomic="true">
+      <p id="qe-error" hidden></p><p id="qe-pending">Loading Business Case…</p>
+      <div id="qe-output" hidden>
+        <strong id="qe-value"></strong><span id="qe-caption"></span>
+        <div><span id="qe-detail"></span><b id="qe-secondary"></b></div>
+        <div>Panels per day<b id="qe-daily"></b></div>
+      </div>
+    </div>
+    <details><summary>Assumptions &amp; EBITDA</summary>
+      <p id="qe-context"></p><p id="qe-basis"></p>
+      <p>Monthly EBITDA is annual EBITDA divided by 12. Targets use whole panels and account for additional shifts and lines. Daily counts round up.</p>
+      <button id="qe-reset">${icon('reset',14)} Reset this estimate</button>
+    </details>
+    <div class="qe-cta"><a class="button primary" id="qe-report" href="${report}" target="_blank" rel="noopener noreferrer">View Full Business Case ${icon('arrow',17)}</a>
+    <p>Opens the calculator on PV Circonomy.</p></div>
+  </div>`
+
+  const selector=$('qe-model'),regions=$('qe-region')
+  const controls=root.querySelectorAll('input,select,.qe-tabs button')
+  const drafts=new Map()
+  let data,reg,draft,current,lastMarket,previousInputs,controller,timer,baseline
+  function stop(){
+    clearTimeout(timer)
+    controller?.abort()
+  }
+  function link(result){
+    const url=new URL(report)
+    const country=reg?businessCaseMarketForCountry(reg.countryCode):market
+    if(country)url.searchParams.set('market',country)
+    if(reg||region)url.searchParams.set('region',reg?.code??region)
+    if(result){
+      url.searchParams.set('panelsPerMonth',result.panels)
+      url.searchParams.set('fee',draft.fee)
+      url.searchParams.set('compare',draft.compare)
+    }
+    $('qe-report').href=url.href
+  }
+  function pending(message,error=false){
+    const output=$('qe-output')
+    if(!output.hidden)output.parentElement.style.minHeight=output.parentElement.offsetHeight+'px'
+    output.hidden=true
+    $('qe-basis').textContent=''
+    $('qe-error').hidden=!error
+    $('qe-pending').hidden=error
+    $(error?'qe-error':'qe-pending').textContent=message
+    link()
+  }
+  function failure(signal){
+    if(!signal.aborted)pending('Business Case unavailable. Reset this estimate to retry or open the full calculator.',true)
+  }
+  function sync(key){
+    const range=$('qe-'+key+'-slider')
+    const value=draft[key]
+    if(!Number.isFinite(value))return
+    if(value>Number(range.max))range.max=value
+    range.value=value
+    range.style.setProperty('--fill',(range.valueAsNumber-range.min)/(range.max-range.min)*100+'%')
+  }
+  function display(result){
+    const goal=draft.mode==='goal'
+    const money=v=>formatCurrency(v,reg,{maximumFractionDigits:0})
+    const value=$('qe-value')
+    value.textContent=goal?number.format(result.panels):money(result.ebitda)
+    value.style.setProperty('--digits',Math.max(7,value.textContent.length))
+    $('qe-caption').textContent=goal?'Panels needed per month':'Estimated monthly EBITDA'
+    $('qe-detail').textContent=goal?'Monthly input weight':'Monthly material revenue'
+    $('qe-secondary').textContent=goal?number.format(result.tonnes)+' t':money(result.materialRevenue)
+    $('qe-daily').textContent=number.format(result.daily)
+    $('qe-basis').textContent=`${data.source} · ${number.format(result.days)} days/month · ${result.pv.requiredShifts} shift${result.pv.requiredShifts===1?'':'s'} · ${result.pv.equipmentLines} line${result.pv.equipmentLines===1?'':'s'}. Annual EBITDA at ${number.format(result.panels)} panels/month is ${money(result.pv.annualEbitda)}.`
+    $('qe-output').parentElement.style.minHeight=''
+    $('qe-output').hidden=false
+    $('qe-pending').hidden=true
+    link(result)
+  }
+  async function run(signal){
+    const {fee,compare,volume,mode,goal}=draft
+    const regionCode=reg.code
+    async function calculate(panels){
+      const {result}=await request('calculate',{regionCode,panelsPerMonth:panels,processingFee:fee,
+        solutionCodes:['PVCIRCULATOR',compare]},signal)
+      signal.throwIfAborted()
+      return monthly(result)
+    }
+    try{
+      const base=mode==='goal'&&baseline?.fee===fee ? baseline.result :
+        await calculate(mode==='volume'?volume:defaultPanelsForRegion(data,reg))
+      if(signal.aborted)return
+      baseline={fee,result:base}
+      if(mode==='volume'){
+        draft.goal=Math.max(1,Math.floor(base.ebitda))
+        $('qe-by-goal').disabled=false
+        $('qe-goal').value=draft.goal
+        $('qe-goal-slider').max=Math.max(10,draft.goal*4)
+        sync('goal')
+        return display(base)
+      }
+      const limit=businessCaseOpexValue(data.opex,shiftsPerLineParameter,reg.countryCode)??businessCaseDefaultShiftsPerLine
+      const result=await findVolume(base,goal,limit,calculate)
+      if(signal.aborted)return
+      if(!result)return pending('No volume up to '+number.format(maxVolume)+' panels/month meets this goal. Review the fee or target.',true)
+      draft.volume=result.panels
+      $('qe-volume').value=result.panels
+      sync('volume')
+      display(result)
+    }catch{failure(signal)}
+  }
+  function update(delay=0){
+    stop()
+    for(const key of [draft.mode,'fee']){
+      const input=$('qe-'+key)
+      if(!input.validity.valid)return pending(input.validationMessage,true)
+    }
+    pending('Calculating with Business Case…')
+    controller=new AbortController()
+    timer=setTimeout(run,delay,controller.signal)
+  }
+  function chooseMode(mode){
+    draft.mode=mode
+    for(const key of ['volume','goal']){
+      $('qe-'+key+'-row').hidden=key!==mode
+      $('qe-by-'+key).setAttribute('aria-pressed',String(key===mode))
+    }
+    update()
+  }
+  function load(reset=false){
+    baseline=null
+    reg=data.regions.find(r=>r.code===regions.value)
+    for(const el of controls)el.disabled=!reg&&el!==regions
+    if(!reg){
+      stop()
+      pending('Select a region for local fees and costs.')
+      return
+    }
+    const model=models[selector.value]
+    const count=stops.filter((_,i)=>available(i,model.plan)).length
+    $('qe-context').textContent=modelName(model)+' · '+count+' stations. All models use the PV Circulator Standard financial reference.'
+    const id=reg.code+'-'+selector.value
+    const preset=!reset&&previousInputs?.region===reg.code?previousInputs:null
+    if(reset||!drafts.has(id))drafts.set(id,{mode:'volume',volume:preset?.volume??defaultPanelsForRegion(data,reg),
+      fee:preset?.fee??reg.defaultFee,compare:preset?.compare??'CONVENTIONAL'})
+    draft=drafts.get(id)
+    const fields={
+      volume:['Panels per month',Math.ceil(defaultPanelsForRegion(data,reg)*4),reg.code==='JP' ? .01 : 1],
+      goal:['Monthly EBITDA goal ('+reg.currency+')',Math.max(10,(draft.goal||1)*4),1],
+      fee:['Processing fee ('+reg.feeUnit+')',Math.max(1,reg.defaultFee*5),reg.currency==='JPY'?1:.01]
+    }
+    $('qe-volume').max=maxVolume
+    $('qe-volume').step=reg.code==='JP' ? .01 : 1
+    for(const [key,[label,max,step]] of Object.entries(fields)){
+      $('qe-'+key+'-label').textContent=label
+      $('qe-'+key).value=draft[key]??''
+      Object.assign($('qe-'+key+'-slider'),{max,step})
+      sync(key)
+    }
+    $('qe-by-goal').disabled=draft.mode==='volume'&&!draft.goal
+    chooseMode(draft.mode)
+  }
+  for(const key of ['volume','goal','fee']){
+    const input=$('qe-'+key),range=$('qe-'+key+'-slider')
+    input.oninput=()=>{
+      draft[key]=input.valueAsNumber
+      sync(key)
+      update(350)
+    }
+    range.oninput=()=>{input.value=range.value;input.oninput()}
+  }
+  $('qe-by-goal').onclick=()=>chooseMode('goal')
+  $('qe-by-volume').onclick=()=>chooseMode('volume')
+  $('qe-reset').onclick=()=>data&&reg?load(true):open()
+  selector.onchange=regions.onchange=()=>load()
+  async function open(){
+    stop()
+    controller=new AbortController()
+    const {signal}=controller
+    $('qe-title').focus({preventScroll:true})
+    root.scrollTop=0
+    for(const el of controls)el.disabled=true
+    const prior=reg?.code
+    reg=null
+    regions.replaceChildren(new Option('Loading regions…',''))
+    for(const el of root.querySelectorAll('input[type=number]'))el.value=''
+    pending('Loading Business Case…')
+    try{
+      await marketReady()
+      if(signal.aborted)return
+      link()
+      const master=await request('parameters',undefined,signal)
+      if(signal.aborted)return
+      data=master
+      const list=data.regions.filter(r=>r.active!==false&&businessCaseMarketForCountry(r.countryCode))
+      const changed=lastMarket!==market||previousInputs!==caseInputs()
+      lastMarket=market
+      previousInputs=caseInputs()
+      if(changed)drafts.clear()
+      const selected=list.find(r=>r.code===(changed?previousInputs?.region:prior))??(market?initialBusinessCaseRegion(list,market,region):undefined)
+      regions.replaceChildren(...list.map(r=>new Option((r.region===r.country?r.country:r.region+', '+r.countryCode)+' · '+r.currency,r.code)))
+      if(!selected)regions.prepend(new Option('Select a region',''))
+      regions.value=selected?.code??''
+      if(current!==modelFor(state)){
+        current=modelFor(state)
+        selector.value=String(models.indexOf(current))
+      }
+      load()
+    }catch{failure(signal)}
+  }
+  return {open,close:stop,marketChanged(){if(!root.hidden)open()}}
+}

@@ -14,3 +14,10 @@ export function businessCaseOpexValue(rows: MasterData["opex"], parameter: strin
 export function businessCasePositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
+
+export function defaultPanelsForRegion(data: any, region?: Record<string, any>) {
+  if (region?.code === 'JP' && Number.isFinite(data?.japan?.defaultPanels) && data.japan.defaultPanels > 0)
+    return data.japan.defaultPanels;
+  const value = region && businessCaseOpexValue(data?.opex ?? [], defaultPanelsParameter, region.countryCode);
+  return businessCasePositiveInteger(value) ? value : businessCaseDefaultPanels;
+}

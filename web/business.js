@@ -38,6 +38,7 @@ export async function estimate(state){
 
 // Keep scenarios in this page only, separate from telemetry and shared tours.
 let scenario=null
+export function caseInputs(){return scenario?.inputs}
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:0})
 function set(id,value){
   const node=$(id)

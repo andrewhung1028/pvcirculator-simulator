@@ -30,12 +30,11 @@
     <button data-page="overview" class="active"><i data-ico="box"></i>3D tour</button>
     <button data-page="measure"><i data-ico="ruler"></i>Measure</button>
     <button data-page="configure"><i data-ico="layers"></i>Configure</button>
-    <button data-page="business"><i data-ico="calculator"></i>Business Case</button>
     <button data-page="updates"><i data-ico="truck"></i>US updates</button>
   </nav>
   <div class="right">
     <button id="share" hidden title="Company access"><i data-ico="share"></i></button>
-    <button data-page="guide" class="guide" aria-label="Guided tour"><i data-ico="users"></i><span>Guided tour</span></button>
+    <button id="quick-toggle" aria-label="Quick Estimate" title="Quick Estimate" aria-controls="quick-estimate" aria-expanded="false"><i data-ico="calculator"></i><span>Quick Estimate</span></button>
     <button id="plc-toggle" class="primary" aria-controls="hmi" aria-expanded="false" title="PLC Monitor · Simulation"><i data-ico="plc"></i>PLC Monitor</button>
     <button id="help" title="How to use the showroom" aria-label="Help"><i data-ico="help"></i></button>
     <button id="language" title="Language and market · English" aria-label="Language and market · English" popovertarget="languages"><i data-ico="globe"></i></button>
@@ -132,6 +131,7 @@
   <ol id="hmi-events" hidden></ol>
   <div class="hmi-note"><button id="hmi-help" aria-label="PLC operating guide"><i data-ico="help"></i>Guide</button><span>Simulation only · No machine control</span></div>
 </aside>
+<aside id="quick-estimate" aria-labelledby="qe-title" hidden></aside>
 <aside id="booking" aria-labelledby="booking-title" hidden>
   <div class="dialoghead">
     <h2 id="booking-title" tabindex="-1">Book a California tour</h2>

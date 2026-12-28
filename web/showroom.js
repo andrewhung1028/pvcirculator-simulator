@@ -14,6 +14,7 @@ import {stops,phase,available,tickLine,beginBatch,palletSize,panelTimes} from '.
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
+import {quickEstimate} from './quick.js'
 import {guided} from './guided.js'
 
 const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,autoResume:false,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
@@ -32,7 +33,7 @@ function refresh(){
   const {plan,plus,focus,shell,run,loop,speed,time}=state
   document.body.classList.toggle('focused',focus>=0)
   $('heading').hidden=focus>=0
-  $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&$('booking').hidden&&innerWidth>=720)
+  $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&$('booking').hidden&&$('quick-estimate').hidden&&innerWidth>=720)
   $('bags')?.setAttribute('aria-pressed',String(scene?.cam.view==='bags'))
   if($('filter')){
     const active=!shell&&scene?.cam.view==='filter'
@@ -288,20 +289,52 @@ function help(){
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. Double-click or double-tap a part in Process to inspect it. Drag to orbit the part. Enlarge a station clip to slow it down or inspect a single frame.</p>
   <p><strong>Start line</strong> runs the batch with automatic feed. Each pallet holds up to 20 panels. Turn off continuous feed before starting to preview one panel on the timeline.</p>
   <p>AGVs deliver each infeed pallet and exchange full frame carts and glass pallets automatically. Enable <strong>Auto Resume</strong> in PLC Monitor to simulate changeovers and continue the batch automatically. Otherwise press <strong>Resume</strong> after service. For a full bag, choose <strong>Recovery → Change</strong>.</p>
-  <p>Open <strong>PLC Monitor</strong> to the right of Guided tour. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
+  <p>Open <strong>PLC Monitor</strong> to the right of Quick Estimate. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
   <p>The PLC Monitor runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
   <p class="note">We count showroom activity and campaign sources for this tab and associate them with requests you submit. No third-party analytics.</p>
   <label class="row"><input type="checkbox" id="metrics" ${enabled()?'checked':''} ${privacySignal||sessionStorage.getItem('desk')?'disabled':''}>Share showroom activity</label>
+  <button id="join-guided">${icon("users",16)} Guided tour</button>
   <button id="again">Reset demonstration</button></div>`)
   $('metrics').onchange=e=>{
     if(e.target.checked){sessionStorage.removeItem('no-metrics');track('showroom',state)}
     else {sessionStorage.setItem('no-metrics','1');resetCampaign()}
   }
+  $('join-guided').onclick=()=>tours.guide()
   $('again').onclick=()=>{dialog.close();reset()}
 }
-// Booking and the PLC share a single side column. Swapping panels leaves
+// Booking, Quick Estimate and the PLC share a single side column. Swapping panels leaves
 // the current camera, playback and unsent form fields intact.
+const quick=quickEstimate(state)
+let previousSide
+function setQuick(open){
+  $('quick-estimate').hidden=!open
+  $('quick-toggle').setAttribute('aria-expanded',String(open))
+  document.body.classList.toggle('with-estimate',open)
+  refresh()
+}
+function closeQuick(restore=true){
+  if($('quick-estimate').hidden)return
+  quick.close()
+  setQuick(false)
+  if(restore){
+    if(previousSide==='booking')setBooking(true)
+    if(previousSide==='plc')plc.show(true,true)
+    $('quick-toggle').focus({preventScroll:true})
+  }
+  previousSide=null
+}
+function openQuick(){
+  if(!$('quick-estimate').hidden)return closeQuick()
+  if(dialog.open)dialog.close()
+  previousSide=!$('booking').hidden?'booking':!$('hmi').hidden?'plc':null
+  if(previousSide==='plc')plc.show(false)
+  if(previousSide==='booking')setBooking(false)
+  setQuick(true)
+  quick.open()
+}
+$('quick-toggle').onclick=openQuick
+$('qe-close').onclick=()=>closeQuick()
 let restorePLC=false
 function setBooking(open){
   $('booking').hidden=!open
@@ -310,6 +343,7 @@ function setBooking(open){
   refresh()
 }
 function openBooking(){
+  closeQuick()
   if(dialog.open)dialog.close()
   if($('booking').hidden){
     restorePLC=!$('hmi').hidden
@@ -336,7 +370,7 @@ async function page(name){
     show('Measure your space',layoutHTML(config))
     bindLayout($('body'),config)
   }
-  if(name==='business')calculator(state)
+  if(name==='quick')openQuick()
   if(name==='configure')client.configure()
   if(name==='updates')client.updates()
   if(name==='guide')tours.guide()
@@ -345,13 +379,14 @@ async function page(name){
 all('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
 $('help').onclick=help
 $('menu').onclick=()=>{
-  show('Showroom tools','<div class="stack">'+all('#pages button').map(b=>b.outerHTML).join('')+'<button data-page="help">How to explore</button></div>')
+  show('Showroom tools','<div class="stack">'+all('#pages button').map(b=>b.outerHTML).join('')+'<button data-page="quick">Quick Estimate</button><button data-page="help">How to explore</button></div>')
   all('#body [data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
 }
 $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
   if(dialog.open||$('languages').matches(':popover-open'))return
+  if(e.key==='Escape'&&!$('quick-estimate').hidden){closeQuick();return}
   if(e.key==='Escape'&&!$('booking').hidden){
     closeBooking()
     return
@@ -445,6 +480,7 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 plc=consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen(){
+  closeQuick(false)
   if(!$('booking').hidden)setBooking(false)
 }})
 track('showroom',state)
@@ -470,7 +506,7 @@ if(new URLSearchParams(location.search).has('kiosk')&&!sessionStorage.getItem('d
     }
   },5000)
 }
-bindPreferences(()=>setScenario(null))
+bindPreferences(()=>{setScenario(null);quick.marketChanged()})
 client.init()
 accounts(state,client)
 tours.init()

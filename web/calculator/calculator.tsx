@@ -9,7 +9,7 @@ function calculateRequest(action:string,init:RequestInit={}) {
     body:JSON.stringify({action,values:init.body?JSON.parse(String(init.body)):undefined})})
 }
 'use client';
-import {businessCaseDefaultPanels, businessCaseOpexValue, businessCasePositiveInteger, defaultPanelsParameter} from './defaults';
+import {businessCaseDefaultPanels, defaultPanelsForRegion} from './defaults';
 import {solutionLabel as defaultSolutionLabel} from './solution-labels';
 import {formatCurrency} from './region-format';
 import {businessCaseMarketForCountry, initialBusinessCaseRegion} from './market';
@@ -195,13 +195,6 @@ function opexName(x: any, fallback: string) {
     x?.opexParameter ||
     fallback
   );
-}
-
-function defaultPanelsForRegion(data: any, region?: Region) {
-  if (region?.code === 'JP' && Number.isFinite(data?.japan?.defaultPanels) && data.japan.defaultPanels > 0)
-    return data.japan.defaultPanels;
-  const value = region && businessCaseOpexValue(data?.opex ?? [], defaultPanelsParameter, region.countryCode);
-  return businessCasePositiveInteger(value) ? value : businessCaseDefaultPanels;
 }
 
 function opexValue(x: any) {
