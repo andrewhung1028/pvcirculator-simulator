@@ -42,3 +42,26 @@ test('still renders increase detail within pixel and device budgets',async()=>{
     if(w!==390)assert.ok(still>=resolution(w,h,dpr,false,8192))
   }
 })
+
+test('collection sets follow each line configuration and retain an open mouth',async()=>{
+  const {Group,Box3,Vector3,Raycaster}=await import('three')
+  const {receivers}=await import('../web/receivers.js')
+  const line=new Group()
+  const arrange=receivers(line)
+  const initial=line.children.map(g=>g.position.x)
+  for(const [plan,count] of [['Premium',5],['Basic',4],['Economic',2],['Premium',5]]){
+    arrange(plan)
+    line.updateMatrixWorld(true)
+    assert.equal(line.children.filter(g=>g.visible).length,count)
+    line.children.forEach((g,i)=>{
+      if(!g.visible)return
+      const box=new Box3().setFromObject(g)
+      assert.ok(Math.abs(box.min.y+.12)<.001)
+      assert.equal(g.position.x,projectX(initial[i],plan))
+      const from=new Vector3(g.position.x,1,g.position.z)
+      const ray=new Raycaster(from,new Vector3(0,-1,0))
+      const hits=ray.intersectObject(g,true)
+      assert.ok(hits.length>0&&hits[0].point.y<.01)
+    })
+  }
+})

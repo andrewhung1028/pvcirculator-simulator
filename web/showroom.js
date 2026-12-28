@@ -13,7 +13,7 @@ const secs=t=>Math.round(displayPosition(t,state.plan)*60/7)
 const official='https://www.pvcirconomy.com'
 function camera(mode){
   viewMode=mode
-  scene?.view(mode)
+  scene?.view(mode,state.shell,state.focus)
   all('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===mode))
 }
 function refresh(){
@@ -22,10 +22,12 @@ function refresh(){
   document.body.classList.toggle('focused',focus>=0)
   $('heading').hidden=focus>=0
   $('views').hidden=focus>=0 && innerWidth>=720
+  $('bags')?.setAttribute('aria-pressed',String(scene?.cam.view==='bags'))
   $('tip').hidden=focus>=0
   $('title').textContent=plan+(plus?' + PLUS':'')
   $('sub').textContent=plan==='Premium'&&!plus?'Solar panel recycling line':'Illustrative configuration'
   $('process').setAttribute('aria-pressed',String(!shell))
+  all('[data-view=operator],[data-view=service]').forEach(b=>b.hidden=!shell)
   $('rendered').setAttribute('aria-pressed',String(shell))
   $('play').innerHTML=icon(run?'pause':'play')+(run?'Pause':time===7?'Replay':time>0?'Resume':'Start line')
   $('speed').textContent=speed+'×'
@@ -80,6 +82,7 @@ function select(i,preserve=false){
   card.hidden=false
   const url=official+'/videos/'+s.video+'.mp4'
   card.innerHTML=`<div class="row"><span class="cardnum">${num(i)} / 07</span>
+    ${[2,4,5].includes(i)?`<button id="bags" aria-label="Collection bag close-up" aria-pressed="false" title="Collection bag close-up">${icon('inside',15)} Bags</button>`:''}
     <button class="bare" id="prev" aria-label="Previous stop">${icon('prev')}</button>
     <button class="bare" id="next" aria-label="Next stop">${icon('next')}</button>
     <button class="bare" id="back" aria-label="Return to overview">${icon('close')}</button></div>
@@ -117,6 +120,10 @@ function select(i,preserve=false){
     video.onerror=()=>{if(watch.isConnected){watch.textContent='Clip unavailable';watch.disabled=true}}
   }
   const step=d=>{let j=i;do{j=(j+d+7)%7}while(!available(j,state.plan));select(j)}
+  if($('bags'))$('bags').onclick=()=>{
+    camera(scene?.cam.view==='bags'?'station':'bags')
+    refresh()
+  }
   $('prev').onclick=()=>step(-1)
   $('next').onclick=()=>step(1)
   $('back').onclick=()=>overview()
@@ -154,8 +161,14 @@ $('time').oninput=e=>{
   if(state.focus>=0)overview()
   refresh()
 }
-$('process').onclick=()=>{state.shell=false;refresh()}
-$('rendered').onclick=()=>{state.shell=true;refresh()}
+function display(shell){
+  if(state.shell===shell)return
+  state.shell=shell
+  if(state.focus<0)camera(shell?'operator':'orbit')
+  refresh()
+}
+$('process').onclick=()=>display(false)
+$('rendered').onclick=()=>display(true)
 $('fit').onclick=()=>overview()
 $('in').onclick=()=>scene?.zoom(1.2)
 $('out').onclick=()=>scene?.zoom(1/1.2)
