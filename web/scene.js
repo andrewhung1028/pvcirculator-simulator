@@ -1,3 +1,4 @@
+import {inletJob} from './infeed.js'
 import {changeover,motion} from './changeover.js'
 import {barrelX,separator} from './separation.js'
 import {railPose,sampleTime,separationTimes,outfeedPose,glassPitch} from './sequence.js'
@@ -171,15 +172,22 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   function animate(state){
     const times=panelTimes(state).map(sampleTime),feed=palletView(state)
+    const job=inletJob(state)
+    const staging=job?.stage==='loading'||job?.stage==='ready'
+    const returning=job?.stage==='pickup'
+    const removed=job?.stage==='returned'
     const lift=palletLift(feed),atFeed=feed.time*frames
-    placeAGV(agv,vehicleKeys,grid,atFeed)
-    const stockAt=sample(atFeed)
-    const offset=(palletSize-feed.size+feed.index)*.04
+    const palletFrame=job?.frame??atFeed
+    placeAGV(agv,vehicleKeys,grid,palletFrame)
+    const stockAt=sample(palletFrame)
+    const stacked=staging?job.size:feed.size-feed.index
+    const offset=(palletSize-stacked)*.04
     stock.position.set(stockAt(7),stockAt(8),stockAt(9)).divideScalar(grid)
     stock.position.y+=lift-offset
     stockShade.position.set(stock.position.x,0,stock.position.z)
-    stock.visible=feed.index+1<feed.size
-    stack.forEach((obj,j)=>obj.visible=j<feed.size-feed.index-1)
+    stockShade.visible=!removed
+    stock.visible=stacked>1
+    stack.forEach((obj,j)=>obj.visible=j<stacked-1)
     let deck=.045
     const lower=state.exchange===6?(state.progress<.5?motion(state.progress).lower:1-T.MathUtils.smoothstep(state.progress,.9,1)):0
     const sheetCount=state.exchange===6&&state.progress>=.5?0:state.glassSheets
@@ -192,6 +200,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       const inlet=id<=5||id>=133&&id<=136
       const middle=(keys[1].t+keys.at(-2).t)/2
       let at=inlet?atFeed:times.reduce((best,t)=>Math.abs(t*frames-middle)<Math.abs(best-middle)?t*frames:best,times[0]*frames)
+      if(id===5&&removed){obj.visible=false;continue}
+      if(id===5&&(staging||returning))at=palletFrame
       if(id===132||id>=137&&id<=143)at=receiving
       const transfer=current!=='Premium'&&at>=frames&&at<2*frames
       if(transfer&&obj.userData.measurement){
@@ -221,6 +231,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       }
       if(current!=='Premium')obj.position.x=projectX(obj.position.x,current)
     }
+    // Display the replacement stack without inserting it into the live queue.
+    if(staging)times.push(palletFrame/frames)
     while(sheets.length<times.length)sheets.push(sheet())
     sheets.forEach((s,i)=>{
       s.panel.visible=i<times.length&&!feed.idle&&times[i]<7

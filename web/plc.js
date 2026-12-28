@@ -1,3 +1,4 @@
+import {infeedStatus} from './infeed.js'
 import {timingLength,timing,panelTiming} from './timing.js'
 import {actionAt} from './sequence.js'
 import {bindModel} from './recipe.js'
@@ -5,7 +6,7 @@ import {modelName} from './models.js'
 import {$,icon,show as openDialog,dialog} from './ui.js'
 import {materials} from './materials.js'
 import {outlets,lights,blocked,frameCart,yieldKg} from './recovery.js'
-import {available,phase,stops,palletView,panelTimes,waitingFor,beginBatch,palletSize} from './process.js'
+import {available,phase,stops,panelTimes,waitingFor,beginBatch,palletSize} from './process.js'
 
 const number=i=>String(i+1).padStart(2,'0')
 
@@ -186,7 +187,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   $('hmi-recipe').onclick=()=>recipe(false)
   $('hmi-help').onclick=()=>openDialog('Virtual PLC guide',`<div class="stack">
     <p><b>Start</b> checks the simulated pallet. Confirm the recipe, then choose manual or automatic feed. In manual mode press <b>Feed</b> for each panel.</p>
-    <p>Infeed shows how many panels remain on the current pallet. Its percentage uses the number loaded on that pallet, including a partial last pallet. Each new pallet arrives by AGV. The line waits for <b>Resume</b> before feeding the first panel. Subsequent panels follow the selected feed mode.</p>
+    <p>Infeed shows how many panels remain on the current pallet. Its percentage uses the number loaded on that pallet, including a partial last pallet. At 25% remaining the light turns yellow, at 10% orange and at zero red. An AGV takes the empty pallet away and brings a new one if the batch needs more panels. The line waits for <b>Resume</b> before feeding the first panel. Subsequent panels follow the selected feed mode.</p>
     <p><b>Pause</b> holds the line. <b>Step</b> finishes one station. Select any station to focus its camera.</p>
     <p>Hold <b>Stop</b> for one second to finish all panels already in the line. <b>Reset</b> immediately clears the batch and counter.</p>
     <p><b>Recovery</b> shows estimated kg for each receiver. Practice adds a starting load. Yellow at 75% means prepare a replacement, orange at 90% requests a change and red at 100% holds playback. For junction box and milling bags, choose Change. The operator takes the bag away on a powered pallet truck. Press Resume when the new bag is in place.</p>
@@ -253,11 +254,23 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   for(const button of document.querySelectorAll('.hmi-tabs button'))button.onclick=()=>tab(button.id)
   function recovery(){show(true);tab('hmi-materials')}
   let previous='',previousPhase=-1,lastCount=0,lastMode='',lastSpeed=1,lastLoop=false
-  let lastDisplay,previousFeed=-1
+  let lastDisplay,previousFeed=-1,previousLevel=0,previousJob
   function update(count,step){
     const {plan,time,run,loop,speed,focus,batch,draining,mass}=state
-    const feed=palletView(state),empty=state.pallet&&feed.empty
-    const colors=material.update(empty)
+    const inlet=infeedStatus(state),{feed,job}=inlet
+    const colors=material.update(inlet.level)
+    const task=job?.stage
+    const inletMessage=task==='called'?'AGV called · Waiting for lift clearance':
+      task==='pickup'?'AGV removing empty pallet':
+      task==='returned'?'Empty pallet collected':
+      task==='loading'?'AGV delivering '+job.size+' panels':
+      task==='ready'?'Next pallet ready · Finishing previous pallet':''
+    if(inlet.level!==previousLevel&&inlet.level){
+      event('01 · Infeed · '+lights[inlet.level]+' · '+inlet.remaining+' / '+inlet.size+' left')
+    }
+    if(task!==previousJob&&task)event('01 · '+inletMessage)
+    previousJob=task
+    previousLevel=inlet.level
     const cart=frameCart(state)
     const changing=state.exchange>=0,danger=blocked(state)||changing||state.delivery
     const current=phase(time,plan)
@@ -288,9 +301,8 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     })
     const selected=focus>=0?active.indexOf(focus):-1
     const follow=selected<0?0:selected
-    const operation=number(active[follow])+' · '+descriptions[follow]
     const seconds=Math.floor(state.elapsed/100)
-    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,batch,mass,state.recipeSize,state.pallet,feed.remaining,operation,...descriptions,state.resumeRequired,fed,empty,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
+    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,batch,mass,state.recipeSize,state.pallet,feed.remaining,...descriptions,state.resumeRequired,fed,task,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
     if(display===lastDisplay&&visiblePhase!==-1)return
     lastDisplay=display
     const badge=$('hmi-status'),start=$('hmi-run')
@@ -330,7 +342,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       row.classList.toggle('done',done)
       if(row.getAttribute('aria-pressed')!==String(focus===i))row.setAttribute('aria-pressed',String(focus===i))
       const info=row.querySelector('small')
-      if(i===0)showStock(feed)
+      if(i===0)showStock(inlet)
       if(i===1){
         const detail='Recipe weight · '+mass.toFixed(2)+' kg'
         if(info.textContent!==detail)info.textContent=detail
@@ -339,7 +351,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       if(field.textContent!==text)field.textContent=text
       const cue=row.querySelector('.process-step')
       const servicing=changing&&outlets[state.exchange].station===i
-      const instruction=servicing?(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
+      const instruction=i===0&&inletMessage?inletMessage:servicing?(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
         i===3&&cart.held?(cart.canLevel?'Level frames to continue':'Waiting for AGV'):
         colors[i]===3?(i===6?'Waiting for AGV':'Change the full bag in Recovery'):
         active&&(!waiting&&(time>0||run||state.delivery))?descriptions[slot]:i===6&&state.glassSheets?'Sheets on pallet · '+state.glassSheets:''
@@ -354,16 +366,6 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const top=rows[target].getBoundingClientRect().top-list.getBoundingClientRect().top
       if(top<0||top+rows[target].offsetHeight>list.clientHeight)list.scrollTop+=top
     }
-    let hint='Press Start to check the line'
-    if(state.delivery)hint=operation
-    else if(changing)hint=([1,6].includes(state.exchange)?'AGV':'Operator')+' · Changing '+outlets[state.exchange].name
-    else if(cart.held)hint=cart.canLevel?'04 · Level the frames to continue':'04 · Waiting for an empty cart'
-    else if(danger)hint='Full bag · Choose Change in Recovery'
-    else if(state.resumeRequired)hint='Service complete · Press Resume'
-    else if(waiting)hint='Press Feed for the next panel'
-    else if(time===7)hint='Complete · Start a new batch'
-    else if(run||time>0)hint=operation
-    if($('hmi-hint').textContent!==hint)$('hmi-hint').textContent=hint
   }
   return {update,event,show,recovery,init(){
     width(25)

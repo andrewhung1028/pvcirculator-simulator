@@ -1,4 +1,4 @@
-import {timing,feedWindow} from './timing.js'
+import {deliveryTicks} from './timing.js'
 import {glassCapacity} from './sequence.js'
 import {blocked,frameCart,outlets,yieldKg,startExchange} from './recovery.js'
 
@@ -20,8 +20,7 @@ export function dispatch(state){
 
 export function deliver(state,seconds){
   if(!state.delivery)return false
-  const profile=timing(state.plan,state.lengthMm)
-  const full=feedWindow(profile,0,state.baseCount)[1][1]
+  const full=deliveryTicks
   const previous=state.time*2*full
   const next=Math.min(full,previous+seconds*100)
   state.elapsed=(state.elapsed||0)+Math.round(next)-Math.round(previous)

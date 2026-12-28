@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {blocked,level,emptyCart,emptyBins,advanceExchange,startExchange,frameCart,levelFrames,outlets,yieldKg} from '../web/recovery.js'
+import {infeedLevel,infeedStatus,inletJob} from '../web/infeed.js'
 import {tickLine,beginBatch} from '../web/process.js'
 import {actionAt,outfeedPose,glassPitch,sampleTime} from '../web/sequence.js'
 import {dispatch,deliver,canPlay} from '../web/transfers.js'
@@ -62,7 +63,16 @@ test('Continuous output holds the top at transfer height between panels and acro
       assert.ok(s.resumeRequired)
       resume(s)
     }
+    if(s.resumeRequired){
+      assert.equal(s.count,s.baseCount)
+      assert.equal(s.time,.5)
+      assert.equal(dispatch(s),undefined)
+      resume(s)
+    }
+    const prior=inletJob(s)
     tickLine(s,.75)
+    const current=inletJob(s)
+    if(!prior&&current)calls.push(current.size?'Infeed swap':'Empty return')
     if(s.frameHeld){
       assert.ok(frameCart(s).canLevel)
       levelFrames(s)
@@ -82,7 +92,9 @@ test('Continuous output holds the top at transfer height between panels and acro
   assert.ok(checks>2000)
   assert.equal(s.glassSheets,45)
   assert.equal(s.count,45)
-  assert.equal(calls.filter(c=>c==='Infeed pallet').length,3)
+  assert.equal(calls.filter(c=>c==='Infeed pallet').length,1)
+  assert.equal(calls.filter(c=>c==='Infeed swap').length,2)
+  assert.equal(calls.filter(c=>c==='Empty return').length,1)
   assert.equal(calls.filter(c=>c==='Frame cart').length,1)
 })
 
@@ -110,4 +122,64 @@ test('Station explanations match the actual rail, milling and outfeed phases',()
   assert.match(actionAt(5,5.4,'Premium'),/cell layer/)
   assert.match(actionAt(6,6.3,'Premium'),/Lower the lift/)
   assert.doesNotMatch(actionAt(4,4.95,'Economic'),/second mill/)
+})
+
+test('Infeed counts down at inclusive thresholds on full and partial pallets',()=>{
+  assert.deepEqual([20,6,5,4,3,2,1,0].map(n=>infeedLevel(n,20)),[0,0,1,1,1,2,2,3])
+  assert.deepEqual([5,2,1,0].map(n=>infeedLevel(n,5)),[0,0,1,3])
+  assert.deepEqual([3,2,1,0].map(n=>infeedLevel(n,10)),[0,1,2,3])
+  assert.equal(infeedLevel(1,11),2)
+})
+
+test('At zero one AGV exchanges the pallet before downstream completion and waits for Resume',()=>{
+  for(const plan of ['Premium','Basic','Economic']){
+    const s=batch(25)
+    Object.assign(s,{plan,count:19,run:true,time:.87,mass:10})
+    assert.equal(infeedStatus(s).remaining,1)
+    assert.equal(inletJob(s),null)
+    const stages=new Set()
+    for(let i=0;i<2000&&s.run;i++){
+      tickLine(s,.25)
+      const {level,remaining,job}=infeedStatus(s)
+      if(!job)continue
+      stages.add(job.stage)
+      assert.equal(s.count,19)
+      assert.equal(job.size,5)
+      assert.equal(level,job.landed?0:3)
+      assert.equal(remaining,job.landed?5:0)
+      if(job.stage==='pickup')assert.ok(s.time>=1.75)
+      if(job.stage==='called')assert.ok(s.time<1.75)
+      assert.equal(dispatch(s),undefined)
+    }
+    assert.deepEqual([...stages].slice(0,3),['called','pickup','loading'])
+    if(plan==='Premium')assert.ok(stages.has('ready'))
+    if(s.delivery)deliver(s,120)
+    assert.equal(s.count,20)
+    assert.equal(s.glassSheets,1)
+    assert.ok(s.resumeRequired&&!s.run&&!canPlay(s,true))
+    assert.equal(s.time,.5)
+    assert.equal(dispatch(s),undefined)
+    assert.equal(infeedStatus(s).remaining,5)
+    resume(s)
+    tickLine(s,10)
+    assert.equal(infeedStatus(s).remaining,4)
+  }
+})
+
+test('Last plate calls only an empty pallet pickup, without blocking the final output',()=>{
+  const s=batch(1)
+  Object.assign(s,{time:.87,run:true})
+  tickLine(s,2)
+  assert.equal(infeedStatus(s).level,3)
+  assert.equal(inletJob(s).size,0)
+  assert.equal(blocked(s),false)
+  tickLine(s,350)
+  assert.equal(inletJob(s).stage,'returned')
+  assert.equal(s.count,1)
+  assert.equal(s.glassSheets,1)
+  assert.ok(!s.batch&&!s.delivery&&!s.resumeRequired)
+  assert.equal(dispatch(s),undefined)
+  beginBatch(s,2)
+  assert.equal(inletJob(s),null)
+  assert.equal(infeedStatus(s).level,0)
 })

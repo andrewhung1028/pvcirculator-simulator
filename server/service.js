@@ -147,6 +147,7 @@ const boolean = value => typeof value === 'boolean'
 const weights = value => Array.isArray(value) && value.length === 7 && value.every(kg => range(kg, 0, 1e9))
 const simTicks=value=>Number.isSafeInteger(value)&&value>=0
 const fields = {
+  infeedTicks:value=>Number.isInteger(value)&&range(value,-1,11525),
   timingSeed:value=>Number.isInteger(value)&&range(value,0,0xffffffff),
   elapsed:simTicks, firstExit:simTicks, lastExit:simTicks, interval:simTicks,
   lengthMm:value=>Number.isInteger(value)&&range(value,1525,2199),

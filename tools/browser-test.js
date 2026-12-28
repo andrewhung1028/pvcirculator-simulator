@@ -37,6 +37,7 @@ try{
     assert.deepEqual(await p.locator('#infeed-stock progress').evaluate(el=>[el.value,el.max]),[left,size])
   }
   await checkStock(20,20,100)
+  assert.equal(await p.locator('#hmi-hint').count(),0)
   const meters=p.locator('#hmi-stations [data-load] progress')
   assert.deepEqual(await meters.evaluateAll(els=>els.map(el=>el.max)),[100,100,50,50,200,200,800])
   assert.equal(await p.locator('#hmi-stations .process-step progress').count(),0)

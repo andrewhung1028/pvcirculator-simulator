@@ -321,7 +321,6 @@ body{grid-template-columns:minmax(0,1fr)}
 .hmi-metrics div:last-child{padding-left:6%;border-left:1px solid #555555}
 .hmi-metrics small{display:block;color:var(--quiet);font-weight:600;font-size:12px}
 .hmi-metrics b{font-size:clamp(24px,2vw,34px);letter-spacing:-.035em}
-#hmi-hint{font-size:12px;color:#e7e7e7;margin:10px 0 13px}
 .hmi-actions{gap:8px}
 #hmi .hmi-actions button{flex:1;gap:5px;padding-inline:5px}
 .hmi-actions svg{width:16px;height:16px}
@@ -438,7 +437,6 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   .hmi-metrics small{display:inline;margin-right:8px}
   .hmi-metrics b{font-size:17px}
   .hmi-metrics div:last-child{text-align:right;padding-left:0;border:none}
-  #hmi-hint{margin:4px 0 7px}
   .hmi-options{margin-top:8px}
   #hmi .hmi-tabs button{min-height:34px}
   #hmi-stations button{flex-basis:40px}
@@ -466,7 +464,6 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   #hmi-controls{padding-block:10px}
   .hmi-title{padding-block:9px}
   .hmi-options{margin-top:9px}
-  #hmi-hint{margin:5px 0 8px}
   #hmi-stations button{flex-basis:38px}
   .hmi-note{padding-block:7px;font-size:11px}
 }
@@ -476,7 +473,6 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   .hmi-metrics b{font-size:22px}
   #hmi .hmi-tabs button{min-height:36px}
   #hmi-stations button{flex-basis:34px;min-height:34px}
-  #hmi-hint{font-size:11px}
   .hmi-note{padding-block:6px}
 }
 @container (max-width:295px){
@@ -606,7 +602,8 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
 .station-detail .fill-meter progress{flex:1;height:5px}
 .station-detail .fill-meter span{min-width:6ch;text-align:right;white-space:nowrap}
 .station-detail strong{font-weight:600;white-space:nowrap}
-.station-detail [data-load]:not([data-level="0"]) strong{color:var(--signal)}
+.station-detail [data-load]:not([data-level="0"]) strong,
+#hmi-stations button:not([data-level="0"]) #infeed-stock strong{color:var(--signal)}
 @container(max-width:338px){
   #hmi-stations button small.station-detail{grid-column:1/-1}
 }
@@ -624,7 +621,7 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
 #hmi #frame-alert button:first-child,#hmi #frame-alert button[hidden]+button{background:var(--gold);border-color:var(--gold);color:var(--ink)}
 #hmi #high-stack{margin-top:5px;min-height:32px;width:100%;white-space:normal}
 @media(max-width:1023px),(max-height:800px){
-  #hmi-controls:has(#frame-alert:not([hidden])) :is(.hmi-mode,.hmi-metrics,#hmi-hint,.hmi-options){display:none}
+  #hmi-controls:has(#frame-alert:not([hidden])) :is(.hmi-mode,.hmi-metrics,.hmi-options){display:none}
   #frame-alert{margin:6px 0;padding:6px 9px}
   #frame-alert p{margin:1px 0 5px}
 }
@@ -673,7 +670,6 @@ dialog:has(#clip-view) #body{padding:0}
 #hmi-stations button .process-step{grid-column:2/-1;white-space:normal;line-height:1.35;font-size:12px;font-weight:600;color:#fff;letter-spacing:0}
 #hmi-stations button.now .process-step{color:white}
 #hmi-stations button[data-level="3"] .process-step{color:var(--signal)}
-#hmi-hint{min-height:2.8em;line-height:1.4;display:flex;align-items:center;color:white}
 @container(max-width:338px){#hmi-stations button .process-step{grid-column:1/-1}}
 
 #hmi-timing{display:grid;grid-template-columns:1fr 1fr;gap:8px;color:var(--quiet);font-size:12px;margin-top:4px}

@@ -1,4 +1,6 @@
-import {timing,stageTicks,stagePosition,panelTiming,newTimingSeed,recordExit,clockState,elapsedAt} from './timing.js'
+import {palletSize,advanceInfeed,liftClear} from './infeed.js'
+export {palletSize,palletView} from './infeed.js'
+import {timing,refillTicks,pickupTicks,deliveryTicks,stageTicks,stagePosition,panelTiming,newTimingSeed,recordExit,clockState,elapsedAt} from './timing.js'
 import {blocked,collect,checkFrameDrop} from './recovery.js'
 // One station index drives camera targets, PLC phases, cards and tour navigation.
 export const stops = [
@@ -52,7 +54,6 @@ export function seek(t,plan){
 // Times are in public animation stages (48 samples per stage). Only the first
 // sheet uses the AGV delivery. Subsequent pickups wait for the transfer past
 // measurement, leaving the preceding sheet free to continue downstream.
-export const palletSize=20
 const pickup=.5
 export function beginBatch(state,size=palletSize,timingSeed=newTimingSeed()){
   // Resume a preview in place, but never carry a finished run into a new batch.
@@ -64,18 +65,6 @@ export function beginBatch(state,size=palletSize,timingSeed=newTimingSeed()){
 
 export function panelTimes(state){
   return [state.time,...(state.tail||[])]
-}
-
-export function palletView(state){
-  const times=panelTimes(state)
-  const size=state.pallet||Math.min(state.recipeSize||palletSize,palletSize)
-  const completed=state.count-(state.baseCount||0)
-  const idle=!!state.pallet&&completed>0&&!state.run&&(state.time===0||state.time===7)
-  const index=state.pallet?Math.min(size-1,Math.max(0,completed+times.length-1-Number(idle))):0
-  const time=idle?7:times.at(-1)
-  const departed=time>=42/48
-  const remaining=Math.max(0,size-index-Number(departed))
-  return {size,index,time,remaining,idle,empty:remaining===0&&time>=1}
 }
 
 // The deck follows the same lift as the unprocessed sheets. The exported
@@ -90,7 +79,7 @@ export function palletLift({size,index,time}){
   const waiting=index?Math.max(0,rise-pitch-settle):0
   const lifted=waiting+(rise-waiting)*smooth(.5,31/48)
   const drop=Math.min(rise,settle)*smooth(44/48,1)
-  return (lifted-drop)*(index===size-1?1-smooth(1,1.75):1)
+  return (lifted-drop)*(index===size-1?1-smooth(1,liftClear):1)
 }
 
 // Centisecond steps keep handoffs exact at every speed. A busy receiving
@@ -148,6 +137,7 @@ function advanceLine(state,profiles){
   if(Math.floor(next)!==Math.floor(time))collect(state,time,next)
   tail.forEach((t,i)=>{if(Math.floor(t)!==Math.floor(state.tail[i]))collect(state,state.tail[i],t)})
   const last=tail.at(-1)??next
+  advanceInfeed(state,index+tail.length,last)
   const feeding=profiles[index+tail.length]
   if(loop&&!draining&&count+tail.length+1<baseCount+state.pallet&&
     (last>=2||last>=1&&stageTicks(feeding.windows[1],last-1)>=feeding.release))tail.push(pickup)
@@ -169,6 +159,13 @@ function advanceLine(state,profiles){
       if(state.count===baseCount+state.pallet){
         state.baseCount=state.count
         state.pallet=Math.min(palletSize,batch-state.count)
+        // The replacement travels during downstream work. For short layouts
+        // finish only the unserved part, then require an explicit Resume.
+        const ready=state.infeedTicks===refillTicks
+        state.time=Math.max(0,state.infeedTicks-pickupTicks)/(2*deliveryTicks)
+        state.infeedTicks=-1
+        state.delivery=!ready
+        state.resumeRequired=ready
       }
     }
   }

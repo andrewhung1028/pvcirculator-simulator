@@ -1,3 +1,4 @@
+import {infeedStatus} from './infeed.js'
 // Public California material balance, tonnes per 81,151 reference panels.
 // https://www.pvcirconomy.com/pv-circulator/?market=US
 // Seven receiver estimates, not readings. The polymer split and the two
@@ -66,8 +67,9 @@ export function levelFrames(state){
   state.frameHeld=false
   return true
 }
-export function signals(state){
+export function signals(state,infeed=infeedStatus(state).level){
   const lamps=Array(7).fill(0)
+  lamps[0]=infeed
   outlets.forEach(({station,limit},i)=>{
     if(present(i,state.plan))lamps[station]=Math.max(lamps[station],level(state.bins[i],limit))
   })

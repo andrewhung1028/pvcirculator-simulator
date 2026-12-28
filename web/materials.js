@@ -96,15 +96,14 @@ export function materials(state,refresh,event){
     }
   }
   let prev='',lastPlan
-  function update(empty){
+  function update(infeed){
     if(state.plan!==lastPlan){
       lastPlan=state.plan
       picker.value=String(outlets.findIndex((_,i)=>present(i,state.plan)))
       picker.onchange()
       bins.forEach(({row},i)=>row.hidden=picker.options[i].hidden=!present(i,state.plan))
     }
-    const colors=signals(state)
-    if(empty)colors[0]=1
+    const colors=signals(state,infeed)
     const highest=Math.max(...colors)
     const cart=frameCart(state)
     const key=[cart.height,cart.held,state.glassSheets,state.mass,...colors,...state.bins,...state.recovered,...state.pending,state.plan,state.exchange,state.delivery].join('/')

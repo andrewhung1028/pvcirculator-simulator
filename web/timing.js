@@ -15,6 +15,7 @@ const timings=[
   [2199,2626,1910,7964,8093,793,154]
 ]
 export const referenceLength=1629
+export const pickupTicks=1490,deliveryTicks=10035,refillTicks=pickupTicks+deliveryTicks
 export const timingLength=n=>n>=1525&&Math.round(n)<2200?Math.round(n):referenceLength
 const cache=new Map()
 export function timing(plan,length){
@@ -28,7 +29,7 @@ export function timing(plan,length){
   const millExit=Math.round(419-(mm-referenceLength)*.4)
   const gates=[456,404,615,854,millExit,65,0]
   const windows=[
-    [[0,0],[.5,10035],[.645,10071],[.72,10212],[.92,10631],[1,10668]],
+    [[0,0],[.5,deliveryTicks],[.645,10071],[.72,10212],[.92,10631],[1,10668]],
     plan==='Premium'?[[0,0],[.16,186],[.25,291],[.43,642],[.74,1345],[.82,1385],[1,1789]]:[[0,0],[1,404]],
     [[0,0],[.2,245],[.42,1002],[.55,1133],[.74,box-615],[.87,box-32],[1,box]],
     [[0,0],[.21,308],[.31,405],[.5625,582],[.67,605],[.75,frame-1188],[1,frame]],
@@ -37,7 +38,7 @@ export function timing(plan,length){
     [[0,0],[.19,Math.round(glass*.337)],[.25,glass-302],[.4375,glass-212],[.78,glass-121],[1,glass]]
   ]
   const feed=(lift,drop)=>[[.5,0],[.645,lift],[.72,lift+141],[.92,lift+560],[1,lift+561+drop]]
-  const refill=windows[0].map(([x,y])=>[x,y?y+1490:0])
+  const refill=windows[0].map(([x,y])=>[x,y?y+pickupTicks:0])
   const result={durations,gates,windows,refill,second:feed(116,105),repeat:feed(183,105),
     release:plan==='Premium'?1789-overlap:404,total:durations.reduce((a,b)=>a+b,0)}
   cache.set(key,result)
@@ -68,7 +69,7 @@ export function positionAt(profile,ticks){
   }
   return 7
 }
-export const clockState=()=>({timingSeed:0,elapsed:0,lastExit:0,interval:0,firstExit:0})
+export const clockState=()=>({infeedTicks:-1,timingSeed:0,elapsed:0,lastExit:0,interval:0,firstExit:0})
 export function recordExit(state){
   state.interval=state.lastExit?state.elapsed-state.lastExit:0
   if(!state.lastExit)state.firstExit=state.elapsed

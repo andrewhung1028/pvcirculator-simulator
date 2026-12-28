@@ -244,9 +244,11 @@ test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a 
     }
     if(!s.time&&s.count===s.baseCount)deliverAndResume(s)
     tickLine(s,.3*32)
-    if(s.batch&&!s.time&&s.count===s.baseCount){
+    if(s.batch&&s.resumeRequired){
       assert.equal(s.run,false)
-      deliverAndResume(s)
+      assert.equal(s.time,.5)
+      assert.equal(s.count,s.baseCount)
+      Object.assign(s,{run:true,resumeRequired:false})
     }
     if(s.frameHeld){
       assert.ok(levelFrames(s))
@@ -291,8 +293,8 @@ test('frame cart requires AGV before the next whole set would exceed the weight 
   beginBatch(s,32)
   deliverAndResume(s)
   untilStop(s)
-  while(s.batch&&(!s.time||frameCart(s).canLevel)){
-    if(!s.time)deliverAndResume(s)
+  while(s.batch&&(s.resumeRequired||frameCart(s).canLevel)){
+    if(s.resumeRequired)Object.assign(s,{run:true,resumeRequired:false})
     else {assert.ok(levelFrames(s));s.run=true}
     untilStop(s)
   }

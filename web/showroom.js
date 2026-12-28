@@ -1,3 +1,4 @@
+import {infeedStatus} from './infeed.js'
 import {timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
 import {dispatch,deliver,canPlay} from './transfers.js'
 import {expandClip} from './clip.js'
@@ -5,7 +6,7 @@ import {blocked,emptyBins,emptyCart,frameCart,advanceExchange,outlets,byAGV} fro
 import {modelFor} from './models.js'
 import {$,all,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
-import {stops,phase,available,tickLine,beginBatch,palletView,palletSize,panelTimes} from './process.js'
+import {stops,phase,available,tickLine,beginBatch,palletSize,panelTimes} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
@@ -83,8 +84,8 @@ function timeline(){
   $('duration').textContent=order?state.count+' / '+order+' panels':clock(Math.floor(schedule.total/100))+'.'+String(schedule.total%100).padStart(2,'0')
   plc?.update(state.count,state.stepping)
   if(state.pallet&&state.run){
-    const {remaining,empty}=palletView(state)
-    const label=empty?'Pallet empty':remaining+' left'
+    const {remaining,job}=infeedStatus(state)
+    const label=remaining?remaining+' left':job&&job.stage!=='returned'?'Infeed AGV':'Pallet empty'
     if($('status').lastElementChild.textContent!==label)$('status').lastElementChild.textContent=label
   }
   if(blocked(state))$('status').lastElementChild.textContent=state.frameHeld?(frameCart(state).action==='level'?'Level frames':'Change cart'):'Danger'
@@ -394,7 +395,10 @@ function frame(now){
   if(local&&state.run){
     const {stepping,draining,batch,baseCount}=state
     const completed=tickLine(state,delta*state.speed)
-    if(state.baseCount!==baseCount)plc.event('Pallet '+(1+state.baseCount/20)+' · '+state.pallet+' panels')
+    if(state.baseCount!==baseCount){
+      plc.event('Pallet '+(1+state.baseCount/palletSize)+' · '+state.pallet+' panels')
+      if(state.resumeRequired&&!blocked(state))notify('Pallet ready · Press Resume')
+    }
     if(!state.run&&blocked(state)){
       if(state.frameHeld)plc.show(true)
       else plc.recovery()
