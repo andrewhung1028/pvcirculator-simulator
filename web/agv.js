@@ -2,6 +2,13 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
+// Shared body finishes for the autonomous and walk-behind carriers.
+export const carrierFinish={
+  yellow:[0xffbd00,.19,.32],gold:[0xffce13,.2,.34],
+  black:[0x171b21,.2,.4],trim:[0x343b41,.48,.34],
+  rubber:[0x0e1013,.04,.76]
+}
+
 // A display model of the driverless pallet carrier. The load faces -Z.
 // Only the fork carriage follows the lift coordinate. The wheels stay on the floor.
 export function createAGV(){
@@ -11,9 +18,9 @@ export function createAGV(){
   function paint(color,metalness=.2,roughness=.4,emissive=0){
     return new T.MeshStandardMaterial({color,metalness,roughness,emissive})
   }
-  const yellow=paint(0xffbd00,.19,.32),gold=paint(0xffce13,.2,.34)
-  const black=paint(0x171b21),rubber=paint(0x0e1013,.04,.76)
-  const trim=paint(0x343b41,.48,.34),steel=paint(0x84919b,.74,.29)
+  const yellow=paint(...carrierFinish.yellow),gold=paint(...carrierFinish.gold)
+  const black=paint(...carrierFinish.black),rubber=paint(...carrierFinish.rubber)
+  const trim=paint(...carrierFinish.trim),steel=paint(0x84919b,.74,.29)
   const lens=paint(0x0b2636,.68,.14),glass=paint(0x17252d,.2,.14)
   const red=paint(0xe22116,.18,.34,0x7d0906),amber=paint(0xffc85e,.14,.21,0xff9300)
   const cyan=paint(0x5ec3d6,.17,.2,0x1f899e)

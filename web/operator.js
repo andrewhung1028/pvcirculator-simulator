@@ -1,3 +1,4 @@
+import {carrierFinish} from './agv.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -76,29 +77,33 @@ export function operator(){
   }
   // Walk-behind electric truck. The rollers stay on the floor while the
   // short lift raises the fork pair and the pallet together.
-  const orange=0xff5310,rubber=0x17191c,trim=0x33363b,red=0xe12812
+  const {yellow:[yellow],black:[black],rubber:[rubber],trim:[trim],gold:[rollerColor]}=carrierFinish
+  for(const [color,metalness,roughness] of Object.values(carrierFinish)){
+    paints.set(color,new T.MeshStandardMaterial({color,metalness,roughness}))
+  }
+  const red=0xe12812
   const forks=new T.Group()
   jack.add(forks)
   function wheel(x,y,z,r,w){
-    const roller=mesh(jack,new T.CylinderGeometry(r,r,w,24),0xec9c2f,x,y,z)
+    const roller=mesh(jack,new T.CylinderGeometry(r,r,w,24),rollerColor,x,y,z)
     roller.rotation.z=Math.PI/2
     block(jack,rubber,x,y+.032,z,w+.019,.054,r*2+.015,.015)
     oval(jack,0x71818a,x,y,z,w*.62,r*.39,r*.39)
   }
-  block(jack,rubber,0,.144,-.574,.394,.204,.323,.073)
+  block(jack,black,0,.144,-.574,.394,.204,.323,.073)
   block(jack,trim,0,.351,-.618,.311,.386,.205,.048)
   block(jack,rubber,0,.545,-.636,.254,.028,.155)
   block(jack,red,-.086,.568,-.607,.037,.03,.037)
-  block(jack,orange,0,.355,-.753,.472,.515,.108,.046)
-  block(jack,rubber,0,.331,-.687,.391,.394,.107,.032)
+  block(jack,yellow,0,.355,-.753,.472,.515,.108,.046)
+  block(jack,black,0,.331,-.687,.391,.394,.107,.032)
   wheel(0,.093,-.499,.093,.123)
   for(const sign of [-1,1]){
     const x=sign*.204
-    block(jack,orange,x,.326,-.679,.082,.525,.18,.036)
+    block(jack,yellow,x,.326,-.679,.082,.525,.18,.036)
     block(jack,rubber,x,.135,-.646,.086,.141,.232,.022)
     for(let i=0;i<6;i++)block(jack,rubber,.156*sign,.338+i*.026,-.593,.005,.012,.065,.002)
     wheel(x,.049,-.476,.049,.05)
-    block(forks,rubber,sign*.172,.04,-1.23,.13,.033,1.014,.016)
+    block(forks,black,sign*.172,.04,-1.23,.13,.033,1.014,.016)
     wheel(sign*.172,.024,-1.633,.024,.077)
     rod(jack,rubber,.017)(V(0,.844,-.419),V(x,.977,-.4))
     rod(jack,rubber,.017)(V(x,.977,-.4),V(x,1.112,-.38))

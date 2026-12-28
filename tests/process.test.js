@@ -254,3 +254,17 @@ test('full cart holds the line and carries the remainder into the next cart',()=
   assert.equal(s.count,45)
   assert.ok(Math.abs(s.bins[1]+100-s.recovered[1])<1e-6)
 })
+
+test('the walk-behind truck uses the AGV yellow and black body finishes',async()=>{
+  const {operator}=await import('../web/operator.js')
+  const {createAGV,carrierFinish}=await import('../web/agv.js')
+  const worker=operator()
+  worker.pose(1,1,0,.014)
+  for(const group of [worker.root,createAGV().chassis]){
+    const materials=[]
+    group.traverse(obj=>{if(obj.material)materials.push(obj.material)})
+    for(const [color,metalness,roughness] of [carrierFinish.yellow,carrierFinish.black]){
+      assert.ok(materials.some(m=>m.color.getHex()===color&&m.metalness===metalness&&m.roughness===roughness))
+    }
+  }
+})
