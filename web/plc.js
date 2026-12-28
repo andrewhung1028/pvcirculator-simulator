@@ -1,3 +1,4 @@
+import {modelName} from './models.js'
 import {$,icon,show as openDialog,dialog} from './ui.js'
 import {available,phase,stops} from './process.js'
 
@@ -60,7 +61,7 @@ export function consolePanel({state,refresh,play,reset,select,overview}){
     const ready=stations.length>0&&!state.run&&!state.draining&&!state.batch
     openDialog(start?'Automatic mode check':'Panel recipe',`
       <form class="stack" id="feed-settings">
-        <p>2.2 ${state.plan} · ${stations.length} stations · Simulated values only</p>
+        <p>${modelName(state)} · ${stations.length} stations · Simulated values only</p>
         <div class="row">
           <label>Panels per batch<input type="number" required min="1" max="20" id="feed-qty" value="${quantity}"></label>
           <label>kg per panel<input type="number" required min="0.1" max="1000" step="0.1" id="feed-mass" value="${state.mass}"></label>
@@ -177,8 +178,8 @@ export function consolePanel({state,refresh,play,reset,select,overview}){
     const current=phase(time,plan)
     const waiting=batch&&!run&&time===0
     const status=draining?'Stopping':waiting?'Ready':run?(step?'Stepping':'Running'):time===7?'Complete':time>0?'Paused':'Ready'
-    const mode=plan+(state.plus?' + PLUS':'')
-    if(mode!==lastMode)event('2.2 '+mode+' selected')
+    const mode=modelName(state)
+    if(mode!==lastMode)event(mode+' selected')
     if(speed!==lastSpeed)event('Speed set to '+speed+'×')
     if(loop!==lastLoop)event('Continuous feed '+(loop?'on':'off'))
     if(count>lastCount)event('Panel '+count+' completed')

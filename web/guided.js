@@ -83,7 +83,7 @@ export function guided({state,getScene,overview,select,refresh}){
     try{
       const scene=getScene()
       if(hosting){
-        const view=JSON.stringify([state.focus,state.plan,state.plus,scene?.cam])
+        const view=JSON.stringify([state.focus,state.version,state.plan,state.plus,scene?.cam])
         if(active.view&&active.view!==view&&strokes.length){
           strokes=[];anchor=null;stroke=null;paint()
         }

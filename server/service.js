@@ -154,6 +154,7 @@ const fields = {
   mass: value => range(value, 0.1, 1000),
   count: value => Number.isSafeInteger(value) && value >= 0,
   speed: value => range(value, 0.1, 10),
+  version: value => ['2.2', '3.0'].includes(value),
   plan: value => ['Premium', 'Basic', 'Economic'].includes(value),
   strokes: value => Array.isArray(value) && value.every(s => Array.isArray(s) && s.every(point))
 }

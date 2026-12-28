@@ -1,3 +1,5 @@
+import {modelFor,modelName} from './models.js'
+
 // Reference dimensions in metres, electrical loads in kW.
 // https://www.pvcirconomy.com/pv-circulator/?market=US#specification
 export const plans = {
@@ -15,8 +17,9 @@ const containers = {
   trailer: {label: '53′ dry van', length: 52.5 * foot, width: 99 * foot / 12, height: 110 * foot / 12}
 }
 
-function options({plan, plus} = {}) {
-  return {plan: ['Economic','Basic','Premium'].includes(plan) ? plan : 'Premium', plus: Boolean(plus)}
+function options(config = {}) {
+  const {plan,version}=modelFor(config)
+  return {plan,version,plus:Boolean(config.plus)}
 }
 
 // Each line keeps its own operating space. The aisle is extra space, separate
@@ -116,7 +119,7 @@ function result(state, {envelope, fits, spare, required}) {
   const room = state.mode === 'room'
   const over = ['length','width'].filter(k => spare[k] < -1e-9)
     .map(k => `${display(-spare[k])} short on ${k}`).join(' · ')
-  const name = state.plan + (state.plus ? ' + PLUS' : '')
+  const name = modelName(state)
   const headline = fits ? (room ? 'Inside your factory footprint' : 'Inside the example envelope') : over
   const comparison = room ?
     `Required for ${state.lines} × ${name} and aisle · ${dimensions(required)}` :
@@ -126,7 +129,7 @@ function result(state, {envelope, fits, spare, required}) {
     'Plan view only. Confirm module breakdown, packaging, doors, height and payload with your carrier.'
   return `<strong class="${fits ? '' : 'fit-over'}">${headline}</strong>
     <span>${comparison}</span>
-    <small>${note}${state.plus ? ' PLUS is shown end to end for scale.' : ''}</small>`
+    <small>${state.version==='3.0'?'Illustrative dimensions based on the 2.2 display model. ':''}${note}${state.plus ? ' PLUS is shown end to end for scale.' : ''}</small>`
 }
 
 // All drawing coordinates are proportional to metres in both axes. Labels
@@ -200,7 +203,7 @@ function diagram(state, model) {
   }
   drawing += rect(x,y,w,h,`fill="none" stroke="${edge}" stroke-width="2"`)
   drawing += dimension(left, y + breadth * scale + 24, machine * scale,
-    state.plan + (state.plus ? ' + PLUS' : '') + '  ·  ' + dim(machine))
+    modelName(state) + '  ·  ' + dim(machine))
   return {drawing, scale}
 }
 

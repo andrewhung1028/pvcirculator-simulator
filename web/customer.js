@@ -1,5 +1,6 @@
 import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
-import {stops} from './process.js'
+import {stops,available} from './process.js'
+import {models,modelFor,modelName} from './models.js'
 import {plans} from './layout.js'
 
 const website='https://www.pvcirconomy.com'
@@ -18,7 +19,7 @@ export function customer({state,reset,select,overview}){
     grant=token=null
     $('share').hidden=$('watermark').hidden=true
     $('watermark').textContent=''
-    if(state.plan!=='Premium'||state.plus){state.plan='Premium';state.plus=false;reset()}
+    if(state.plus){state.plus=false;reset()}
   }
   async function access(){
     if(!token)return false
@@ -43,35 +44,39 @@ export function customer({state,reset,select,overview}){
     grant=res;token=res.token
     sessionStorage.setItem('pass',token);$('share').hidden=false
   }
-  async function configure(){
-    if(!await access()){
-      show('Compare configurations',`<form id="lead" class="stack"><p>Enter your details to compare Economic, Basic and Premium with or without PLUS. See how the line, footprint and power change.</p>
-        ${companyFields}${privacy}<button class="primary">Unlock comparison ${icon('right')}</button></form>`)
-      submit('lead',async body=>{activate(await api('lead',body));await configure()})
-      return
-    }
+  async function configure(pending){
+    const unlocked=await access()
     const notes={
-      Premium:'Integrated identification, junction box removal, frame removal, layer separation, glass cleaning and tracking.',
-      Basic:'Remove junction boxes before feeding. Includes frame removal, layer separation and glass cleaning.',
-      Economic:'Remove junction boxes before feeding. Includes frame and backsheet removal. Cell separation and glass cleaning are excluded.'
+      Premium:'Includes panel measurement, junction box and frame removal, both milling stages and glass outfeed.',
+      Basic:'Remove junction boxes before feeding. Includes frame removal, both milling stages and glass cleaning.',
+      Economic:'Remove junction boxes before feeding. Includes frame and backsheet removal. Glass leaves with the cell layer attached.'
     }
-    const original={plan:state.plan,plus:state.plus}
-    show('Compare configurations',`<div class="stack">
-      <div id="options" class="row">${['Economic','Basic','Premium'].map(plan=>`<button>${plan}</button>`).join('')}</div>
-      <p id="features"></p>
-      ${choice('extra','Add PLUS for damaged and dual-glass panels',state.plus)}
-      <div id="specs"></div>
-      <p class="note">The 3D layout illustrates equipment changes. PLUS is a separate unit shown in line for comparison. Confirm service clearance in Measure.</p>
-      <div class="row links"><a class="button" href="${website}/business-case/?market=US#operation" target="_blank" rel="noreferrer">Basic business case ${icon('arrow',16)}</a>
-      <a class="button" id="quote" target="_blank" rel="noreferrer">Request a quote ${icon('arrow',16)}</a></div>
-      <button id="apply" class="primary">View line in 3D ${icon('right')}</button></div>`)
-    function update(plan){
-      const plus=$('extra').checked
-      state.plan=plan;state.plus=plus
-      reset()
-      const data=plans[plan]
-      const total=key=>data[key]+(plus?plans.PLUS[key]:0)
+    const stations=plan=>stops.filter((_,i)=>available(i,plan)).length
+    let selected=models.includes(pending)?pending:modelFor(state)
+    let plus=unlocked&&state.plus
+    show('Choose a PV Circulator',`<div class="stack">
+      <div id="options" role="group" aria-label="Line version">${models.map(m=>`
+        <button aria-label="${modelName(m)}"><strong>${modelName(m)}</strong>
+          <small>${stations(m.plan)} stations</small>${icon('check',16)}</button>`).join('')}
+      </div>
+      <div class="stack" aria-live="polite"><p id="features"></p><p id="model-note" class="note"></p></div>
+      ${unlocked?`${choice('extra','Add PLUS for damaged and dual-glass panels',plus)}
+        <div id="specs"></div>
+        <div class="row links"><a class="button" href="${website}/business-case/?market=US#operation" target="_blank" rel="noreferrer">Business case ${icon('arrow',16)}</a>
+        <a class="button" id="quote" target="_blank" rel="noreferrer">Request a quote ${icon('arrow',16)}</a></div>`:''}
+      <button id="apply" class="primary">View line in 3D ${icon('right')}</button>
+      ${unlocked?'':`<button id="details">${icon('lock',16)} Compare specifications &amp; PLUS</button>`}
+    </div>`)
+    function update(model){
+      selected=model
+      const {plan,version}=model
+      all('#options button').forEach((b,i)=>b.setAttribute('aria-pressed',String(models[i]===selected)))
       $('features').textContent=notes[plan]
+      $('model-note').textContent=(version==='3.0'?'Illustrative 3.0 layout based on the 2.2 display model. ':'')+
+        (plus?'PLUS is shown in line. ':'')+(unlocked?'Dimensions and power are reference estimates.':'')
+      $('model-note').hidden=!$('model-note').textContent
+      if(!unlocked)return
+      const total=key=>plans[plan][key]+(plus?plans.PLUS[key]:0)
       $('quote').href=website+'/pv-circulator/?market=US&model='+plan.toLowerCase()+(plus?'&plus=1':'')+'&inquiry=1#specification'
       $('specs').innerHTML=[
         ['Length × width',Number(total('length').toFixed(3))+' × 1.883 m'],
@@ -79,12 +84,21 @@ export function customer({state,reset,select,overview}){
         ['Installed power',total('power').toFixed(2)+' kW'],
         ['Average power',total('avg').toFixed(2)+' kW']
       ].map(([key,v])=>`<div class="spec"><span>${key}</span><b>${v}</b></div>`).join('')
-      all('#options button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===plan)))
     }
-    all('#options button').forEach(b=>b.onclick=()=>update(b.textContent))
-    $('extra').onchange=()=>update(state.plan)
-    $('apply').onclick=()=>dialog.close()
-    update(original.plan)
+    function apply(){
+      if(selected===modelFor(state)&&plus===state.plus)return
+      Object.assign(state,{version:selected.version,plan:selected.plan,plus})
+      reset()
+    }
+    all('#options button').forEach((b,i)=>b.onclick=()=>update(models[i]))
+    $('apply').onclick=()=>{apply();dialog.close()}
+    if(unlocked)$('extra').onchange=e=>{plus=e.target.checked;update(selected)}
+    else $('details').onclick=()=>{
+      show('Compare specifications',`<form id="lead" class="stack"><p>Enter your details for footprint and power comparisons, PLUS options and pricing inquiries.</p>
+        ${companyFields}${privacy}<button class="primary">Unlock comparison ${icon('right')}</button></form>`)
+      submit('lead',async body=>{activate(await api('lead',body));await configure(selected)})
+    }
+    update(selected)
   }
   function visit(){
     show('Book a California tour',`<form class="stack" id="visit">
@@ -186,7 +200,15 @@ export function customer({state,reset,select,overview}){
         <label class="row"><input type="checkbox" required>Verified and cleared for visitors</label><button>Post to this showroom</button></form>`:''}
     </div>`)
     $('trial').onclick=visit
-    all('[data-clip]').forEach(b=>b.onclick=()=>{dialog.close();if(state.plan!=='Premium'){state.plan='Premium';reset()}select(Number(b.dataset.clip))})
+    all('[data-clip]').forEach(b=>b.onclick=()=>{
+      dialog.close()
+      const i=Number(b.dataset.clip)
+      if(!available(i,state.plan)||(state.plan==='Economic'&&i===6)){
+        state.plan='Premium'
+        reset()
+      }
+      select(i)
+    })
     if(info.staff)submit('post',async body=>{await api('update',{...body,step:Number(body.step)});await updates()})
   }
   function init(){

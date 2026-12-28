@@ -2,6 +2,17 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {phase,available,advance,tickLine,stops,displayPosition,seek,projectX} from '../web/process.js'
 import {plans} from '../web/layout.js'
+import {models,modelFor,modelName} from '../web/models.js'
+
+test('version labels match the station sets and preserve the Standard layout',()=>{
+  assert.deepEqual(models.map(modelName),['2.2 Premium','3.0 Premium','3.0 Standard','3.0 Economic'])
+  assert.deepEqual(models.map(m=>stops.filter((_,i)=>available(i,m.plan)).length),[7,7,5,4])
+  assert.equal(modelFor({plan:'Basic'}),models[2])
+  assert.equal(modelName({plan:'Basic',plus:true}),'3.0 Standard + PLUS')
+  assert.equal(modelName({plan:'Premium'}),'2.2 Premium')
+  assert.equal(modelName({plan:'Premium',version:'3.0'}),'3.0 Premium')
+})
+
 test('All seven Premium stations align with camera targets and playback',()=>{
   assert.deepEqual(stops.map(s=>s.short),['Infeed','Measurement','Junction box','Frame','Milling I','Milling II','Glass outfeed'])
   stops.forEach((s,i)=>{

@@ -1,3 +1,4 @@
+import {modelFor} from './models.js'
 import {$,all,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
 import {stops,phase,available,tickLine,displayPosition,seek} from './process.js'
@@ -6,7 +7,7 @@ import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
 import {guided} from './guided.js'
 
-const state={time:0,run:false,loop:false,shell:true,plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false,batch:0,draining:false,mass:19}
+const state={time:0,run:false,loop:false,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false,batch:0,draining:false,mass:19}
 let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
@@ -25,8 +26,10 @@ function refresh(){
   $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&innerWidth>=720)
   $('bags')?.setAttribute('aria-pressed',String(scene?.cam.view==='bags'))
   $('tip').hidden=focus>=0
-  $('title').textContent=plan+(plus?' + PLUS':'')
-  $('sub').textContent=plan==='Premium'&&!plus?'Solar panel recycling line':'Illustrative configuration'
+  const {version,label}=modelFor(state)
+  $('version').textContent=version
+  $('title').textContent=label+(plus?' + PLUS':'')
+  $('sub').textContent=version==='2.2'&&!plus?'Solar panel recycling line':'Illustrative configuration'
   $('process').setAttribute('aria-pressed',String(!shell))
   all('[data-view=operator],[data-view=service]').forEach(b=>b.hidden=!shell)
   $('rendered').setAttribute('aria-pressed',String(shell))
@@ -84,7 +87,7 @@ function select(i,preserve=false){
   let description=s.description
   if(state.plan!=='Premium'&&i===0)description='The AGV delivers panels with the junction boxes already removed. The model illustrates the transfer to the frame removal bay.'
   const bonded=state.plan==='Economic'&&i===6
-  if(bonded)description='Glass leaves with the cell layer attached. Basic and Premium include cell separation and glass cleaning.'
+  if(bonded)description='Glass leaves with the cell layer attached. Standard and Premium include cell separation and glass cleaning.'
   const hasClip=!bonded
   const card=$('card')
   card.hidden=false
