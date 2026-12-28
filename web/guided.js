@@ -16,7 +16,7 @@ export function guided({state,getScene,overview,select,refresh}){
       'matrix('+sx+' 0 0 '+sy+' '+(dest.cx-cx*sx)*1000+' '+(dest.cy-cy*sy)*1000+')')
   }
   function lock(following){
-    for(const node of document.querySelectorAll('#stage,#pins,#tools,#views,#mode,footer,.wordmark,#pages,#menu'))
+    for(const node of document.querySelectorAll('#stage,#pins,#tools,#views,#mode,footer,#hmi-controls,#hmi-stations,.wordmark,#pages,#menu'))
       node.inert=following
   }
   function paint(){
@@ -71,7 +71,7 @@ export function guided({state,getScene,overview,select,refresh}){
     document.body.classList.remove('following','inroom')
     strokes=[];stroke=null;paint()
     if(!hosting&&previous){
-      Object.assign(state,previous,{run:false})
+      Object.assign(state,previous,{run:false,stepping:false})
       overview();previous=null
     }
     if(hosting)api('end',{code}).catch(()=>notify('Could not close the room. It expires automatically.'))
@@ -108,7 +108,7 @@ export function guided({state,getScene,overview,select,refresh}){
     dialog.close()
     if(room)stop()
     room={code,hosting,expiresAt,failures:0}
-    if(!hosting){lock(true);previous={...state};state.run=false}
+    if(!hosting){lock(true);previous={...state};state.run=state.stepping=false}
     bar.hidden=false
     document.body.classList.add('inroom')
     document.body.classList.toggle('following',!hosting)

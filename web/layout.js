@@ -104,7 +104,7 @@ export function layoutHTML(config = {}) {
     <div class="fit-fields">
       ${field('length', 'Factory length')}${field('roomWidth', 'Factory width')}
       <label>Parallel lines<select data-lines><option value="1">1 line</option><option value="2">2 lines</option></select></label>
-      ${field('aisle', 'Forklift aisle')}
+      ${field('aisle', 'AGV aisle')}
     </div>
     <div class="fit-readout" role="status"></div>
   </section>`

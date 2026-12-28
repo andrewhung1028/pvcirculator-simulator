@@ -1,6 +1,6 @@
 // One station index drives camera targets, PLC phases, cards and tour navigation.
 export const stops = [
-  ['Infeed','Feed','Panel infeed','A lift presents one panel at a time, backsheet up. External leads are cut before loading.','Single solar module',0,[-8.5,1.36,.18]],
+  ['Infeed','Feed','Panel infeed','A fork-type AGV delivers a pallet to the lift, which feeds one panel at a time, backsheet up. External leads are cut before loading.','Single solar module',0,[-8.5,1.36,.18]],
   ['Measurement','Measure','Panel measurement','The line aligns each panel, checks its dimensions and thickness, and locates the junction box for removal.','Aligned panel and measured dimensions',0,[-6.3,2.04,-.11],'pvc-process-02','Identification'],
   ['Junction box','J-box','Junction box removal','The removal head separates the junction box from the back of the panel and directs it to its own outlet.','Junction box',12,[-3.53,2.04,-.11]],
   ['Frame','Frame','Aluminum frame removal','The line supports the glass while separating the aluminum rails and routing them to a dedicated outlet.','Aluminum frame',25,[-.75,2.04,-.11]],
@@ -20,7 +20,14 @@ export function phase(t,plan='Premium'){
   while(!available(i,plan))i--
   return i
 }
-export function advance(t, delta, plan, loop){
+// A single step finishes the active station, including any transfer across
+// an omitted bay. It always holds at the next boundary, even in loop mode.
+export function advance(t, delta, plan, loop, step=false){
+  if(step&&t+delta>=Math.floor(t)+1){
+    let next=Math.floor(t)+1
+    while(next<7&&!available(next,plan))next++
+    return {time:next,run:false,completed:next===7?1:0}
+  }
   let time=t+delta
   if(plan!=='Premium' && time>=2 && t<3)time+=1
   if(plan==='Economic' && time>=5 && t<6)time+=1

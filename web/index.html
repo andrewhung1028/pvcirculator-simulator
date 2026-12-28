@@ -13,7 +13,10 @@
 </head>
 <body>
 <header>
+  <div class="brand">
   <button class="wordmark" id="home" aria-label="PV Circulator overview"><img src="/brand.svg" width="50" alt=""><img width="160" src="/wordmark.svg" alt="PV Circulator"></button>
+  <button id="plc-toggle" aria-controls="hmi" aria-expanded="false" title="Virtual PLC · 虛擬 PLC"><i data-ico="plc"></i>Virtual PLC</button>
+  </div>
   <nav id="pages" aria-label="Showroom tools">
     <button data-page="overview" class="active"><i data-ico="box"></i>3D tour</button>
     <button data-page="measure"><i data-ico="ruler"></i>Measure</button>
@@ -27,6 +30,7 @@
     <button id="menu" title="Open tools" aria-label="Menu"><i data-ico="menu"></i></button>
   </div>
 </header>
+<div id="exhibit">
 <main>
   <div id="stage"></div>
   <div id="loading" role="status">Preparing the 3D line…</div>
@@ -61,9 +65,41 @@
   <article id="card" hidden></article>
   <div id="message" role="status" hidden></div>
 </main>
+<div id="hmi-divider" role="separator" aria-label="Virtual PLC width" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="45" aria-valuenow="25" tabindex="0" hidden></div>
+<aside id="hmi" aria-label="Virtual PLC simulator" hidden>
+  <div class="hmi-title">
+    <i data-ico="plc"></i><h2>Virtual PLC</h2>
+    <span id="hmi-status" role="status">Ready</span>
+    <button id="hmi-close" aria-label="Close virtual PLC"><i data-ico="close"></i></button>
+  </div>
+  <div id="hmi-controls">
+    <div class="hmi-metrics">
+      <div><small>Cycle time</small><b id="hmi-clock"></b> <span id="hmi-end"></span></div>
+      <div><small>Panels completed</small><b id="hmi-count">0</b></div>
+    </div>
+    <p id="hmi-hint"></p>
+    <div class="hmi-actions">
+      <button id="hmi-run" class="primary"></button>
+      <button id="hmi-step" title="Run one station and pause"><i data-ico="step"></i>Step</button>
+      <button id="hmi-reset"><i data-ico="reset"></i>Reset</button>
+    </div>
+    <div class="hmi-options">
+      <label class="switch"><input id="hmi-loop" type="checkbox"><span></span>Continuous feed</label>
+      <label>Speed<select id="hmi-speed"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+    </div>
+  </div>
+  <div class="hmi-tabs">
+    <button aria-pressed="true" aria-controls="hmi-stations" id="hmi-monitor">Stations</button>
+    <button aria-pressed="false" aria-controls="hmi-events" id="hmi-history">Event log</button>
+  </div>
+  <div id="hmi-stations"></div>
+  <ol id="hmi-events" hidden></ol>
+  <div class="hmi-note"><i data-ico="help"></i><span>Simulation only · No machine control</span></div>
+</aside>
+</div>
 <footer>
   <section class="transport" aria-label="Virtual PLC">
-    <div class="plc"><i data-ico="plc"></i><strong>Virtual PLC</strong><span id="status"><i></i><span>Ready</span></span></div>
+    <div class="plc"><button id="plc-open" aria-controls="hmi" aria-label="Open virtual PLC"><i data-ico="plc"></i><strong>Virtual PLC</strong><i data-ico="next"></i></button><span id="status"><i></i><span>Ready</span></span></div>
     <div class="playback">
       <button id="play" class="primary"><i data-ico="play"></i>Start line</button>
       <button id="reset" aria-label="Reset line" title="Reset line"><i data-ico="reset"></i></button>

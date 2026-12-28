@@ -148,7 +148,8 @@ const fields = {
   camera: value => record(value) && cameraValue(value),
   focus: value => Number.isInteger(value) && range(value, -1, 6),
   time: value => range(value, 0, 7),
-  run: boolean, loop: boolean, shell: boolean, plus: boolean,
+  run: boolean, loop: boolean, shell: boolean, plus: boolean, stepping: boolean,
+  count: value => Number.isSafeInteger(value) && value >= 0,
   speed: value => range(value, 0.1, 10),
   plan: value => ['Premium', 'Basic', 'Economic'].includes(value),
   strokes: value => Array.isArray(value) && value.every(s => Array.isArray(s) && s.every(point))

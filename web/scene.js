@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+import {createAGV,placeAGV} from './agv.js'
 import {receivers} from './receivers.js'
 import {studioReflection,contactPass} from './lighting.js'
 import {finish} from './finish.js'
@@ -9,7 +10,7 @@ import {projectX,available,stops} from './process.js'
 export function resolution(w,h,dpr,still,maxSide){
   const phone=w<720
   const budget=still?(phone?3500000:9200000):4500000
-  const target=still?Math.min(3.2,Math.max(dpr,2.35,3840/w)):Math.min(2.35,Math.max(dpr,1.6))
+  const target=still?Math.min(phone?3.2:4,Math.max(dpr,2.35,3840/w)):Math.min(2.35,Math.max(dpr,1.6))
   return Math.min(target,Math.sqrt(budget/(w*h)),maxSide/Math.max(w,h))
 }
 
@@ -21,7 +22,7 @@ export async function createScene(container,pins){
 }
 // One self-contained viewer. Only the approved, fused colour surface and
 // normalized display keyframes are available here. No engineering loader.
-export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces]){
+export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys]){
   const V=(...a)=>new T.Vector3(...a),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const stage=new T.Scene(),camera=new T.PerspectiveCamera(19,1,.05,360);
   const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
@@ -136,7 +137,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const rails=[];
   for(const side of [-1,1])rails.push(part(frame,0xf0ab37,side*.803,.02,0,.024,.04,.99));
   for(const side of [1,-1])rails.push(part(frame,0xf0ab37,0,.02,side*.488,1.63,.04,.019));
+  const agv=createAGV()
+  line.add(agv.chassis)
   function animate(at){
+    placeAGV(agv,vehicleKeys,grid,at)
     for(const [obj,keys] of moving){
       const transfer=current!=='Premium'&&at>=frames&&at<2*frames
       if(transfer&&obj.userData.measurement){
@@ -222,7 +226,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     let yaw=-.29,pitch=.395
     if(name==='top'){yaw=0;pitch=Math.PI/2-.001}
     if(name==='front'){yaw=0;pitch=.125}
-    if(name==='station'){yaw=-.38;pitch=.46}
+    if(name==='station'){yaw=focus===0?-.62:-.38;pitch=focus===0?.31:.46}
     if(name==='orbit'&&container.clientWidth<720){yaw=-1.03;pitch=.73}
     if(name==='bags'){yaw=focus===2?.11:-.32;pitch=focus===2?.09:.31}
     if(shell&&name!=='station'&&name!=='bags'){
@@ -283,7 +287,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       material.roughness=shell?.58:.44
     }
     configure(plan)
-    const mobile=w<720 && h>w*.6,close=focus!==-1
+    const mobile=innerWidth<720 && h>w*.6,close=focus!==-1
     const x=n=>projectX(n,plan)
     option.visible=plus
     option.position.x=x(13.2)
@@ -297,8 +301,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     const dest=close?stops[focus].pin:null
     const mid=(x(plus?15.85:10.12)-9.97)*.5
-    const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===6?-.11:[4,5].includes(focus)?.59:dest[2]):V(mid,1.1,.53)
-    const extent=close?V(focus===3?2.12:1.78,1.38,focus===0?2.34:[4,5].includes(focus)?1.91:1.36):V(x(plus?15.85:10.12)-mid,1.38,1.9)
+    const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===0?1.39:focus===6?-.11:[4,5].includes(focus)?.59:dest[2]):V(mid,1.1,.53)
+    const extent=close?V(focus===3?2.12:1.78,1.38,focus===0?2.55:[4,5].includes(focus)?1.91:1.36):V(x(plus?15.85:10.12)-mid,1.38,1.9)
     const bags=cam.view==='bags'&&[2,4,5].includes(focus)
     if(bags){
       if(focus===2){
@@ -329,8 +333,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const half=Math.tan(camera.fov*Math.PI/360)
     camera.aspect=w/h
     let fit=1
-    const areaW=bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w:1
-    const areaH=close&&mobile?(bags?.32:.47):1
+    const consoleOpen=innerWidth<1024&&document.body.classList.contains('with-plc')
+    const areaW=consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w:1
+    const areaH=consoleOpen&&close?.75:close&&mobile?(bags?.32:.47):1
     for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
       const v=V(a*extent.x,b*extent.y,c*extent.z)
       fit=Math.max(fit,v.dot(eye)+Math.max(Math.abs(v.dot(right))/(camera.aspect*areaW),Math.abs(v.dot(up))/areaH)/half)
@@ -338,8 +343,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const wanted=fit*(full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/cam.zoom
     distance+=(wanted-distance)*k
     camera.far=shell?Math.max(140,distance*3):320
-    const ox=bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49:mobile?0:.029
-    const oy=bags&&mobile?.255:full?0:close&&mobile?.24:mobile?.025:.038
+    const ox=consoleOpen&&close?0:bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49:mobile?0:.029
+    const oy=consoleOpen&&close?0:bags&&mobile?.255:full?0:close&&mobile?.24:mobile?.025:.038
     offsetX+=(ox-offsetX)*k;offsetY+=(oy-offsetY)*k
     Object.assign(projection,{w:distance*2*half*camera.aspect,h:distance*2*half,cx:.5+offsetX-cam.panX,cy:.5-offsetY+cam.panY})
     const aim=center.clone().addScaledVector(right,cam.panX*distance*2*half*camera.aspect).addScaledVector(up,cam.panY*distance*2*half)

@@ -79,6 +79,9 @@ test('Rendered preserves the enclosure finish and uses stainless collectors with
   assert.equal(paint.color.getHex(),0xfcfcfb)
   assert.equal(paint.roughness,.52)
   assert.equal(paint.metalness,.055)
+  assert.ok(paint.bumpMap&&paint.roughnessMap)
+  assert.equal(paint.bumpMap,surface(0xbbc1c3).material.bumpMap)
+  assert.equal(surface(0xbbc1c3).material.color.getHex(),0xbbc1c3)
   const jacket=surface(0x8eb6c4).material
   assert.equal(jacket.transparent,false)
   assert.ok(jacket.metalness>.85&&jacket.roughness<.3)
@@ -89,4 +92,39 @@ test('Rendered preserves the enclosure finish and uses stainless collectors with
   const hose=surface(0x789eb1).geometry
   assert.equal(hose.attributes.color.count,hose.attributes.position.count)
   assert.ok(hose.attributes.position.array.every(Number.isFinite))
+})
+
+test('Step holds on the next installed station and stops after one panel with continuous feed enabled',()=>{
+  for(const plan of ['Premium','Basic','Economic']){
+    const active=stops.map(s=>s.at).filter(i=>available(i,plan))
+    for(const [j,i] of active.entries()){
+      const next=active[j+1]??7
+      assert.equal(advance(i,.25,plan,true,true).run,true)
+      assert.deepEqual(advance(i+.95,.11,plan,true,true),{time:next,run:false,completed:next===7?1:0})
+    }
+  }
+})
+
+test('AGV forks track the pallet while the chassis stays grounded and resets for the next panel',async()=>{
+  const {createAGV,placeAGV}=await import('../web/agv.js')
+  const {readFileSync}=await import('node:fs')
+  const {gunzipSync}=await import('node:zlib')
+  const [grid,,,stock,,,keys]=JSON.parse(gunzipSync(readFileSync(new URL('../web/static/line.gz',import.meta.url))))
+  const agv=createAGV()
+  for(const frame of [0,6,9,12,14,15]){
+    placeAGV(agv,keys,grid,frame)
+    const {position}=agv.chassis
+    assert.ok(Math.abs(position.x-stock[frame][7]/grid)<.015)
+    assert.ok(Math.abs(position.z-stock[frame][9]/grid-.657)<.015)
+    assert.equal(position.y,-.12)
+  }
+  placeAGV(agv,keys,grid,17)
+  assert.ok(agv.carriage.position.y<-.09)
+  placeAGV(agv,keys,grid,21.5)
+  assert.ok(agv.chassis.position.z>5)
+  placeAGV(agv,keys,grid,24)
+  assert.equal(agv.chassis.visible,false)
+  placeAGV(agv,keys,grid,0)
+  assert.equal(agv.chassis.visible,true)
+  assert.equal(agv.carriage.position.y,0)
 })

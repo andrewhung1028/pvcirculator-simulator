@@ -3,10 +3,11 @@ import {createScene} from './scene.js'
 import {stops,phase,available,advance,displayPosition,seek} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
+import {consolePanel} from './plc.js'
 import {guided} from './guided.js'
 
-const state={time:0,run:false,loop:false,shell:false,plan:'Premium',plus:false,focus:-1,speed:1}
-let scene,dirty=true,count=0,viewMode='orbit'
+const state={time:0,run:false,loop:false,shell:false,plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false}
+let scene,plc,dirty=true,viewMode='orbit'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 const secs=t=>Math.round(displayPosition(t,state.plan)*60/7)
@@ -21,7 +22,7 @@ function refresh(){
   const {plan,plus,focus,shell,run,loop,speed,time}=state
   document.body.classList.toggle('focused',focus>=0)
   $('heading').hidden=focus>=0
-  $('views').hidden=focus>=0 && innerWidth>=720
+  $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&innerWidth>=720)
   $('bags')?.setAttribute('aria-pressed',String(scene?.cam.view==='bags'))
   $('tip').hidden=focus>=0
   $('title').textContent=plan+(plus?' + PLUS':'')
@@ -32,7 +33,7 @@ function refresh(){
   $('play').innerHTML=icon(run?'pause':'play')+(run?'Pause':time===7?'Replay':time>0?'Resume':'Start line')
   $('speed').textContent=speed+'×'
   $('loop').checked=loop
-  $('status').lastElementChild.textContent=(run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&count?' · '+count:'')
+  $('status').lastElementChild.textContent=(run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&state.count?' · '+state.count:'')
   $('status').classList.toggle('paused',!run&&time>0&&time<7)
   $('duration').textContent=clock(secs(7))
   all('#stations button').forEach((b,i)=>{b.hidden=!available(i,plan)})
@@ -45,6 +46,7 @@ function timeline(){
   $('time').value=position*1000
   $('time').style.setProperty('--value',position/displayPosition(7,state.plan)*100+'%')
   $('elapsed').textContent=clock(secs(time))
+  plc?.update(state.count,state.stepping)
   const selected=focus>=0?focus:run||time>0&&time<7?phase(time,state.plan):-1
   const label=selected<0?'':stops[selected].short
   if($('active').textContent!==label){
@@ -68,13 +70,14 @@ function overview(mode='orbit'){
 function select(i,preserve=false){
   if(!available(i,state.plan))return
   if(!preserve){
+    state.stepping=false
     state.focus=i;state.run=false;state.time=stops[i].at
     camera('station')
   }
   refresh()
   const s=stops[i]
   let description=s.description
-  if(state.plan!=='Premium'&&i===0)description='Feed panels with the junction boxes already removed. The model illustrates the transfer to the frame removal bay.'
+  if(state.plan!=='Premium'&&i===0)description='The AGV delivers panels with the junction boxes already removed. The model illustrates the transfer to the frame removal bay.'
   const bonded=state.plan==='Economic'&&i===6
   if(bonded)description='Glass leaves with the cell layer attached. Basic and Premium include cell separation and glass cleaning.'
   const hasClip=!bonded
@@ -138,25 +141,29 @@ stations.forEach((b,i)=>{
   b.onmouseleave=()=>pins[i].classList.remove('highlight')
   b.onclick=pins[i].onclick=()=>select(i)
 })
-function play(){
+function play(step=false){
+  state.stepping=step&&!state.run
   if(!state.run){
     if(state.time>=7)state.time=0
-    if(state.focus>=0)overview()
+    if(state.focus>=0&&!state.stepping)overview()
   }
   state.run=!state.run
   refresh()
 }
 function reset(){
+  state.stepping=false
+  plc?.event('Line reset')
   Object.assign(state,{time:0,run:false})
-  count=0;overview()
+  state.count=0;overview()
 }
 $('reset').onclick=reset
 $('home').onclick=()=>overview()
-$('play').onclick=play
+$('play').onclick=()=>play()
 $('speed').onclick=()=>{state.speed=state.speed===4?.5:state.speed*2;refresh()}
 $('loop').onchange=e=>{state.loop=e.target.checked;refresh()}
 $('time').oninput=e=>{
   const t=seek(Number(e.target.value)/1000,state.plan)
+  state.stepping=false
   state.run=false;state.time=t
   if(state.focus>=0)overview()
   refresh()
@@ -181,6 +188,7 @@ function help(){
   show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. You can switch while it runs.</p>
   <p><strong>Start line</strong> runs one panel through a 60-second Premium demonstration. Pause, move the timeline, or turn on continuous feed to repeat the cycle.</p>
+  <p>Open <strong>Virtual PLC</strong> beside the logo. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
   <p>The virtual PLC runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
   <button id="again">Reset demonstration</button></div>`)
@@ -206,8 +214,16 @@ $('menu').onclick=()=>{
 $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
-  if(document.body.classList.contains('following')||dialog.open||e.target.closest('input,button,textarea,select'))return
-  if(e.key==='Escape')overview()
+  if(dialog.open||document.body.classList.contains('following'))return
+  if(e.key==='Escape'&&e.target.closest('#hmi,#hmi-divider,#plc-toggle')){
+    $('hmi-close').click()
+    return
+  }
+  if(e.target.closest('input,button,textarea,select'))return
+  if(e.key==='Escape'){
+    if(state.focus<0&&!$('hmi').hidden)plc.show(false)
+    else overview()
+  }
   if(e.code==='Space'){e.preventDefault();play()}
 })
 addEventListener('resize',()=>{if(state.focus===-1&&scene?.cam.view==='orbit')camera('orbit');refresh()})
@@ -216,17 +232,23 @@ function frame(now){
   const delta=Math.min(.3,(now-last)*.001)
   last=now
   if(state.run){
-    const a=advance(state.time,delta*state.speed*7/60,state.plan,state.loop)
+    const a=advance(state.time,delta*state.speed*7/60,state.plan,state.loop,state.stepping)
     state.time=a.time;state.run=a.run
-    if(a.completed){count++;refresh()}
-    timeline()
+    if(a.completed)state.count++
+    if(state.stepping&&!a.run){
+      state.stepping=false
+      if(state.focus>=0)overview()
+      else refresh()
+    }else if(a.completed)refresh()
+    else timeline()
   }
   if(scene&&(dirty||state.run||scene.dirty())){
     scene.draw(state,Math.max(.001,delta));dirty=false;tours.align()
   }
   requestAnimationFrame(frame)
 }
-refresh()
+plc=consolePanel({state,refresh,play,reset,select,overview})
+plc.init()
 requestAnimationFrame(frame)
 createScene($('stage'),pins).then(s=>{
   scene=s;camera(viewMode);dirty=true;$('loading').hidden=true

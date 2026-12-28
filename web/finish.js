@@ -75,9 +75,47 @@ function brushed(){
   return map
 }
 
+// Surface relief in red, local roughness in green. Filtering the two together
+// keeps the solid paint colour and prevents sparkling at whole-line scale.
+function powderCoat(){
+  const n=512,bytes=new Uint8Array(n*n*4),noise=new Float32Array(n*n)
+  let seed=311
+  for(let i=0;i<noise.length;i++)noise[i]=(seed=seed*16807%2147483647)/2147483647-.5
+  const at=(x,y)=>noise[(y&(n-1))*n+(x&(n-1))]
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const grains=at(x,y),soft=(at(x+1,y)+at(x-1,y)+at(x,y+1)+at(x,y-1))*.25
+    const relief=.67*grains+.33*soft
+    const k=(y*n+x)*4
+    bytes[k]=128+244*relief
+    bytes[k+1]=229+48*relief
+    bytes[k+3]=255
+  }
+  const map=new T.DataTexture(bytes,n,n)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.generateMipmaps=true
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.magFilter=T.LinearFilter
+  map.anisotropy=4
+  map.needsUpdate=true
+  return map
+}
+
+function coat(surface,material,grain){
+  const {position}=surface.attributes
+  const uv=new T.BufferAttribute(new Float32Array(position.count*2),2)
+  for(let j=0;j<position.count;j++){
+    const x=position.getX(j),y=position.getY(j),z=position.getZ(j)
+    uv.setXY(j,(x+.75*z)*2.15,(y-.62*z)*2.15)
+  }
+  surface.setAttribute('uv',uv)
+  material.bumpMap=material.roughnessMap=grain
+  material.bumpScale=.205
+}
+
 // Fused, material-batched presentation surfaces. Keep the original normals on
 // folded sheet edges and glazing instead of smoothing across adjacent panels.
 export function finish(parent,batches,geometry){
+  const grain=powderCoat()
   const steel=new T.MeshStandardMaterial({color:0xb4bcc2,metalness:.93,roughness:.216,map:brushed()})
   const trim=new T.MeshStandardMaterial({color:0x919ba3,metalness:.93,roughness:.165})
   // One shared powder coat for the cabinet, cyclone, cone and lower receiver.
@@ -108,6 +146,7 @@ export function finish(parent,batches,geometry){
     surface.setIndex(indices)
     const props={color,side,depthWrite,toneMapped,opacity,transparent:opacity<1}
     if(layer===1&&[0x8eb6c4,0xd9e2e6,0xf2f5f6].includes(color)){
+      if(color!==0x8eb6c4)coat(surface,enamel,grain)
       mount(new T.Mesh(surface,color===0x8eb6c4?steel:enamel))
       continue
     }
@@ -123,6 +162,8 @@ export function finish(parent,batches,geometry){
         material.metalness=.7
         material.roughness=.29
       }
+    }else if(color===0xfcfcfb||color===0xbbc1c3){
+      coat(surface,material,grain)
     }else if(color===0x263541){
       // The new key light already casts a floor shadow.
       material.opacity=.024

@@ -5,7 +5,7 @@ import {layoutHTML, measureLayout, plans} from '../web/layout.js'
 const room = {plan: 'Premium', lines: 1, length: 30, roomWidth: 14, aisle: 3.5}
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`)
 
-test('one line allows 1.5 m around the equipment plus a separate forklift aisle', () => {
+test('one line allows 1.5 m around the equipment plus a separate AGV aisle', () => {
   const {required, spare, fits} = measureLayout(room)
   near(required.length, 23.1)
   near(required.width, 8.383)
