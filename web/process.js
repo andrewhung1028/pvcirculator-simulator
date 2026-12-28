@@ -1,3 +1,4 @@
+import {blocked,collect} from './recovery.js'
 // One station index drives camera targets, PLC phases, cards and tour navigation.
 export const stops = [
   ['Infeed','Feed','Panel infeed','A fork-type AGV delivers a pallet to the lift, which feeds one panel at a time, backsheet up. External leads are cut before loading.','Single solar module',0,[-8.5,1.36,.18]],
@@ -47,23 +48,90 @@ export function seek(t,plan){
   return Math.min(position,7)
 }
 
-// A checked HMI batch has a finite quantity. Preview playback has no batch.
-// A stop request drains the current panel even if playback was paused.
+// Times are in public animation stages (48 samples per stage). Only the first
+// sheet uses the AGV delivery. Subsequent pickups wait for the transfer past
+// measurement, leaving the preceding sheet free to continue downstream.
+export const palletSize=20
+const pickup=.5, release=2.125
+export function beginBatch(state,size=palletSize){
+  Object.assign(state,{batch:size,pallet:Math.min(size,palletSize),baseCount:0,count:0,tail:[]})
+}
+
+export function panelTimes(state){
+  return [state.time,...(state.tail||[])]
+}
+
+export function palletView(state){
+  const times=panelTimes(state)
+  const size=state.pallet||palletSize
+  const completed=state.count-(state.baseCount||0)
+  const idle=!!state.pallet&&completed>0&&!state.run&&(state.time===0||state.time===7)
+  const index=state.pallet?Math.min(size-1,Math.max(0,completed+times.length-1-Number(idle))):0
+  const time=idle?7:times.at(-1)
+  const departed=time>=42/48
+  const remaining=Math.max(0,size-index-Number(departed))
+  return {size,index,time,remaining,idle,empty:remaining===0&&time>=1}
+}
+
+// The deck follows the same lift as the unprocessed sheets. The exported
+// single-sheet track already contains a small settling motion at handoff.
+export function palletLift({size,index,time}){
+  const smooth=(from,to)=>{
+    const p=Math.min(1,Math.max(0,(time-from)/(to-from)))
+    return p*p*(3-2*p)
+  }
+  const pitch=.04,settle=.05-1/74
+  const rise=(palletSize-size+index)*pitch
+  const waiting=index?Math.max(0,rise-pitch-settle):0
+  const lifted=waiting+(rise-waiting)*smooth(.5,31/48)
+  const drop=Math.min(rise,settle)*smooth(44/48,1)
+  return (lifted-drop)*(index===size-1?1-smooth(1,1.75):1)
+}
+
+// Limit substeps even when a low frame rate coincides with 32× playback.
 export function tickLine(state,delta){
-  const {time,plan,loop,stepping,batch,count,draining}=state
-  const repeat=loop&&!draining&&(!batch||count+1<batch)
-  const next=advance(time,delta,plan,repeat,stepping)
+  let completed=0
+  while(state.run&&delta>0){
+    const dt=Math.min(.035,delta)
+    completed+=advanceLine(state,dt)
+    delta-=dt
+  }
+  return completed
+}
+function advanceLine(state,delta){
+  if(state.exchange>=0||blocked(state)){state.run=state.stepping=false;return 0}
+  const {time,plan,loop,stepping,batch,draining}=state
+  const elapsed=stepping?Math.min(delta,Math.floor(time)+1-time):delta
+  const next=advance(time,elapsed,plan,false,stepping)
+  const tail=(state.tail||[]).map(t=>advance(t,elapsed,plan,false).time)
+  collect(state,time,next.time)
+  tail.forEach((t,i)=>collect(state,state.tail[i],t))
+  const last=displayPosition(tail.at(-1)??next.time,plan)
+  if(loop&&!draining&&state.count+tail.length+1<state.baseCount+state.pallet&&last>=release){
+    tail.push(pickup+Math.min(elapsed,last-release))
+  }
   state.time=next.time
   state.run=next.run
   if(!next.run)state.stepping=false
   if(next.completed){
     state.count++
-    if(draining||state.count===batch){
-      if(draining)state.time=0
+    if(tail.length){
+      state.time=tail.shift()
+      state.run=!stepping
+    }else if(draining||state.count===batch){
       state.batch=0
       state.draining=false
-      state.loop=false
-    }else if(batch&&!next.run)state.time=0
+      if(draining)state.loop=false
+    }else if(batch){
+      state.time=0
+      if(state.count===state.baseCount+state.pallet){
+        state.baseCount=state.count
+        state.pallet=Math.min(palletSize,batch-state.count)
+        state.run=loop&&!stepping
+      }
+    }
   }
+  state.tail=tail
+  if(blocked(state))state.run=state.stepping=state.draining=false
   return next.completed
 }

@@ -144,16 +144,23 @@ function cameraValue(v, depth = 0) {
   return typeof v === 'boolean' || range(v, -1e6, 1e6) || (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/i.test(v))
 }
 const boolean = value => typeof value === 'boolean'
+const weights = value => Array.isArray(value) && value.length === 7 && value.every(kg => range(kg, 0, 1e9))
 const fields = {
+  bins: weights, recovered: weights, pending: weights,
+  exchange: value => Number.isInteger(value) && range(value, -1, 6),
+  progress: value => range(value, 0, 1),
   camera: value => record(value) && cameraValue(value),
   focus: value => Number.isInteger(value) && range(value, -1, 6),
   time: value => range(value, 0, 7),
   run: boolean, loop: boolean, shell: boolean, plus: boolean, stepping: boolean,
-  batch: value => Number.isInteger(value) && range(value, 0, 20),
+  pallet: value => Number.isInteger(value) && range(value, 0, 20),
+  tail: value => Array.isArray(value) && value.length <= 6 && value.every(t => range(t, 0, 7)),
+  baseCount: value => Number.isSafeInteger(value) && value >= 0 && value % 20 === 0,
+  batch: value => Number.isSafeInteger(value) && value >= 0,
   draining: boolean,
   mass: value => range(value, 0.1, 1000),
   count: value => Number.isSafeInteger(value) && value >= 0,
-  speed: value => range(value, 0.1, 10),
+  speed: value => [1,2,4,8,16,32].includes(value),
   version: value => ['2.2', '3.0'].includes(value),
   plan: value => ['Premium', 'Basic', 'Economic'].includes(value),
   strokes: value => Array.isArray(value) && value.every(s => Array.isArray(s) && s.every(point))

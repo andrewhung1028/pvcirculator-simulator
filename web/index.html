@@ -41,6 +41,7 @@
     <button id="process" aria-pressed="false" title="Process view · 製程"><i data-ico="layers"></i>Process</button>
     <button id="rendered" aria-pressed="true" title="Rendered view · 渲染圖"><i data-ico="box"></i>Rendered</button>
   </div>
+  <div id="exchange" role="status" hidden><b></b><span></span></div>
   <div id="pins"></div>
   <div id="watermark" hidden></div>
   <div id="tools" class="float">
@@ -80,6 +81,7 @@
       <div><small>Panels completed</small><b id="hmi-count">0</b></div>
     </div>
     <p id="hmi-hint"></p>
+    <div id="hmi-lamps" aria-label="Line status"></div>
     <div class="hmi-actions">
       <button id="hmi-run" class="primary"></button>
       <button id="hmi-stop" aria-label="Hold Stop for one second" title="Hold 1 second to stop feeding after the current panel">Stop · 1s</button>
@@ -88,14 +90,16 @@
     </div>
     <div class="hmi-options">
       <label class="switch"><input id="hmi-loop" type="checkbox"><span></span><b id="feed-label">Manual feed</b></label>
-      <label>Speed<select id="hmi-speed"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+      <label>Speed<select id="hmi-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option><option value="32">32×</option></select></label>
     </div>
   </div>
   <div class="hmi-tabs">
     <button aria-pressed="true" aria-controls="hmi-stations" id="hmi-monitor">Stations</button>
+    <button aria-pressed="false" aria-controls="hmi-recovery" id="hmi-materials">Recovery</button>
     <button aria-pressed="false" aria-controls="hmi-events" id="hmi-history">Event log</button>
   </div>
   <div id="hmi-stations"></div>
+  <section id="hmi-recovery" aria-label="Simulated material collection" hidden></section>
   <ol id="hmi-events" hidden></ol>
   <div class="hmi-note"><button id="hmi-help" aria-label="PLC operating guide"><i data-ico="help"></i>Guide</button><span>Simulation only · No machine control</span></div>
 </aside>

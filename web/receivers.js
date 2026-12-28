@@ -246,5 +246,6 @@ export function receivers(line){
     })
   }
   arrange('Premium')
+  arrange.groups=groups
   return arrange
 }

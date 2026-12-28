@@ -31,6 +31,24 @@ async function catalog(query) {
   return { ok: true, models }
 }
 
+// The recipe picker reads the R740 snapshot. Never return raw catalog rows.
+async function panels(db,q) {
+  if (typeof q !== 'string' || q.length > 100 || /[\x00-\x1f\x7f]/.test(q)) fail(400,'invalid_search')
+  const tokens=q.trim().split(/\s+/)
+  const {rows}=await db.query(`
+    SELECT spec FROM public.pv_ces_panel_models
+    WHERE NOT EXISTS (SELECT 1 FROM unnest($1::text[]) t WHERE strpos(search_text,lower(t))=0)
+    ORDER BY lower(spec->>'model')=lower($2) DESC, (spec->>'verified_weight_kg') IS NOT NULL DESC, search_text, id
+    LIMIT 30`,[tokens,q.trim()])
+  const models=rows.map(({spec:m})=>({
+    id:m.id, manufacturer:m.manufacturer, model:m.model, watts:m.rated_watts,
+    length:m.length_mm, width:m.width_mm, construction:m.construction,
+    kg:m.verified_weight_kg??m.estimated_weight_kg, verified:m.verified_weight_kg!=null,
+    estimatedSize:!['CEC','datasheet'].includes(m.dimension_category)
+  }))
+  return {ok:true,models}
+}
+
 async function updates(db) {
   const result = await db.query(
     'SELECT step, date, body AS text, media FROM public.pv_ces_updates ORDER BY date DESC, created DESC, id LIMIT 100',
@@ -58,6 +76,7 @@ async function postUpdate(db, { step, date, text, media }, staff) {
 // Only the local and Vercel request handlers can supply the staff identity.
 export async function handle(db, body, { staff = null, sandbox = false } = {}) {
   switch (body?.action) {
+    case 'panels': return panels(db,body.q)
     case 'catalog': return catalog(body.q)
     case 'info': return { ok: true, staff: !!staff, sandbox, updates: await updates(db) }
     case 'update': return postUpdate(db, body, staff)

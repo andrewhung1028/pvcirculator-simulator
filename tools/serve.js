@@ -15,6 +15,12 @@ const db=await (async()=>{
     const {PGlite}=await import('@electric-sql/pglite')
     const memory=new PGlite()
     await memory.exec(readFileSync('server/schema.sql','utf8'))
+    await memory.exec(readFileSync('server/panels.sql','utf8'))
+    const fixtures=[
+      {id:'demo-1',manufacturer:'Example',model:'Demo 350',rated_watts:350,length_mm:1630,width_mm:990,estimated_weight_kg:19},
+      {id:'demo-2',manufacturer:'Example',model:'Demo 400',rated_watts:400,length_mm:1750,width_mm:1050,estimated_weight_kg:21.25}
+    ]
+    await memory.query("INSERT INTO pv_ces_panel_models SELECT m->>'id',m FROM jsonb_array_elements($1) m",[JSON.stringify(fixtures)])
     return memory
   }
   const pool=await connect()

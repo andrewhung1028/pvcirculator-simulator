@@ -109,7 +109,7 @@ test('only the room host can send or end a session and guests see display state 
   assert.deepEqual(await request('join', { code }), { ok: true, expiresAt, state: null })
   const state = {
     camera: { angle: 0.2, pan: [1.5, -1], view: 'line' }, focus: -1, time: 2.1, run: true, loop: true,
-    speed: 2, count: 4, mass: 19, batch: 20, draining: false, stepping: true, plus: true, shell: false, version: '3.0', plan: 'Premium', strokes: [[[0, 0], [0.5, 1]]]
+    speed: 32, count: 24, baseCount: 20, pallet: 20, tail: [1, 0.5], bins: Array(7).fill(0), recovered: Array(7).fill(1.25), exchange: -1, progress: 0, mass: 19, batch: 45, draining: false, stepping: true, plus: true, shell: false, version: '3.0', plan: 'Premium', strokes: [[[0, 0], [0.5, 1]]]
   }
   await denied(request('push', { code, state }, other), 404)
   await denied(request('end', { code }, other), 404)
@@ -124,7 +124,7 @@ test('reject extraneous and malformed display state, expire rooms on the databas
   const { code } = await request('host', {}, sales)
   for (const state of [
     null, [], { email: 'buyer@example.org' }, { time: Infinity }, { focus: 7 }, { plan: 'Unknown' }, { version: '4.0' },
-    { camera: { constructor: 'b' } }, { strokes: [[[2, 3]]] }, { speed: -0.1 }, { run: 'on' }, { stepping: 1 }, { count: -1 }, { count: 1.5 }, { batch: 21 }, { batch: 1.5 }, { mass: -1 }, { draining: 1 }
+    { camera: { constructor: 'b' } }, { strokes: [[[2, 3]]] }, { speed: -0.1 }, { run: 'on' }, { stepping: 1 }, { count: -1 }, { count: 1.5 }, { pallet: 21 }, { tail: [8] }, { tail: Array(7).fill(1) }, { bins: [-1] }, { recovered: Array(7).fill(-1) }, { exchange: 7 }, { progress: 1.5 }, { batch: -1 }, { baseCount: 21 }, { speed: 64 }, { batch: 1.5 }, { mass: -1 }, { draining: 1 }
   ]) await denied(request('push', { code, state }, sales), 400, 'invalid_state')
   await denied(request('push', { code, state: { strokes: [Array(5000).fill([1, 0])] } }, sales), 413)
   await db.exec('UPDATE public.pv_ces_rooms SET expires_at=now()')

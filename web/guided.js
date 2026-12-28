@@ -16,7 +16,7 @@ export function guided({state,getScene,overview,select,refresh}){
       'matrix('+sx+' 0 0 '+sy+' '+(dest.cx-cx*sx)*1000+' '+(dest.cy-cy*sy)*1000+')')
   }
   function lock(following){
-    for(const node of document.querySelectorAll('#stage,#pins,#tools,#views,#mode,footer,#hmi-controls,#hmi-stations,.wordmark,#pages,#menu'))
+    for(const node of document.querySelectorAll('#stage,#pins,#tools,#views,#mode,footer,#hmi-controls,#hmi-stations,#hmi-recovery,.wordmark,#pages,#menu'))
       node.inert=following
   }
   function paint(){

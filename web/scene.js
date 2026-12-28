@@ -1,10 +1,12 @@
+import {changeover,motion} from './changeover.js'
+import {separator} from './separation.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {createAGV,placeAGV} from './agv.js'
 import {receivers} from './receivers.js'
 import {studioReflection,contactPass} from './lighting.js'
 import {finish} from './finish.js'
-import {projectX,available,stops} from './process.js'
+import {projectX,available,stops,panelTimes,palletView,palletLift,palletSize} from './process.js'
 
 // Raise the sampling rate for stills without reallocating on each animation tick.
 export function resolution(w,h,dpr,still,maxSide){
@@ -82,12 +84,12 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     o.userData.x=x
     o.rotation.x=-Math.PI/2;o.position.set(x,-.121,z);parent.add(o);
   }
-  shadow(.12,-.11,24.4,3.2);shadow(-.85,1.65,3.6,1.45)
+  shadow(.12,-.11,24.4,3.2)
   const stockShade=new T.Group()
   line.add(stockShade)
   shadow(0,0,3.05,2.1,stockShade)
   for(const x of [2.9,6.1])shadow(x,2.15,3.48,1.39,layers[2].group);
-  for(const [kind,keys,coords,indices] of batches){
+  for(const [surfaceIndex,[kind,keys,coords,indices]] of batches.entries()){
     const points=new Float32Array(coords.length);
     for(let j=0;j<coords.length;j++)points[j]=(j<3?0:points[j-3])+coords[j];
     const n=indices.length/4*9,pos=new Float32Array(n),rgb=new Float32Array(n);
@@ -112,6 +114,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     obj.receiveShadow=true;obj.castShadow=kind!==1;
     obj.position.copy(pivot);layers[kind].group.add(obj);
     // Rotate around the local visual centre to avoid long sweeps when seeking.
+    obj.userData.surfaceIndex=surfaceIndex
     obj.userData.measurement=pivot.x>-7.1&&pivot.x<-4.58
     if(keys.length>2)moving.push([obj,keys.map(([t,x,y,z,...q])=>{
       if(x==null)return {t};
@@ -125,49 +128,101 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const obj=new T.Mesh(solid,paints.get(color));obj.castShadow=obj.receiveShadow=true;obj.position.set(x,y,z);obj.scale.set(w,h,d);
     parent.add(obj);return obj;
   }
-  const stock=new T.Group(),panel=new T.Group(),frame=new T.Group();
-  line.add(stock,panel);panel.add(frame);panel.name='sheet';frame.name='frame';
-  for(let j=0;j<19;j++)part(stock,0xb5c6d3,0,-.021-.04*j,0,1.63,.036,.99);
-  part(stock,0xf1f2ef,0,-.002,0,1.58,.003,.95);
-  part(panel,0x80c9d4,0,.004,0,1.62,.008,.98);
-  const back=part(panel,0xe9edeb,0,.016,0,1.61,.004,.978);
-  const cells=part(panel,0x265485,0,.011,0,1.61,.005,.978);
-  const box=part(panel,0x132029,.50,.046,0,.17,.057,.135);
-  box.name='junction';back.name='backsheet';cells.name='cells';
-  const rails=[];
-  for(const side of [-1,1])rails.push(part(frame,0xf0ab37,side*.803,.02,0,.024,.04,.99));
-  for(const side of [1,-1])rails.push(part(frame,0xf0ab37,0,.02,side*.488,1.63,.04,.019));
+  const stock=new T.Group()
+  line.add(stock)
+  const stack=Array.from({length:palletSize-1},(_,j)=>part(stock,0xb5c6d3,0,-.021-.04*j,0,1.63,.036,.99))
+  part(stock,0xf1f2ef,0,-.002,0,1.58,.003,.95)
+  function sheet(){
+    const panel=new T.Group(),frame=new T.Group()
+    line.add(panel);panel.add(frame);panel.name='sheet';frame.name='frame'
+    part(panel,0x80c9d4,0,.004,0,1.62,.008,.98)
+    const back=part(panel,0xe9edeb,0,.016,0,1.61,.004,.978)
+    const cells=part(panel,0x265485,0,.011,0,1.61,.005,.978)
+    const box=part(panel,0x132029,.50,.046,0,.17,.057,.135)
+    box.name='junction';back.name='backsheet';cells.name='cells'
+    const rails=[]
+    for(const side of [-1,1])rails.push(part(frame,0xf0ab37,side*.803,.02,0,.024,.04,.99))
+    for(const side of [1,-1])rails.push(part(frame,0xf0ab37,0,.02,side*.488,1.63,.04,.019))
+    return {panel,frame,back,cells,box,rails}
+  }
+  const sheets=[sheet()]
   const agv=createAGV()
   line.add(agv.chassis)
-  function animate(at){
-    placeAGV(agv,vehicleKeys,grid,at)
+  function sample(at){
+    const index=Math.floor(at),a=track[index],b=track[index+1]||a
+    return j=>a[j]+((b[j]??a[j])-a[j])*(at-index)
+  }
+  function animate(state){
+    const times=panelTimes(state),feed=palletView(state)
+    const lift=palletLift(feed),atFeed=feed.time*frames
+    placeAGV(agv,vehicleKeys,grid,atFeed)
+    const stockAt=sample(atFeed)
+    const offset=(palletSize-feed.size+feed.index)*.04
+    stock.position.set(stockAt(7),stockAt(8),stockAt(9)).divideScalar(grid)
+    stock.position.y+=lift-offset
+    stockShade.position.set(stock.position.x,0,stock.position.z)
+    stock.visible=feed.index+1<feed.size
+    stack.forEach((obj,j)=>obj.visible=j<feed.size-feed.index-1)
+    let deck=.045
+    const lower=state.time>=7?1:state.exchange===6?motion(state.progress).lower:0
+    // Match each animated component to the sheet nearest its work interval.
+    // The carrier, lift table and scissor assembly always follow S01.
     for(const [obj,keys] of moving){
+      const id=obj.userData.surfaceIndex
+      const inlet=id<=5||id>=133&&id<=136
+      const middle=(keys[1].t+keys.at(-2).t)/2
+      let at=inlet?atFeed:times.reduce((best,t)=>Math.abs(t*frames-middle)<Math.abs(best-middle)?t*frames:best,times[0]*frames)
+      if((id===132||id>=137&&id<=143)&&at>276)at+=(276-at)*lower
       const transfer=current!=='Premium'&&at>=frames&&at<2*frames
       if(transfer&&obj.userData.measurement){
         obj.visible=false
         continue
       }
-      let i=0;while(i+1<keys.length&&keys[i+1].t<=at)i++;
-      const a=keys[i],b=keys[i+1];
-      obj.visible=!!a.pos;
-      if(!obj.visible)continue;
-      obj.position.copy(a.pos);obj.quaternion.copy(a.rot);
+      let i=0
+      while(i+1<keys.length&&keys[i+1].t<=at)i++
+      const a=keys[i],b=keys[i+1]
+      obj.visible=!!a.pos
+      if(!obj.visible)continue
+      obj.position.copy(a.pos);obj.quaternion.copy(a.rot)
       if(b?.pos){
-        const u=(at-a.t)/(b.t-a.t);
-        obj.position.lerp(b.pos,u);obj.quaternion.slerp(b.rot,u);
+        const u=(at-a.t)/(b.t-a.t)
+        obj.position.lerp(b.pos,u);obj.quaternion.slerp(b.rot,u)
       }
+      if(id===132)deck=obj.position.y
+      if(id===3||id===5)obj.position.y+=lift
+      if(id>=133&&id<=136&&lift>0){
+        // The crossed arms pivot at a common centre as the sliding end moves in.
+        const span=1.08,base=.16,height=base+lift
+        const angle=Math.asin(height/span)-Math.asin(base/span)
+        const slide=(Math.sqrt(span*span-base*base)-Math.sqrt(span*span-height*height))/2
+        obj.position.y+=lift/2
+        obj.position.x-=slide
+        if(id!==135)obj.rotateZ(id===133?angle:-angle)
+      }
+      if(current!=='Premium')obj.position.x=projectX(obj.position.x,current)
     }
-    const index=Math.floor(at),a=track[index],b=track[index+1]||a;
-    const val=j=>a[j]+((b[j]??a[j])-a[j])*(at-index);
-    panel.position.set(val(0),val(1),val(2)).divideScalar(grid);
-    stock.position.set(val(7),val(8),val(9)).divideScalar(grid);
-    stockShade.position.set(stock.position.x,0,stock.position.z)
-    box.visible=val(3)<100||a.length>10;
-    if(a.length>10){
-      box.position.set(val(10),val(11),val(12)).divideScalar(grid).sub(panel.position);
-      box.position.y+=.036;
+    while(sheets.length<times.length)sheets.push(sheet())
+    sheets.forEach((s,i)=>{
+      s.panel.visible=i<times.length&&!feed.idle&&times[i]<7
+      if(s.panel.visible)moveSheet(s,times[i],i===times.length-1&&times[i]<.7?lift-offset:0)
+    })
+    filter(state)
+    return swap(state,deck)
+  }
+  function moveSheet({panel,frame,box,rails,back,cells},time,yOffset){
+    const at=time*frames,val=sample(at)
+    panel.position.set(val(0),val(1),val(2)).divideScalar(grid)
+    panel.position.y+=yOffset
+    const loose=track[Math.floor(at)].length>10
+    box.visible=current==='Premium'&&(val(3)<100||loose)
+    if(loose){
+      box.position.set(val(10),val(11),val(12)).divideScalar(grid).sub(panel.position)
+      box.position.y+=.036
+    }else box.position.set(.50,.046,0)
+    if(current!=='Premium'){
+      panel.position.x=projectX(panel.position.x,current)
+      if(time>=1&&time<2)panel.position.x=T.MathUtils.lerp(-5.95,projectX(-.45,current),time-1)
     }
-    else box.position.set(.50,.046,0);
     frame.visible=val(4)<100;
     rails.forEach((obj,i)=>{
       const t=clamp(val(4)/25-i,0,1);
@@ -192,6 +247,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   shadow(0,0,6.3,2.6,option)
   finish(layers[3].group,surfaces,geometry)
   const arrangeBags=receivers(line)
+  const swap=changeover(line,geometry[0].obj,arrangeBags.groups,part,shadow)
+  const filter=separator(layers[2].group,geometry[144].obj)
   let current='Premium'
   function configure(plan){
     if(plan===current)return
@@ -291,14 +348,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const x=n=>projectX(n,plan)
     option.visible=plus
     option.position.x=x(13.2)
-    animate(Math.min(7,Math.max(0,time))*frames)
-    if(plan!=='Premium'){
-      for(const [obj] of moving)obj.position.x=x(obj.position.x)
-      box.visible=false
-      panel.position.x=x(panel.position.x)
-      // During the reduced line's feed transfer, interpolate across the bypassed bay.
-      if(time>=1&&time<2)panel.position.x=T.MathUtils.lerp(-5.95,x(-.45),time-1)
-    }
+    const changing=animate(state)
     const dest=close?stops[focus].pin:null
     const mid=(x(plus?15.85:10.12)-9.97)*.5
     const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===0?1.39:focus===6?-.11:[4,5].includes(focus)?.59:dest[2]):V(mid,1.1,.53)
@@ -313,7 +363,16 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
         extent.set(1.09,.62,.6)
       }
     }
-    const full=shell&&!close
+    const filtering=cam.view==='filter'&&focus===4&&!shell
+    if(filtering){
+      target.set(x(1.85),1.82,2.04)
+      extent.set(.46,1.04,.43)
+    }
+    if(changing){
+      target.set(changing.x,.96,changing.z+1.08)
+      extent.set(changing.agv?1.65:1.12,1.28,1.87)
+    }
+    const full=shell&&!close&&!changing
     const side=cam.view==='operator'||cam.view==='service'
     camera.fov=full?(side?24:35):19
     camera.near=shell?.05:.25
@@ -324,9 +383,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     const k=full||distance===0||matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*9)
     center.lerp(target,k)
-    const targetYaw=cam.view==='station'&&focus===6?.57:cam.yaw
+    const targetYaw=changing?(changing.agv?.91:-.76):filtering?-.27:cam.view==='station'&&focus===6?.57:cam.yaw
     yaw+=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw))*k
-    const targetPitch=cam.view==='station'&&[4,5].includes(focus)?.68:cam.pitch
+    const targetPitch=changing?.33:filtering?.14:cam.view==='station'&&[4,5].includes(focus)?.68:cam.pitch
     pitch+=(targetPitch-pitch)*k
     const eye=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
     const right=V(0,1,0).cross(eye).normalize(),up=eye.clone().cross(right)
@@ -335,20 +394,20 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     let fit=1
     const consoleOpen=innerWidth<1024&&document.body.matches('.with-plc,.with-booking')
     const toolsWidth=bags&&!mobile&&!consoleOpen?Math.min(.1,84/w):0
-    const areaW=consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
-    const areaH=consoleOpen&&close?.75:close&&mobile?(bags?.32:.47):1
+    const areaW=changing?1:consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
+    const areaH=changing?.77:consoleOpen&&close?.75:close&&mobile?(bags?.32:.47):1
     for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
       const v=V(a*extent.x,b*extent.y,c*extent.z)
       fit=Math.max(fit,v.dot(eye)+Math.max(Math.abs(v.dot(right))/(camera.aspect*areaW),Math.abs(v.dot(up))/areaH)/half)
     }
-    const wanted=fit*(full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/cam.zoom
+    const wanted=fit*(full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/(changing?1:cam.zoom)
     distance+=(wanted-distance)*k
     camera.far=shell?Math.max(140,distance*3):320
-    const ox=consoleOpen&&close?0:bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
-    const oy=consoleOpen&&close?0:bags&&mobile?.255:full?0:close&&mobile?.24:mobile?.025:.038
+    const ox=changing?0:consoleOpen&&close?0:bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
+    const oy=changing?-.032:consoleOpen&&close?0:bags&&mobile?.255:full?0:close&&mobile?.24:mobile?.025:.038
     offsetX+=(ox-offsetX)*k;offsetY+=(oy-offsetY)*k
     Object.assign(projection,{w:distance*2*half*camera.aspect,h:distance*2*half,cx:.5+offsetX-cam.panX,cy:.5-offsetY+cam.panY})
-    const aim=center.clone().addScaledVector(right,cam.panX*distance*2*half*camera.aspect).addScaledVector(up,cam.panY*distance*2*half)
+    const aim=center.clone().addScaledVector(right,(changing?0:cam.panX)*distance*2*half*camera.aspect).addScaledVector(up,(changing?0:cam.panY)*distance*2*half)
     camera.position.copy(aim).addScaledVector(eye,distance)
     camera.lookAt(aim)
     camera.setViewOffset(w,h,-offsetX*w,offsetY*h,w,h)
@@ -380,7 +439,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       placed.push([left,top+stem])
     })
     tween=center.distanceTo(target)>.002||Math.abs(distance-wanted)>.002||Math.abs(Math.sin((yaw-targetYaw)/2))>.0005||Math.abs(pitch-targetPitch)>.001||Math.abs(offsetX-ox)+Math.abs(offsetY-oy)>.001
-    const still=shell&&!tween&&!run&&!pointers.size
+    const still=shell&&!changing&&!tween&&!run&&!pointers.size
     const ratio=resolution(w,h,devicePixelRatio||1,still,render.capabilities.maxTextureSize)
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))render.setDrawingBufferSize(w,h,ratio)
     render.render(stage,camera)

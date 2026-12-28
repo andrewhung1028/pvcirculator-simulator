@@ -281,8 +281,8 @@ body{grid-template-columns:minmax(0,1fr)}
 @media(max-width:360px){#card .row{gap:5px}}
 
 /* Split view keeps the 3D canvas, camera overlays and annotations together. */
-#plc-toggle{border:1px solid transparent;padding:0 12px;min-height:38px;font-size:13px}
-#plc-toggle[aria-expanded=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+#plc-toggle{transition:none;border:1px solid transparent;padding:0 12px;min-height:38px;font-size:13px}
+#plc-toggle[aria-expanded=true]{background:#000;color:#fff;border-color:#000}
 #plc-open{min-height:36px;background:transparent;border:none;padding:0;gap:8px}
 #plc-open svg:last-child{width:14px;color:#647686}
 #plc-open:hover{color:#876800}
@@ -366,13 +366,8 @@ body{grid-template-columns:minmax(0,1fr)}
 #hmi #hmi-stop{background:#a73737;border-color:#ce5d5d;color:white;touch-action:none;user-select:none;-webkit-touch-callout:none}
 #hmi #hmi-stop.holding{background:linear-gradient(#da4444,#da4444) left/0 100% no-repeat #7d2828;animation:hold-stop 1s linear forwards}
 @keyframes hold-stop{to{background-size:100% 100%}}
-#hmi-stations button small{position:absolute;left:32px;bottom:11%;font-weight:500;color:var(--quiet);font-size:11px}
 #hmi-stations button b{font-weight:700}
-@media(min-width:1024px) and (min-height:890px){
-  #hmi-stations button{padding-bottom:18px}
-}
 @media(max-width:1023px),(max-height:889px){
-  #hmi-stations button small{display:none}
   #hmi .hmi-mode{margin-bottom:3px}
 }
 @container (max-width:380px){
@@ -384,7 +379,6 @@ body{grid-template-columns:minmax(0,1fr)}
 @container (max-width:300px){
   #hmi-run svg{display:none}
   #hmi .hmi-actions button{padding-inline:3px}
-  #hmi-stations button small{left:25px}
   #hmi .hmi-note span{max-width:145px}
 }
 dialog:has(#feed-settings),dialog:has(#feed-settings) .dialoghead{color:#fafafa;background:#292929;--grey:#ccc;--line:#515151}
@@ -528,3 +522,86 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   .with-booking #exhibit{grid-template-columns:minmax(0,1fr) minmax(280px,36%);grid-template-rows:minmax(0,1fr)}
   #booking{border-left:1px solid var(--line);border-top:0}
 }
+
+/* Virtual PLC annunciators and recovery stations */
+#hmi [data-level="0"]{--signal:var(--mint)}
+#hmi [data-level="1"]{--signal:#ffdb20}
+#hmi [data-level="2"]{--signal:#ff953b}
+#hmi [data-level="3"]{--signal:#ff616c}
+#hmi-lamps{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:clamp(10px,3.3cqw,12px);margin:8px 0 13px;color:var(--quiet)}
+#hmi-lamps span{display:flex;align-items:center;gap:4px}
+#hmi-lamps span:before,.practice-levels button:before{content:"";display:block;width:7px;height:7px;background:var(--signal);border-radius:50%}
+#hmi-lamps .lit,#hmi #hmi-status:not([data-level="0"]){font-weight:750;color:var(--signal)}
+#hmi-lamps .lit:before{box-shadow:0 0 0 2px #333,0 0 0 3px var(--signal);margin-right:2px}
+#hmi-stations button[data-level] em:before{background:var(--signal)}
+#hmi-stations button:not([data-level="0"]) em{color:var(--signal)}
+#hmi .hmi-tabs{justify-content:space-between;gap:6px}
+#hmi #hmi-recovery{flex:1 0 156px;overflow:auto;scrollbar-width:thin;padding:0 var(--pad) 14px;font-size:12px;font-variant-numeric:tabular-nums}
+.recovery-total{display:flex;align-items:baseline;justify-content:space-between;font-weight:650;font-size:14px;margin:12px 0 3px}
+.recovery-total b{font-size:20px;color:var(--mint)}
+#hmi-recovery p{font-size:12px;color:var(--quiet);margin:4px 0 9px}
+.receiver{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--edge)}
+.receiver div{display:flex;flex:1;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;min-width:0}
+.receiver span{font-size:11px;color:var(--quiet)}
+:is(.receiver,.station-detail) progress{width:100%;min-width:0;height:4px;appearance:none;border:none;border-radius:3px;background:#515151;overflow:hidden}
+:is(.receiver,.station-detail) progress::-webkit-progress-bar{background:#515151}
+:is(.receiver,.station-detail) progress::-webkit-progress-value{background:var(--signal)}
+:is(.receiver,.station-detail) progress::-moz-progress-bar{background:var(--signal)}
+#hmi .receiver button{font-size:12px;min-height:32px;padding:4px 7px}
+#hmi .receiver:not([data-level="0"]) button{border-color:var(--signal);color:var(--signal)}
+.practice{margin-top:8px;padding:12px;background:#303030;border-radius:8px}
+.practice label{font-size:13px;display:block;color:inherit}
+#hmi .practice select{width:100%;margin:7px 0 3px}
+.practice-levels{display:flex;gap:6px}
+#hmi .practice-levels button{flex:1;min-height:34px;gap:6px;padding-inline:4px}
+#exchange{position:absolute;top:6%;left:50%;transform:translateX(-50%);background:#171c23;color:white;padding:12px 18px;border-radius:10px;text-align:center;max-width:92%;font-size:14px;pointer-events:none}
+#exchange span{display:block;margin-top:3px;color:var(--gold);font-weight:600;font-size:12px}
+main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#tools){visibility:hidden}
+@container (max-width:325px){
+  #hmi .hmi-tabs button{font-size:12px}
+  #hmi-lamps span{gap:3px}
+  #hmi-lamps span:before{width:6px;height:6px}
+}
+@media(max-width:1023px),(max-height:780px){
+  #hmi-lamps{margin:6px 0 9px}
+  #hmi:has(#hmi-recovery:not([hidden])) :is(.hmi-mode,.hmi-metrics,.hmi-options){display:none}
+}
+@media(max-width:1023px){
+  #hmi:has(#hmi-recovery:not([hidden])) .hmi-note{display:none}
+  #exchange{font-size:12px;padding:6px 10px;top:2%;width:max-content}
+}
+#card #filter[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+.following #filter{pointer-events:none}
+#feed-settings .panel-picker{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+#panel-results{font-size:12px;font-weight:500;color:var(--quiet,#ddd);float:right}
+#feed-settings #panel-info{font-size:12px;line-height:1.4;color:#ddd}
+#feed-settings #panel-query::placeholder{color:#c9c9c9}
+#feed-settings #panel-model{width:100%;text-overflow:ellipsis}
+
+
+#feed-settings .panel-picker label{display:flex;flex-direction:row;justify-content:space-between}
+#hmi-stations button{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;
+  height:auto;max-height:none;flex:1 0 auto;align-content:center;
+  padding:10px 3px 12px;gap:5px 8px;text-align:left
+}
+#hmi-stations button small.station-detail{
+  display:grid;gap:6px;grid-column:2/-1;position:static;max-width:none;
+  width:100%;font-weight:500;white-space:normal;font-size:clamp(11px,2.8cqw,12px);
+  font-variant-numeric:tabular-nums;color:#d7d7d7;line-height:1.35
+}
+.station-detail [data-load]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;align-items:center}
+.station-detail strong{font-weight:600;white-space:nowrap}
+.station-detail [data-load]:not([data-level="0"]) strong{color:var(--signal)}
+#hmi-stations .station-detail progress{grid-column:1/-1;height:4px}
+@container(max-width:338px){
+  #hmi-stations button small.station-detail{grid-column:1/-1}
+}
+@media(max-height:900px){
+  #hmi-stations button{padding:6px 2px 8px;row-gap:3px}
+}
+#card #flow-key{font-size:12px;margin-top:5px}
+#flow-key span{font-weight:700;margin-right:7px;color:#a44b00}
+#flow-key span+span{color:#006e82}
+#hmi-recovery .recovery-total{position:sticky;top:0;background:#242424;padding-block:6px;margin-top:2px}
+#hmi-recovery .receiver{scroll-margin-top:42px}

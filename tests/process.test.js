@@ -146,17 +146,111 @@ test('AGV forks track the pallet while the chassis stays grounded and resets for
   assert.equal(agv.carriage.position.y,0)
 })
 
-test('HMI automatic batches stop at their quantity and a held stop drains exactly one panel',()=>{
-  const state={plan:'Premium',time:6.95,batch:2,count:0,loop:true,run:true,stepping:false}
-  assert.equal(tickLine(state,.1),1)
-  assert.ok(state.run&&state.count===1&&state.time<.1)
-  state.time=6.95
-  tickLine(state,.1)
-  assert.ok(!state.run&&!state.loop&&state.count===2&&state.time===7&&!state.batch)
-  Object.assign(state,{time:6.95,draining:true,loop:true,run:true,batch:20})
-  tickLine(state,.1)
-  assert.ok(!state.run&&!state.loop&&state.count===3&&state.time===0&&!state.draining&&!state.batch)
-  Object.assign(state,{time:6.95,batch:20,run:true})
-  tickLine(state,.1)
-  assert.ok(!state.run&&state.time===0&&state.count===4&&state.batch===20)
+import {beginBatch,palletView,palletLift,panelTimes} from '../web/process.js'
+import {level,emptyBins,signals,blocked,yieldKg,startExchange,advanceExchange,byAGV} from '../web/recovery.js'
+
+function start(plan='Premium'){
+  const state={time:0,plan,loop:true,run:true,exchange:-1,mass:19,bins:emptyBins(),recovered:emptyBins()}
+  beginBatch(state)
+  return state
+}
+function untilStop(s){
+  for(let i=0;i<2000&&s.run;i++)tickLine(s,.035)
+  assert.equal(s.run,false)
+}
+test('20 sheets share a pallet, advance concurrently and empty once on each layout',()=>{
+  for(const plan of ['Premium','Basic','Economic']){
+    const s=start(plan),seen=new Set()
+    let overlap=0
+    for(let i=0;i<2000&&s.run;i++){
+      const feed=palletView(s)
+      seen.add(feed.remaining)
+      if(feed.index>0)assert.ok(feed.time>=.5)
+      if(feed.time>.65&&feed.time<.7)assert.ok(Math.abs(palletLift(feed)-.04*feed.index)<1e-6)
+      const times=panelTimes(s).map(t=>displayPosition(t,plan))
+      overlap=Math.max(overlap,times.length)
+      for(let j=1;j<times.length;j++)assert.ok(times[j-1]-times[j]>=1.62)
+      tickLine(s,.035)
+    }
+    assert.ok(overlap>=3)
+    assert.equal(seen.size,21)
+    assert.equal(s.count,20)
+    assert.ok(!s.run&&s.loop&&!s.batch&&palletView(s).empty)
+    assert.equal(palletLift(palletView(s)),0)
+    s.bins.forEach((kg,i)=>assert.ok(Math.abs(kg-20*yieldKg(i,plan,19))<1e-6))
+    assert.deepEqual(s.bins,s.recovered)
+  }
+})
+test('manual feed holds the same pallet and stopping clears only admitted panels',()=>{
+  const s=start()
+  s.loop=false
+  untilStop(s)
+  assert.equal(s.count,1)
+  assert.equal(palletView(s).remaining,19)
+  Object.assign(s,{time:.5,loop:true,run:true})
+  for(let i=0;i<120;i++)tickLine(s,.035)
+  const admitted=s.count+panelTimes(s).length
+  s.draining=true
+  untilStop(s)
+  assert.equal(s.count,admitted)
+  assert.equal(palletView(s).remaining,20-admitted)
+  assert.ok(!s.draining&&!s.batch)
+})
+test('signal levels, lockout and timed changeovers keep production totals intact',()=>{
+  assert.deepEqual([79,80,89,90,99,100].map(v=>level(v,100)),[0,1,1,2,2,3])
+  for(let i=0;i<7;i++){
+    const s=start()
+    s.bins[i]=900;s.recovered[i]=10
+    s.bins[(i+1)%7]=2
+    assert.ok(blocked(s))
+    assert.equal(Math.max(...signals(s)),3)
+    tickLine(s,.1)
+    assert.ok(!s.run&&s.time===0)
+    assert.ok(startExchange(s,i))
+    assert.ok(!startExchange(s,(i+1)%7))
+    assert.equal(byAGV(i),[1,6].includes(i))
+    advanceExchange(s,5)
+    assert.equal(s.bins[i],900)
+    assert.deepEqual(advanceExchange(s,5),{i,load:900})
+    assert.equal(s.recovered[i],10)
+    assert.equal(s.bins[(i+1)%7],2)
+    assert.ok(!blocked(s)&&!s.run)
+  }
+})
+test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a batch',()=>{
+  const s=start()
+  s.mass=10
+  beginBatch(s,45)
+  const pallets=new Map()
+  for(let k=0;k<2000&&s.run;k++){
+    const {index,size,remaining}=palletView(s)
+    if(!pallets.has(s.baseCount)){
+      assert.equal(index,0)
+      assert.equal(size,remaining)
+      pallets.set(s.baseCount,size)
+    }
+    tickLine(s,.3*32*7/60)
+  }
+  assert.deepEqual([...pallets.values()],[20,20,5])
+  assert.equal(s.count,45)
+  assert.equal(s.batch,0)
+  assert.ok(!s.run&&palletView(s).empty)
+  s.bins.forEach((kg,i)=>assert.ok(Math.abs(kg-45*yieldKg(i,s.plan,10))<1e-6))
+})
+
+test('full cart holds the line and carries the remainder into the next cart',()=>{
+  const s=start()
+  beginBatch(s,45)
+  untilStop(s)
+  assert.equal(s.bins[1],100)
+  assert.ok(s.pending[1]>0&&blocked(s)&&s.batch===45)
+  const held=s.pending[1]
+  startExchange(s,1)
+  advanceExchange(s,9)
+  assert.equal(s.bins[1],held)
+  assert.ok(!blocked(s)&&!s.run)
+  s.run=true
+  untilStop(s)
+  assert.equal(s.count,45)
+  assert.ok(Math.abs(s.bins[1]+100-s.recovered[1])<1e-6)
 })

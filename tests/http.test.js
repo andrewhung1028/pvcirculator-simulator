@@ -18,6 +18,7 @@ const info = { action: 'info' }
 before(async () => {
   const schema = await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8')
   await db.exec(schema)
+  await db.exec(await readFile(new URL('../server/panels.sql',import.meta.url),'utf8'))
 })
 after(() => db.close())
 
@@ -147,4 +148,17 @@ test('rate limiting isolates requests by ingress address and separates tour traf
   assert.equal(response.headers['Retry-After'], '60')
   assert.equal((await request({ action: 'join', code: 'INVALID' }, headers)).statusCode, 404)
   assert.equal((await request({ action: 'invalid' }, { 'x-vercel-forwarded-for': '192.0.2.2' })).statusCode, 400)
+})
+
+test('panel recipe returns only display fields, with a verified weight before an estimate',async()=>{
+  const row={manufacturer:'Example Co',model:'PV 101',rated_watts:300,length_mm:1500,width_mm:1000,
+    verified_weight_kg:20.4,estimated_weight_kg:19.3,construction:'unknown',dimension_category:'CEC',internal:key}
+  for(const [id,verified_weight_kg] of [['a',20.4],['b',null]]){
+    await db.query('INSERT INTO pv_ces_panel_models (id,spec) VALUES ($1,$2)',[id,JSON.stringify({...row,id,verified_weight_kg})])
+  }
+  const {models}=await handle(db,{action:'panels',q:'example 101'})
+  assert.deepEqual(models.map(m=>[m.id,m.kg,m.verified]),[['a',20.4,true],['b',19.3,false]])
+  assert.ok(!JSON.stringify(models).includes(key))
+  assert.deepEqual((await handle(db,{action:'panels',q:'%'})).models,[])
+  await assert.rejects(handle(db,{action:'panels',q:{}}),{status:400})
 })
