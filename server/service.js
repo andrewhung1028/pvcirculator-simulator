@@ -145,10 +145,14 @@ function cameraValue(v, depth = 0) {
 }
 const boolean = value => typeof value === 'boolean'
 const weights = value => Array.isArray(value) && value.length === 7 && value.every(kg => range(kg, 0, 1e9))
+const simTicks=value=>Number.isSafeInteger(value)&&value>=0
 const fields = {
+  elapsed:simTicks, firstExit:simTicks, lastExit:simTicks, interval:simTicks,
+  lengthMm:value=>Number.isInteger(value)&&range(value,1525,2199),
   frameSets: value => Number.isSafeInteger(value) && range(value, 0, 1000),
   frameLeveled: value => Number.isSafeInteger(value) && range(value, 0, 1000),
-  frameHeld: boolean,
+  frameHeld: boolean, delivery: boolean, resumeRequired: boolean,
+  glassSheets: value => Number.isInteger(value) && range(value, 0, 239), glassReady: boolean,
   bins: weights, recovered: weights, pending: weights,
   exchange: value => Number.isInteger(value) && range(value, -1, 6),
   progress: value => range(value, 0, 1),

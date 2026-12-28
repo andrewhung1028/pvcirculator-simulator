@@ -1,5 +1,6 @@
+import {glassCapacity,glassPitch} from './sequence.js'
 import {$,notify} from './ui.js'
-import {outlets,lights,present,level,frameCart,frameLimit,levelFrames,signals,blocked,startExchange,byAGV} from './recovery.js'
+import {outlets,lights,thresholds,yieldKg,present,level,frameCart,frameLimit,levelFrames,signals,blocked,startExchange,byAGV} from './recovery.js'
 
 const kg=n=>n.toFixed(2)+' kg'
 const sum=weights=>weights.reduce((a,b)=>a+b,0)
@@ -14,15 +15,15 @@ export function materials(state,refresh,event){
       <label>Changeover practice<select id="practice-bin" aria-label="Practice container">
       ${outlets.map((o,i)=>`<option value="${i}">${o.name}</option>`).join('')}</select></label>
       <button id="high-stack" hidden>Simulate uneven frames</button>
-      <p>Choose a starting load, then press Change. Practice loads are excluded from the total.</p>
-      <div class="practice-levels">${[80,90,100].map((pct,i)=>`<button data-level="${i+1}" data-fill="${pct}" title="${lights[i+1]}">${pct}%</button>`).join('')}</div>
+      <p>Full carts and glass pallets call an AGV. Select Change for bags. Practice loads are excluded from the total.</p>
+      <div class="practice-levels">${thresholds.map((pct,i)=>`<button data-level="${i+1}" data-fill="${pct}" title="${lights[i+1]}">${pct}%</button>`).join('')}</div>
     </div>`
   const picker=$('practice-bin')
   const alert=$('frame-alert'),levelButton=$('level-frames'),swap=$('swap-cart')
   const practice=$('high-stack')
   picker.onchange=()=>practice.hidden=picker.value!=='1'
   practice.onclick=()=>{
-    if(state.exchange>=0||state.bins[1])return
+    if(state.delivery||state.exchange>=0||state.bins[1])return
     // A separate starting load for practice. It does not credit production.
     $('message').hidden=true
     state.frameSets=14
@@ -62,7 +63,7 @@ export function materials(state,refresh,event){
     }
     alert.querySelector('p').textContent=reason
     levelButton.hidden=!cart.canLevel
-    levelButton.disabled=swap.disabled=state.exchange>=0
+    levelButton.disabled=swap.disabled=state.delivery||state.exchange>=0
   }
   const bins=outlets.map(({station,name,limit},i)=>{
     const row=document.createElement('div')
@@ -87,6 +88,7 @@ export function materials(state,refresh,event){
       const amount=outlet.limit*Number(btn.dataset.fill)/100
       if(state.bins[i]>=amount){notify('Change this container before trying a lower level.');return}
       state.bins[i]=amount
+      if(i===6)state.glassSheets=Math.min(glassCapacity,Math.round(amount/yieldKg(6,state.plan,state.mass)))
       bins[i].row.scrollIntoView({block:"nearest"})
       if(blocked(state))state.run=state.stepping=state.draining=false
       event('Practice · '+outlet.name+' '+btn.dataset.fill+'%')
@@ -105,13 +107,13 @@ export function materials(state,refresh,event){
     if(empty)colors[0]=1
     const highest=Math.max(...colors)
     const cart=frameCart(state)
-    const key=[cart.height,cart.held,state.mass,...colors,...state.bins,...state.recovered,...state.pending,state.plan,state.exchange].join('/')
+    const key=[cart.height,cart.held,state.mass,...colors,...state.bins,...state.recovered,...state.pending,state.plan,state.exchange,state.delivery].join('/')
     if(key!==prev){
       prev=key
       announce(cart)
-      practice.disabled=state.exchange>=0||!!state.bins[1]
+      practice.disabled=state.delivery||state.exchange>=0||!!state.bins[1]
       practice.textContent=state.bins[1]?'Empty the cart to practice leveling':'Simulate uneven frames'
-      for(const el of root.querySelectorAll('select,[data-fill]'))el.disabled=state.exchange>=0
+      for(const el of root.querySelectorAll('select,[data-fill]'))el.disabled=state.delivery||state.exchange>=0
       Array.from(lamps.children).forEach((el,i)=>el.classList.toggle('lit',highest===i))
       root.querySelector('.recovery-total b').textContent=kg(sum(state.recovered))
       bins.forEach(({row,value,bar,button,inline},i)=>{
@@ -121,18 +123,16 @@ export function materials(state,refresh,event){
         row.dataset.level=severity
         row.title=lights[severity]+' · Total recovered '+kg(state.recovered[i])
         const pending=state.pending[i]
-        const readout=(i===1?cart.height+' mm · ':'')+current.toFixed(2)+' / '+limit+' kg'
+        const readout=(i===1?cart.height+' mm · ':i===6?(state.glassSheets*glassPitch*1000).toFixed(1)+' mm · ':'')+current.toFixed(2)+' / '+limit+' kg'
         value.textContent=readout+(pending?' · '+kg(pending)+' waiting':'')
         // Show the more constrained of weight and usable stack height.
         const fraction=i===1?Math.max(current/limit,cart.height/frameLimit):current/limit
-        for(const meter of [bar,inline.querySelector('progress')]){
-          meter.value=fraction*limit
-          if(i===1)meter.setAttribute('aria-valuetext',readout)
-        }
+        bar.value=fraction*limit
+        if(i===1)bar.setAttribute('aria-valuetext',readout)
         inline.dataset.level=severity
         inline.querySelector('strong').textContent=readout
-        button.disabled=!current||state.exchange>=0
-        button.textContent=state.exchange===i?'Changing…':'Change'
+        button.disabled=!current||state.delivery||state.exchange>=0
+        button.textContent=state.exchange===i?'Changing…':byAGV(i)?'Call AGV':'Change'
       })
     }
     return colors

@@ -114,13 +114,14 @@ function coat(surface,material,grain){
 
 // Fused, material-batched presentation surfaces. Keep the original normals on
 // folded sheet edges and glazing instead of smoothing across adjacent panels.
-export function finish(parent,batches,geometry){
+export function finish(parent,batches,geometry,process){
   const grain=powderCoat()
   const steel=new T.MeshStandardMaterial({color:0xb4bcc2,metalness:.93,roughness:.216,map:brushed()})
   const trim=new T.MeshStandardMaterial({color:0x919ba3,metalness:.93,roughness:.165})
   // One shared powder coat for the cabinet, cyclone, cone and lower receiver.
   const enamel=new T.MeshStandardMaterial({color:0xeff1f0,metalness:.22,roughness:.36})
-  function mount(obj){
+  function mount(obj,layer=1,color){
+    if(process&&layer===1)processPart(process,obj,color)
     if(obj.material===steel){
       const pos=obj.geometry.attributes.position,uv=[]
       for(let j=0;j<pos.count;j++)uv.push(2*(pos.getX(j)+pos.getZ(j)),pos.getY(j)/3)
@@ -147,7 +148,7 @@ export function finish(parent,batches,geometry){
     const props={color,side,depthWrite,toneMapped,opacity,transparent:opacity<1}
     if(layer===1&&[0x8eb6c4,0xd9e2e6,0xf2f5f6].includes(color)){
       if(color!==0x8eb6c4)coat(surface,enamel,grain)
-      mount(new T.Mesh(surface,color===0x8eb6c4?steel:enamel))
+      mount(new T.Mesh(surface,color===0x8eb6c4?steel:enamel),layer,color)
       continue
     }
     const material=basic?new T.MeshBasicMaterial(props):
@@ -168,6 +169,30 @@ export function finish(parent,batches,geometry){
       // The new key light already casts a floor shadow.
       material.opacity=.024
     }
-    mount(new T.Mesh(surface,material))
+    mount(new T.Mesh(surface,material),layer,color)
   }
+}
+
+// Reuse the precise public geometry and smooth normals for Process, including
+// the tilted deflectors and corrugated ductwork. Never change exterior indices.
+function insideCollector(p,i){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  return y>.95&&y<1&&Math.hypot(x-(x<3?1.85:5.015),z-2.04)<.215
+}
+function processPart(parent,mesh,color){
+  const copy=mesh.clone()
+  if(color===0x8eb6c4){
+    copy.material=new T.MeshStandardMaterial({color:0x75bbc9,transparent:true,opacity:.145,roughness:.23,depthWrite:false,side:T.DoubleSide})
+    copy.castShadow=copy.receiveShadow=false
+  }else if(color===0x008b8a){
+    // Open the bottom gate on the two filter barrels only.
+    const source=mesh.geometry,g=new T.BufferGeometry(),idx=source.index.array,keep=[]
+    for(const [key,attr] of Object.entries(source.attributes))g.setAttribute(key,attr)
+    for(let j=0;j<idx.length;j+=3){
+      if(!insideCollector(source.attributes.position,idx[j]))keep.push(idx[j],idx[j+1],idx[j+2])
+    }
+    g.setIndex(keep)
+    copy.geometry=g
+  }
+  parent.add(copy)
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {glassPitch,glassCapacity} from './sequence.js'
 import {createAGV} from './agv.js'
 import {operator} from './operator.js'
 import {detach} from './separation.js'
@@ -26,9 +27,9 @@ export function changeover(line,frameSurface,bags,part,shadow){
   // Deck rails and enclosed fork channels fitted beneath the frame cart.
   const cartX=-.757,cartZ=1.49
   shadow(cartX,cartZ,3.6,1.85,cart)
-  const adapter=new T.Group(),rails=new T.Group(),stack=new T.Group()
+  const adapter=new T.Group(),rails=new T.Group()
   cart.add(adapter,rails)
-  glass.add(stack)
+
   for(const side of [-1,1]){
     for(const dx of [-.084,.084])part(adapter,0x37434c,side*.175+dx,-.072,0,.014,.059,1.39)
     part(adapter,0xf1b321,side*.175,-.099,0,.18,.008,1.39)
@@ -36,9 +37,14 @@ export function changeover(line,frameSurface,bags,part,shadow){
     part(glass,0x424f58,side*.34,.045,0,.075,.09,1.05)
   }
   part(glass,0x596870,0,.097,0,1.73,.024,1.05)
-  for(let j=0;j<24;j++){
-    part(stack,0x86b6bd,0,.115+j*.011,0,1.62,.008,.98)
+  const stack=new T.InstancedMesh(new T.BoxGeometry(1.62,glassPitch*.95,.98),
+    new T.MeshStandardMaterial({color:0x86b6bd,roughness:.32}),glassCapacity)
+  stack.frustumCulled=false
+  stack.castShadow=stack.receiveShadow=true
+  for(let j=0;j<glassCapacity;j++){
+    stack.setMatrixAt(j,new T.Matrix4().makeTranslation(0,.109+(j+.5)*glassPitch,0))
   }
+  glass.add(stack)
   // Representative rails form flat rows after leveling. Subsequent drops
   // accumulate at crossing angles above those rows.
   for(let j=0;j<48;j++)part(rails,j%2?0xb9c6cd:0x93a5b0,0,0,0,j%3?1.63:1.06,.04,.057)
@@ -71,7 +77,7 @@ export function changeover(line,frameSurface,bags,part,shadow){
     group.userData={load,fill}
   }
   let vehicle,worker
-  return function update(state,deck){
+  return function update(state,deck,sheets){
     const {plan,exchange:i,progress:t,bins}=state,active=i>=0
     const {approach,reach,lift,travel}=motion(t)
     const fill=k=>k===i&&t>=.5?0:Math.min(1,bins[k]/outlets[k].limit)
@@ -81,11 +87,10 @@ export function changeover(line,frameSurface,bags,part,shadow){
     const x=projectX(cartX,plan)
     adapter.position.set(x,0,cartZ)
     rails.position.copy(adapter.position)
-    glass.visible=bins[6]>0||state.recovered[6]>0||i===6
+    glass.visible=deck>.05||bins[6]>0||state.recovered[6]>0||i===6
     glass.position.set(projectX(8.96,plan),deck+.035+(i===6?lift*.105:0),-.11+(i===6?travel:0))
     arrangeRails(state.frameSets,state.frameLeveled,fill(1))
-    const sheets=Math.ceil(fill(6)*stack.children.length)
-    stack.children.forEach((mesh,j)=>mesh.visible=j<sheets)
+    stack.count=sheets
     for(const [k,group] of slots.entries()){
       if(!group)continue
       const {load,fill:content}=group.userData

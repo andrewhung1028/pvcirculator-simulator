@@ -1,3 +1,4 @@
+import {dispatch,deliver,canPlay} from '../web/transfers.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {phase,available,advance,tickLine,stops,displayPosition,seek,projectX} from '../web/process.js'
@@ -155,7 +156,7 @@ function start(plan='Premium'){
   return state
 }
 function untilStop(s){
-  for(let i=0;i<2000&&s.run;i++)tickLine(s,.035)
+  for(let i=0;i<2000&&s.run;i++)tickLine(s,1)
   assert.equal(s.run,false)
 }
 test('20 sheets share a pallet, advance concurrently and empty once on each layout',()=>{
@@ -169,8 +170,8 @@ test('20 sheets share a pallet, advance concurrently and empty once on each layo
       if(feed.time>.65&&feed.time<.7)assert.ok(Math.abs(palletLift(feed)-.04*feed.index)<1e-6)
       const times=panelTimes(s).map(t=>displayPosition(t,plan))
       overlap=Math.max(overlap,times.length)
-      for(let j=1;j<times.length;j++)assert.ok(times[j-1]-times[j]>=1.62)
-      tickLine(s,.035)
+      for(let j=1;j<times.length;j++)assert.ok(Math.floor(times[j-1])>Math.floor(times[j]))
+      tickLine(s,1)
       if(s.frameHeld){
         assert.ok(levelFrames(s))
         s.run=true
@@ -192,7 +193,7 @@ test('manual feed holds the same pallet and stopping clears only admitted panels
   assert.equal(s.count,1)
   assert.equal(palletView(s).remaining,19)
   Object.assign(s,{time:.5,loop:true,run:true})
-  for(let i=0;i<120;i++)tickLine(s,.035)
+  for(let i=0;i<120;i++)tickLine(s,1)
   const admitted=s.count+panelTimes(s).length
   s.draining=true
   untilStop(s)
@@ -201,7 +202,7 @@ test('manual feed holds the same pallet and stopping clears only admitted panels
   assert.ok(!s.draining&&!s.batch)
 })
 test('signal levels, lockout and timed changeovers keep production totals intact',()=>{
-  assert.deepEqual([79,80,89,90,99,100].map(v=>level(v,100)),[0,1,1,2,2,3])
+  assert.deepEqual([74.99,75,89.99,90,99.99,100].map(v=>level(v,100)),[0,1,1,2,2,3])
   for(let i=0;i<7;i++){
     const s=start()
     s.bins[i]=900;s.recovered[i]=10
@@ -215,12 +216,20 @@ test('signal levels, lockout and timed changeovers keep production totals intact
     assert.equal(byAGV(i),[1,6].includes(i))
     advanceExchange(s,5)
     assert.equal(s.bins[i],900)
-    assert.deepEqual(advanceExchange(s,5),{i,load:900})
+    assert.deepEqual(advanceExchange(s,i===6?70.37:5),{i,load:900})
     assert.equal(s.recovered[i],10)
     assert.equal(s.bins[(i+1)%7],2)
     assert.ok(!blocked(s)&&!s.run)
   }
 })
+function deliverAndResume(s){
+  assert.equal(dispatch(s),'Infeed pallet')
+  assert.ok(s.delivery&&!s.run&&!canPlay(s))
+  assert.equal(deliver(s,120),true)
+  assert.equal(s.time,.5)
+  assert.ok(!s.run&&s.resumeRequired&&!canPlay(s,true)&&canPlay(s))
+  Object.assign(s,{run:true,resumeRequired:false})
+}
 test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a batch',()=>{
   const s=start()
   s.mass=10
@@ -233,7 +242,12 @@ test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a 
       assert.equal(size,remaining)
       pallets.set(s.baseCount,size)
     }
-    tickLine(s,.3*32*7/60)
+    if(!s.time&&s.count===s.baseCount)deliverAndResume(s)
+    tickLine(s,.3*32)
+    if(s.batch&&!s.time&&s.count===s.baseCount){
+      assert.equal(s.run,false)
+      deliverAndResume(s)
+    }
     if(s.frameHeld){
       assert.ok(levelFrames(s))
       s.run=true
@@ -249,7 +263,7 @@ test('a 45-panel order loads 20 + 20 + 5 at 32× without counting a pallet as a 
 test('frame height warns in stages, pauses before a drop, and levels without losing mass',()=>{
   const s=start(),seen=new Set()
   for(let i=0;i<2000&&s.run;i++){
-    tickLine(s,.035)
+    tickLine(s,1)
     seen.add(signals(s)[3])
   }
   assert.deepEqual([...seen],[0,1,2,3])
@@ -275,17 +289,21 @@ test('frame height warns in stages, pauses before a drop, and levels without los
 test('frame cart requires AGV before the next whole set would exceed the weight limit',()=>{
   const s=start()
   beginBatch(s,32)
+  deliverAndResume(s)
   untilStop(s)
-  while(levelFrames(s)){
-    s.run=true
+  while(s.batch&&(!s.time||frameCart(s).canLevel)){
+    if(!s.time)deliverAndResume(s)
+    else {assert.ok(levelFrames(s));s.run=true}
     untilStop(s)
   }
   const cart=frameCart(s)
   assert.ok(cart.held&&cart.overWeight&&cart.kg<100&&cart.nextKg>100)
   assert.equal(cart.action,'change')
   assert.equal(s.frameSets,30)
-  assert.ok(startExchange(s,1))
+  assert.equal(dispatch(s),'Frame cart')
   advanceExchange(s,8)
+  assert.ok(s.resumeRequired&&!canPlay(s,true))
+  s.resumeRequired=false
   assert.equal(s.frameSets,0)
   assert.equal(frameCart(s).height,0)
   assert.equal(s.bins[1],0)

@@ -292,7 +292,8 @@ body{grid-template-columns:minmax(0,1fr)}
 .with-plc .transport{display:flex;min-height:46px;padding:6px 3vw}
 .with-plc .transport>:not(.scrub){display:none}
 .with-plc .scrub{width:100%}
-.with-plc .scrub:before{content:'Cycle';font-weight:750;color:var(--ink)}
+.with-plc .scrub:before{content:'Process';font-weight:750;color:var(--ink)}
+.with-plc .scrub.order:before{content:'Batch'}
 .with-plc main{container-type:inline-size}
 #hmi-divider{position:absolute;top:0;bottom:0;right:max(var(--console-width,25vw),256px);transform:translateX(50%);width:12px;z-index:3;cursor:col-resize;touch-action:none}
 #hmi-divider:before{content:"";position:absolute;top:calc(50% - 21px);left:4px;width:4px;height:42px;background:#97a4ae;border-radius:4px}
@@ -320,7 +321,6 @@ body{grid-template-columns:minmax(0,1fr)}
 .hmi-metrics div:last-child{padding-left:6%;border-left:1px solid #555555}
 .hmi-metrics small{display:block;color:var(--quiet);font-weight:600;font-size:12px}
 .hmi-metrics b{font-size:clamp(24px,2vw,34px);letter-spacing:-.035em}
-#hmi-end{font-size:13px;color:var(--quiet)}
 #hmi-hint{font-size:12px;color:#e7e7e7;margin:10px 0 13px}
 .hmi-actions{gap:8px}
 #hmi .hmi-actions button{flex:1;gap:5px;padding-inline:5px}
@@ -351,8 +351,6 @@ body{grid-template-columns:minmax(0,1fr)}
 #hmi-stations button.now em{color:var(--gold)}
 #hmi-stations button.done em{color:var(--mint)}
 #hmi-stations button svg{color:#ababab}
-#hmi-stations button i{position:absolute;left:0;bottom:-1px;height:2px;width:var(--progress);background:var(--gold)}
-#hmi-stations button.done i{background:#388968}
 #hmi-events{list-style:none;margin:0;padding:0 var(--pad);font-size:13px}
 #hmi-events li{padding:13px 0;display:flex;gap:14px;border-bottom:1px solid var(--edge)}
 #hmi-events time{color:var(--quiet);font-variant-numeric:tabular-nums}
@@ -543,10 +541,10 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
 .receiver{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--edge)}
 .receiver div{display:flex;flex:1;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;min-width:0}
 .receiver span{font-size:11px;color:var(--quiet)}
-:is(.receiver,.station-detail) progress{width:100%;min-width:0;height:4px;appearance:none;border:none;border-radius:3px;background:#515151;overflow:hidden}
-:is(.receiver,.station-detail) progress::-webkit-progress-bar{background:#515151}
-:is(.receiver,.station-detail) progress::-webkit-progress-value{background:var(--signal)}
-:is(.receiver,.station-detail) progress::-moz-progress-bar{background:var(--signal)}
+.receiver progress{width:100%;min-width:0;height:4px;appearance:none;border:none;border-radius:3px;background:#515151;overflow:hidden}
+.receiver progress::-webkit-progress-bar{background:#515151}
+.receiver progress::-webkit-progress-value{background:var(--signal)}
+.receiver progress::-moz-progress-bar{background:var(--signal)}
 #hmi .receiver button{font-size:12px;min-height:32px;padding:4px 7px}
 #hmi .receiver:not([data-level="0"]) button{border-color:var(--signal);color:var(--signal)}
 .practice{margin-top:8px;padding:12px;background:#303030;border-radius:8px}
@@ -593,16 +591,12 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
 .station-detail [data-load]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;align-items:center}
 .station-detail strong{font-weight:600;white-space:nowrap}
 .station-detail [data-load]:not([data-level="0"]) strong{color:var(--signal)}
-#hmi-stations .station-detail progress{grid-column:1/-1;height:4px}
 @container(max-width:338px){
   #hmi-stations button small.station-detail{grid-column:1/-1}
 }
 @media(max-height:900px){
   #hmi-stations button{padding:6px 2px 8px;row-gap:3px}
 }
-#card #flow-key{font-size:12px;margin-top:5px}
-#flow-key span{font-weight:700;margin-right:7px;color:#a44b00}
-#flow-key span+span{color:#006e82}
 #hmi-recovery .recovery-total{position:sticky;top:0;z-index:1;background:#242424;padding-block:6px;margin-top:2px}
 #hmi-recovery .receiver{scroll-margin-top:42px}
 
@@ -617,4 +611,59 @@ main:has(#exchange:not([hidden])) :is(#mode,#views,#heading,#tip,#pins,#card,#to
   #hmi-controls:has(#frame-alert:not([hidden])) :is(.hmi-mode,.hmi-metrics,#hmi-hint,.hmi-options){display:none}
   #frame-alert{margin:6px 0;padding:6px 9px}
   #frame-alert p{margin:1px 0 5px}
+}
+#card .footage{background:#13191f;aspect-ratio:16/9}
+#card .footage video{object-fit:contain}
+.footage #expand-clip{inset:7px 7px auto auto;min-height:32px;width:32px;background:#13191fe6;color:white;border:none;padding:0}
+.footage #expand-clip:hover{background:var(--gold);color:var(--ink)}
+dialog:has(#clip-view){max-width:none;width:min(94vw,1420px,calc((100dvh - 154px)*16/9));max-height:98dvh;background:var(--ink)}
+dialog:has(#clip-view)::backdrop{background:#111921cc}
+dialog:has(#clip-view) #body{padding:0}
+#clip-view video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;cursor:pointer}
+#clip-view:has(+ #clip-bar #clip-detail[aria-pressed=true]) video{filter:url(#clarity)}
+#clip-bar{display:flex;gap:12px;align-items:center;padding:10px 14px;color:white;font-size:13px}
+#clip-bar :is(button,select){color:white;background:#313b44;border:1px solid #56606a;min-height:34px;padding:6px 9px;width:auto}
+#clip-bar button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+#clip-time{flex:1;min-width:30px;accent-color:var(--gold)}
+#flow-key{display:grid;gap:8px;font-size:13px}
+#flow-key span{display:flex;align-items:center;gap:9px}
+#flow-key span:before{content:"";width:10px;height:7px;border-radius:2px;transform:rotate(-24deg);background:#e46709}
+#flow-key span:nth-of-type(2):before{background:#9b4319;width:8px;height:8px;margin-inline:1px}
+#flow-key span:last-of-type:before{background:#008eaf;border-radius:100%;width:6px;height:6px;margin-inline:2px}
+#flow-key small{font-size:12px;color:var(--grey)}
+#card:has(#flow-key:not([hidden]))>:is(p,.out){display:none}
+#card #flow-toggle{font-size:13px;min-height:34px}
+#detail-back{position:absolute;top:12%;left:50%;transform:translateX(-50%);box-shadow:var(--shade)}
+.following :is(#flow-toggle,#detail-back){pointer-events:none}
+@media(max-width:719px){
+  #clip-bar{gap:6px;padding:8px}
+  #clip-size{display:none}
+  #card:has(#flow-key:not([hidden])) h2{display:none}
+  #card:has(#filter:not([hidden])) .footage{order:2}
+  #card:has(#filter:not([hidden])) :is(.out,#ask){order:3}
+  #flow-key{gap:5px}
+}
+.part-tag{position:absolute;left:0;top:0;pointer-events:none}
+.part-tag span{position:absolute;right:78px;top:-14px;white-space:nowrap;background:#15212c;color:white;font-size:12px;font-weight:700;line-height:28px;padding:0 10px;border-radius:6px;box-shadow:var(--shade)}
+.part-tag:before,.part-tag:after{content:"";position:absolute;background:#15212c;box-shadow:0 0 0 1px #fffc}
+.part-tag:before{height:1.5px;width:78px;right:0}
+.part-tag:after{width:7px;height:7px;right:-3px;top:-3px;border-radius:50%}
+.focused #stage:after{opacity:.24}
+@media(max-width:719px){
+  #card:has(#flow-key:not([hidden])){gap:7px}
+  #card:has(#flow-key:not([hidden])) #ask{display:none}
+}
+
+#hmi-stations button .process-step{grid-column:2/-1;white-space:normal;line-height:1.35;font-size:12px;font-weight:600;color:#fff;letter-spacing:0}
+#hmi-stations button.now .process-step{color:white}
+#hmi-stations button[data-level="3"] .process-step{color:var(--signal)}
+#hmi-hint{min-height:2.8em;line-height:1.4;display:flex;align-items:center;color:white}
+@container(max-width:338px){#hmi-stations button .process-step{grid-column:1/-1}}
+
+#hmi-timing{display:grid;grid-template-columns:1fr 1fr;gap:8px;color:var(--quiet);font-size:12px;margin-top:4px}
+#hmi-timing span{display:flex;flex-wrap:wrap;gap:0 6px}
+#hmi-timing b{color:white;font-weight:650;font-variant-numeric:tabular-nums}
+#timing-info{font-size:12px;color:var(--quiet)}
+@media(max-width:1023px),(max-height:800px){
+  #hmi-controls:has(#frame-alert:not([hidden])) #hmi-timing,#hmi:has(#hmi-recovery:not([hidden])) #hmi-timing{display:none}
 }

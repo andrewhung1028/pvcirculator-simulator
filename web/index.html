@@ -42,6 +42,9 @@
     <button id="rendered" aria-pressed="true" title="Rendered view · 渲染圖"><i data-ico="box"></i>Rendered</button>
   </div>
   <div id="exchange" role="status" hidden><b></b><span></span></div>
+  <button id="detail-back" hidden><i data-ico="left"></i>Exit detail</button>
+  <div id="mesh-tag" class="part-tag" hidden><span>Mesh screen</span></div>
+  <div id="baffle-tag" class="part-tag" hidden><span>45° baffle</span></div>
   <div id="pins"></div>
   <div id="watermark" hidden></div>
   <div id="tools" class="float">
@@ -59,7 +62,7 @@
   </div>
   <div id="tourline" hidden></div>
   <svg id="ink" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
-  <div id="tip"><i data-ico="mouse"></i> Drag to rotate <span>·</span> Scroll to zoom</div>
+  <div id="tip"><i data-ico="mouse"></i> Drag to rotate <span>·</span> Scroll to zoom<span id="inspect-tip" hidden>· &nbsp; Double-click a part</span></div>
   <button id="book" class="primary" aria-controls="booking" aria-expanded="false"><i data-ico="calendar"></i>Book a tour<i data-ico="arrow"></i></button>
   <article id="card" hidden></article>
   <div id="message" role="status" hidden></div>
@@ -77,9 +80,10 @@
       <button id="hmi-recipe"><i data-ico="config"></i>Recipe</button>
     </div>
     <div class="hmi-metrics">
-      <div><small>Cycle time</small><b id="hmi-clock"></b> <span id="hmi-end"></span></div>
+      <div><small>Run time</small><b id="hmi-clock"></b></div>
       <div><small>Panels completed</small><b id="hmi-count">0</b></div>
     </div>
+    <div id="hmi-timing"><span><span id="hmi-first-label">First est.</span> <b id="hmi-first"></b></span><span>Last interval <b id="hmi-gap"></b></span></div>
     <p id="hmi-hint"></p>
     <div id="hmi-lamps" aria-label="Line status"></div>
     <section id="frame-alert" aria-label="Frame cart" hidden>
@@ -123,9 +127,9 @@
       <button id="reset" aria-label="Reset line" title="Reset line"><i data-ico="reset"></i></button>
     </div>
     <div class="scrub">
-      <span id="elapsed">0:00</span><input id="time" type="range" min="0" max="7000" value="0" step="1" aria-label="Simulation timeline"><span id="duration">1:00</span>
+      <span id="elapsed">0:00</span><input id="time" type="range" min="0" max="31452" value="0" step="1" aria-label="Simulation timeline"><span id="duration">5:14.52</span>
     </div>
-    <button id="speed" title="Change simulation speed" aria-label="Playback speed">1×</button>
+    <button id="speed" title="Change simulation speed" aria-label="Playback speed">16×</button>
     <label class="switch"><input id="loop" type="checkbox"><span></span>Continuous feed</label>
   </section>
   <nav id="stations" aria-label="Process stops"></nav>
@@ -135,4 +139,9 @@
   <div id="body"></div>
   <div role="status" id="feedback" hidden></div>
 </dialog>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="clarity" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+    <feConvolveMatrix order="3" kernelMatrix="0 -1 0 -1 12 -1 0 -1 0" divisor="8" edgeMode="duplicate" preserveAlpha="true"/>
+  </filter>
+</svg>
 </body></html>

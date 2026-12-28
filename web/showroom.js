@@ -1,18 +1,21 @@
+import {timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
+import {dispatch,deliver,canPlay} from './transfers.js'
+import {expandClip} from './clip.js'
 import {blocked,emptyBins,emptyCart,frameCart,advanceExchange,outlets,byAGV} from './recovery.js'
 import {modelFor} from './models.js'
 import {$,all,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
-import {stops,phase,available,tickLine,beginBatch,palletView,panelTimes,displayPosition,seek} from './process.js'
+import {stops,phase,available,tickLine,beginBatch,palletView,panelTimes} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
 import {guided} from './guided.js'
 
-const state={time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false,exchange:-1,progress:0,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
+const state={...clockState(),lengthMm:referenceLength,time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
 let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
-const secs=t=>Math.round(displayPosition(t,state.plan)*60/7)
+const profile=()=>timing(state.plan,state.lengthMm)
 const official='https://www.pvcirconomy.com'
 function camera(mode){
   viewMode=mode
@@ -27,10 +30,24 @@ function refresh(){
   $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&$('booking').hidden&&innerWidth>=720)
   $('bags')?.setAttribute('aria-pressed',String(scene?.cam.view==='bags'))
   if($('filter')){
+    const active=!shell&&scene?.cam.view==='filter'
     $('filter').hidden=shell
-    $('flow-key').hidden=shell||scene?.cam.view!=='filter'
-    $('filter').setAttribute('aria-pressed',String(scene?.cam.view==='filter'))
+    $('flow-key').hidden=!active
+    $('filter').setAttribute('aria-pressed',String(active))
+    $('filter').innerHTML=icon(active?'left':'inside',15)+(active?'Back to milling':'First filter · View separation')
+    const footage=$('card').querySelector('.footage')
+    if(footage){
+      footage.hidden=active
+      if(active)footage.querySelector('video').pause()
+    }
+    const preview=!run&&!state.batch&&!state.draining
+    $('flow-toggle').hidden=!preview
+    $('flow-linked').hidden=preview
+    const paused=scene?.cam.flowPaused
+    $('flow-toggle').innerHTML=icon(paused?'play':'pause',14)+(paused?'Play flow':'Pause flow')
   }
+  $('inspect-tip').hidden=shell
+  $('detail-back').hidden=shell||!scene?.cam.detail
   $('tip').hidden=focus>=0
   const {version,label}=modelFor(state)
   $('version').textContent=version
@@ -39,26 +56,31 @@ function refresh(){
   $('process').setAttribute('aria-pressed',String(!shell))
   all('[data-view=operator],[data-view=service]').forEach(b=>b.hidden=!shell)
   $('rendered').setAttribute('aria-pressed',String(shell))
-  $('play').innerHTML=icon(run?'pause':'play')+(run?'Pause':time===7?'Replay':time>0?'Resume':'Start line')
+  $('play').innerHTML=icon(run?'pause':'play')+(state.delivery?'Loading':state.exchange>=0?'Changing':state.resumeRequired?'Resume':run?'Pause':time===7?'Replay':time>0?'Resume':'Start line')
   $('speed').textContent=speed+'×'
   $('loop').checked=loop
-  $('loop').disabled=state.draining||state.exchange>=0
+  $('loop').disabled=state.delivery||state.draining||state.exchange>=0
   exchangeLabel()
-  $('time').disabled=blocked(state)||!!state.batch||state.draining||state.exchange>=0
-  $('status').lastElementChild.textContent=(run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&state.count?' · '+state.count:'')
-  $('play').disabled=state.draining||blocked(state)||state.exchange>=0
+  $('time').disabled=state.delivery||state.resumeRequired||blocked(state)||!!state.batch||state.draining||state.exchange>=0
+  $('status').lastElementChild.textContent=(state.delivery?'AGV':state.exchange>=0?'Changing':state.resumeRequired?'Paused':run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&state.count?' · '+state.count:'')
+  $('play').disabled=!canPlay(state)
   $('status').classList.toggle('paused',!run&&time>0&&time<7)
-  $('duration').textContent=clock(secs(7))
   all('#stations button').forEach((b,i)=>{b.hidden=!available(i,plan)})
   timeline()
 }
 function timeline(){
   const {time,focus,run}=state
-  const position=displayPosition(time,state.plan)
-  $('time').max=displayPosition(7,state.plan)*1000
-  $('time').value=position*1000
-  $('time').style.setProperty('--value',position/displayPosition(7,state.plan)*100+'%')
-  $('elapsed').textContent=clock(secs(time))
+  const schedule=profile()
+  const position=elapsedAt(schedule,time)
+  const order=state.batch||(state.time===7&&state.pallet?state.count:0)
+  const max=schedule.total*(order||1)
+  const value=order?Math.min(max,state.count*schedule.total+position):position
+  $('time').max=max
+  $('time').value=value
+  $('time').style.setProperty('--value',value/max*100+'%')
+  $('time').parentElement.classList.toggle('order',!!order)
+  $('elapsed').textContent=clock(Math.floor((order?state.elapsed:position)/100))
+  $('duration').textContent=order?state.count+' / '+order+' panels':clock(Math.floor(schedule.total/100))+'.'+String(schedule.total%100).padStart(2,'0')
   plc?.update(state.count,state.stepping)
   if(state.pallet&&state.run){
     const {remaining,empty}=palletView(state)
@@ -89,12 +111,13 @@ function overview(mode=state.shell?'operator':'orbit'){
   refresh()
 }
 function select(i,preserve=false){
-  if(state.exchange>=0&&!preserve)return
+  if((state.exchange>=0||state.delivery)&&!preserve)return
   if(!available(i,state.plan))return
   if(!preserve){
     state.focus=i
-    if(!state.batch&&!state.draining&&!state.frameHeld){
+    if(!state.batch&&!state.draining&&!blocked(state)&&!state.resumeRequired){
       state.stepping=false;state.run=false;state.time=stops[i].at;state.pallet=0
+      Object.assign(state,clockState(),{elapsed:elapsedAt(profile(),state.time)})
     }
     camera('station')
   }
@@ -115,14 +138,24 @@ function select(i,preserve=false){
     <button class="bare" id="next" aria-label="Next stop">${icon('next')}</button>
     <button class="bare" id="back" aria-label="Return to overview">${icon('close')}</button></div>
     <h2>${s.title}</h2><p>${description}</p>
-    ${hasClip?`<div class="footage"><video playsinline muted preload="metadata" aria-label="${s.caption} footage" src="${url}#t=${s.clip},${s.clip+10}"></video><figcaption>${s.caption} · 10 s</figcaption><button id="watch">${icon('play',14)} Watch clip</button></div>`:''}
-    ${i===4?`<button id="filter" class="question" aria-pressed="false" ${state.shell?'hidden':''}>${icon('inside',15)} First filter · View separation</button><p id="flow-key" hidden><span>↓ Flakes</span> <span>↑ Fines</span> · Simulated flow</p>`:''}
+    ${hasClip?`<div class="footage"><video playsinline muted preload="metadata" aria-label="${s.caption} footage" src="${url}#t=${s.clip},${s.clip+10}"></video><figcaption>${s.caption} · 10 s</figcaption><button id="expand-clip" aria-label="Enlarge clip" title="Enlarge clip">${icon('full',16)}</button><button id="watch">${icon('play',14)} Watch clip</button></div>`:''}
+    ${[4,5].includes(i)?`<button id="filter" class="question" aria-pressed="false" hidden></button>
+      <div id="flow-key" hidden>
+        <b>First filter · Particle separation</b>
+        <p>The 45° baffle directs the inlet stream down. Air turns upward through the mesh.</p>
+        <span>Coarse flakes fall into the bag</span>
+        <span>Larger chips catch on the mesh</span>
+        <span>Fine particles pass through</span>
+        <small>Illustrative sizes and flow</small>
+        <button id="flow-toggle"></button><small id="flow-linked">Flow follows the milling cycle</small>
+      </div>`:''}
     <div class="out"><b>Output</b> · ${bonded?'Glass with cell layer':s.output}</div>
     <button id="ask" class="question">${icon('message')} Ask about this stop</button>
     ${i===6?'<button id="compare" class="question">Compare lines &amp; PLUS</button>':''}`
   card.scrollTop=0
   if(hasClip){
     const video=card.querySelector('video'),watch=$('watch')
+    $('expand-clip').onclick=()=>expandClip(video,watch,s)
     const stop=()=>{video.pause();watch.hidden=false}
     // A frame callback bounds the preview even if timeupdate events are infrequent.
     let previewFrame
@@ -153,6 +186,14 @@ function select(i,preserve=false){
     video.onerror=()=>{if(watch.isConnected){watch.hidden=false;watch.textContent='Clip unavailable';watch.disabled=true}}
   }
   const step=d=>{let j=i;do{j=(j+d+7)%7}while(!available(j,state.plan));select(j)}
+  if($('filter')){
+    $('flow-toggle').onclick=()=>{
+      if(!scene)return
+      scene.cam.flowPaused=!scene.cam.flowPaused
+      refresh()
+    }
+    refresh()
+  }
   if($('filter'))$('filter').onclick=()=>{
     camera(scene?.cam.view==='filter'?'station':'filter')
     refresh()
@@ -176,10 +217,11 @@ stations.forEach((b,i)=>{
   b.onclick=pins[i].onclick=()=>select(i)
 })
 function play(step=false){
-  if(state.draining||blocked(state)||state.exchange>=0)return
+  if(!canPlay(state,step))return
+  state.resumeRequired=false
   state.stepping=step&&!state.run
   if(!state.run){
-    if(state.time>=7){state.time=state.pallet=state.count=0}
+    if(state.time>=7){state.time=state.pallet=state.count=state.baseCount=0;Object.assign(state,clockState())}
     if(state.loop&&!state.batch&&!step)beginBatch(state,plc.quantity())
     if(state.batch&&state.count>state.baseCount&&state.time===0)state.time=.5
     if(state.focus>=0&&!state.stepping&&(!state.batch||state.focus!==0&&state.time===0))overview()
@@ -191,7 +233,7 @@ function reset(){
   state.stepping=false
   $('message').hidden=true
   plc?.event('Line reset')
-  Object.assign(state,{time:0,run:false,exchange:-1,progress:0,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false})
+  Object.assign(state,{...clockState(),time:0,run:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false})
   state.count=0;overview()
 }
 $('reset').onclick=reset
@@ -205,7 +247,8 @@ function changeFeed(enabled){
 }
 $('loop').onchange=e=>changeFeed(e.target.checked)
 $('time').oninput=e=>{
-  const t=seek(Number(e.target.value)/1000,state.plan)
+  const t=positionAt(profile(),Number(e.target.value))
+  Object.assign(state,clockState(),{elapsed:Number(e.target.value)})
   state.stepping=false
   state.run=false;state.time=t;state.pallet=0
   if(state.focus>=0)overview()
@@ -214,12 +257,13 @@ $('time').oninput=e=>{
 function display(shell){
   if(state.shell===shell)return
   state.shell=shell
-  if(shell&&scene?.cam.view==='filter')camera('station')
+  if(shell&&(scene?.cam.view==='filter'||scene?.cam.detail))camera('station')
   if(state.focus<0)camera(shell?'operator':'orbit')
   refresh()
 }
 $('process').onclick=()=>display(false)
 $('rendered').onclick=()=>display(true)
+$('detail-back').onclick=()=>{camera(state.focus<0?'orbit':scene.cam.view==='filter'?'filter':scene.cam.view==='bags'?'bags':'station');refresh()}
 $('fit').onclick=()=>overview()
 $('in').onclick=()=>scene?.zoom(1.2)
 $('out').onclick=()=>scene?.zoom(1/1.2)
@@ -230,8 +274,9 @@ all('[data-view]').forEach(b=>{
 })
 function help(){
   show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
-  <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. You can switch while it runs.</p>
+  <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. Double-click or double-tap a part in Process to inspect it. Drag to orbit the part. Enlarge a station clip to slow it down or inspect a single frame.</p>
   <p><strong>Start line</strong> runs the batch with automatic feed. Each pallet holds up to 20 panels. Turn off continuous feed before starting to preview one panel on the timeline.</p>
+  <p>AGVs deliver each infeed pallet and exchange full frame carts and glass pallets automatically. Press <strong>Resume</strong> after service. For a full bag, choose <strong>Recovery → Change</strong>.</p>
   <p>Open <strong>Virtual PLC</strong> to the right of Guided tour. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
   <p>The virtual PLC runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
@@ -308,7 +353,7 @@ function exchangeLabel(){
   const action=byAGV(i)?'AGV':'Operator · Electric pallet truck'
   const portion=state.progress
   const title=action+' · '+outlets[i].name
-  const stage=portion<.18?'Approaching':portion<.30?(byAGV(i)?'Lifting load':'Releasing loops'):
+  const stage=i===6&&portion>=.9?'Raising empty pallet':portion<.18?'Approaching':portion<.30?(byAGV(i)?'Lifting load':'Releasing loops'):
     portion<.5?'Removing load':portion<.71?'Delivering replacement':portion<.82?(byAGV(i)?'Lowering load':'Securing loops'):'Finishing changeover'
   if(box.firstChild.textContent!==title)box.firstChild.textContent=title
   if(box.lastChild.textContent!==stage)box.lastChild.textContent=stage
@@ -317,21 +362,39 @@ let last=performance.now()
 function frame(now){
   const delta=Math.min(.3,(now-last)*.001)
   last=now
-  if(state.exchange>=0&&!document.body.classList.contains('following')){
-    const done=advanceExchange(state,delta)
+  const local=!document.body.classList.contains('following')
+  if(local){
+    const job=dispatch(state)
+    if(job){
+      plc.event('AGV dispatched · '+job)
+      refresh()
+    }
+    if(state.delivery){
+      dirty=true
+      if(deliver(state,delta*state.speed)){
+        plc.event('AGV clear · Infeed pallet ready')
+        notify('Pallet ready · Press Resume')
+        refresh()
+      }else timeline()
+    }
+  }
+  if(local&&state.exchange>=0){
+    const glass=state.exchange===6
+    const done=advanceExchange(state,glass?delta*state.speed:delta)
     dirty=true
     if(done){
       const msg=outlets[done.i].name+' changed · '+done.load.toFixed(2)+' kg removed'
       plc.event(msg)
-      notify(msg)
+      notify(msg+(state.resumeRequired&&!blocked(state)?' · Press Resume':''))
+      if(blocked(state)&&!byAGV(state.bins.findIndex((kg,i)=>kg>=outlets[i].limit)))plc.recovery()
       refresh()
-    }else exchangeLabel()
+    }else {exchangeLabel();if(glass)timeline()}
   }
-  if(state.run){
+  if(local&&state.run){
     const {stepping,draining,batch,baseCount}=state
-    const completed=tickLine(state,delta*state.speed*7/60)
+    const completed=tickLine(state,delta*state.speed)
     if(state.baseCount!==baseCount)plc.event('Pallet '+(1+state.baseCount/20)+' · '+state.pallet+' panels')
-    if(!state.run&&blocked(state)&&!document.body.classList.contains('following')){
+    if(!state.run&&blocked(state)){
       if(state.frameHeld)plc.show(true)
       else plc.recovery()
     }
@@ -343,6 +406,7 @@ function frame(now){
   }
   if(scene&&(dirty||state.run||scene.dirty())){
     scene.draw(state,Math.max(.001,delta));dirty=false;tours.align()
+    $('detail-back').hidden=state.shell||!scene.cam.detail
   }
   requestAnimationFrame(frame)
 }

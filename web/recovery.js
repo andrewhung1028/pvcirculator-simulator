@@ -26,8 +26,9 @@ export function yieldKg(i,plan,mass){
   const input=1611.66+11.36-(plan==='Premium'?0:outlets[0].weight)
   return mass*weight/input
 }
+export const thresholds=[75,90,100]
 export function level(kg,limit){
-  return kg>=limit?3:kg>=limit*.9?2:kg>=limit*.8?1:0
+  return thresholds.reduce((severity,pct)=>severity+Number(kg>=limit*pct/100),0)
 }
 // Display envelope for S04. A loose pile grows faster than parallel rails.
 // Height and weight are independent. No sensor data or machine controls.
@@ -82,6 +83,7 @@ export function collect(state,from,to){
   outlets.forEach(({station},i)=>{
     if(from>=station+1||to<station+1)return
     const kg=yieldKg(i,state.plan,state.mass)
+    if(i===6)state.glassSheets=(state.glassSheets||0)+1
     if(i===1)state.frameSets=(state.frameSets||0)+1
     // Hold any remainder at the outlet until a fresh container is in place.
     const load=state.bins[i]+kg
@@ -96,18 +98,26 @@ export function collect(state,from,to){
 
 export const byAGV=i=>i===1||i===6
 export function startExchange(state,i){
-  if(state.exchange>=0||!state.bins[i]||!present(i,state.plan))return false
+  if(state.delivery||state.exchange>=0||!state.bins[i]||!present(i,state.plan))return false
   Object.assign(state,{run:false,stepping:false,draining:false,exchange:i,progress:0})
   return true
 }
 export function advanceExchange(state,dt){
   if(!(state.exchange>=0))return
-  state.progress=Math.min(1,state.progress+dt/(byAGV(state.exchange)?8:10))
+  if(state.exchange===6){
+    // 40 s for pallet exchange, then 35.37 s for the independent lift.
+    const prev=state.progress<.9?state.progress*40/.9:40+(state.progress-.9)*353.7
+    const next=Math.min(75.37,prev+dt)
+    state.progress=next>=75.37?1:next<40?next*.9/40:.9+(next-40)/353.7
+    if(state.batch)state.elapsed+=Math.round(next*100)-Math.round(prev*100)
+  }else state.progress=Math.min(1,state.progress+dt/(byAGV(state.exchange)?8:10))
   if(state.progress<1)return
   const i=state.exchange,load=state.bins[i]
   state.bins[i]=Math.min(state.pending?.[i]||0,outlets[i].limit)
   if(state.pending)state.pending[i]-=state.bins[i]
   if(i===1)Object.assign(state,emptyCart())
+  if(i===6)Object.assign(state,{glassReady:true,glassSheets:0})
+  state.resumeRequired=!!state.batch||state.time>0&&state.time<7
   state.exchange=-1
   state.progress=0
   return {i,load}

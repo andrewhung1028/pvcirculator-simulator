@@ -1,3 +1,5 @@
+import {timingLength,timing} from './timing.js'
+import {actionAt} from './sequence.js'
 import {bindModel} from './recipe.js'
 import {modelName} from './models.js'
 import {$,icon,show as openDialog,dialog} from './ui.js'
@@ -6,7 +8,6 @@ import {outlets,lights,blocked,frameCart,yieldKg} from './recovery.js'
 import {available,phase,stops,palletView,panelTimes,beginBatch,palletSize} from './process.js'
 
 const number=i=>String(i+1).padStart(2,'0')
-const activity=['Feeding panel','Measuring panel','Removing junction box','Removing frame','Removing backsheet','Separating cell layer','Unloading glass']
 
 // This console is a second view of the public playback state. No device,
 // engineering or network interface is needed for any of the controls.
@@ -16,13 +17,13 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   const log=$('hmi-events')
   const rows=stops.map((s,i)=>{
     const button=document.createElement('button')
-    button.innerHTML='<span>'+number(i)+'</span><b>'+s.short+'</b><em></em>'+icon('next',15)+'<small></small><i></i>'
+    button.innerHTML='<span>'+number(i)+'</span><b>'+s.short+'</b><em></em>'+icon('next',15)+'<span class="process-step"></span><small></small>'
     const detail=button.querySelector('small')
     detail.className='station-detail'
-    outlets.forEach(({station,name,limit},k)=>{
+    outlets.forEach(({station},k)=>{
       if(station!==i)return
       const label=['Junction box bag','Frame cart','Cyclone','Filter','Cyclone · Cell powder','Filter · EVA & copper','Glass pallet'][k]
-      detail.innerHTML+='<span data-load="'+k+'"><span>'+label+'</span><strong></strong><progress max="'+limit+'" aria-label="'+name+'"></progress></span>'
+      detail.innerHTML+='<span data-load="'+k+'"><span>'+label+'</span><strong></strong></span>'
     })
     button.title='View '+s.title
     button.onclick=()=>state.focus===i?overview():select(i)
@@ -83,6 +84,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
           <label>Panels per batch<input type="number" required min="1" id="feed-qty" value="${quantity}"></label>
           <label>kg per panel<input type="number" required min="0.1" max="1000" step="any" id="feed-mass" value="${state.mass}"></label>
         </div>
+        <p id="timing-info"></p>
         <div id="feed-check" role="status"></div>
         <label>Feed mode<select id="feed-mode">
           <option value="manual">Manual · Start each panel</option>
@@ -99,6 +101,9 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const valid=form.checkValidity()&&Number.isSafeInteger(qty)
       const oversized=yieldKg(1,state.plan,kg)>outlets[1].limit
       const pass=ready&&valid&&total<=1000&&!oversized
+      const length=model()?.length,mm=timingLength(length)
+      const note=length&&mm===Math.round(length)?'Length-based estimate':'Reference timing'
+      $('timing-info').textContent=note+' · '+mm+' mm · First sheet '+(timing(state.plan,mm).total/100).toFixed(2)+' s'
       const result=$('feed-check')
       result.textContent=(!valid?'Enter a positive whole number and a valid weight':
         oversized?'One frame set exceeds the cart limit':
@@ -122,6 +127,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       e.preventDefault()
       if(!validate())return
       selectedModel=model()
+      state.lengthMm=timingLength(selectedModel?.length)
       quantity=$('feed-qty').valueAsNumber
       state.mass=$('feed-mass').valueAsNumber
       state.loop=$('feed-mode').value==='auto'
@@ -129,7 +135,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       dialog.close()
       if(start){
         beginBatch(state,quantity)
-        Object.assign(state,{time:0,stepping:false,run:state.loop})
+        Object.assign(state,{time:0,stepping:false,run:false})
         event('Check passed · '+(state.loop?'Automatic':'Manual')+' feed')
         if(state.focus===0)refresh()
         else overview()
@@ -139,14 +145,16 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   $('hmi-recipe').onclick=()=>recipe(false)
   $('hmi-help').onclick=()=>openDialog('Virtual PLC guide',`<div class="stack">
     <p><b>Start</b> checks the simulated pallet. Confirm the recipe, then choose manual or automatic feed. In manual mode press <b>Feed</b> for each panel.</p>
+    <p>Each new pallet arrives by AGV. The line waits for <b>Resume</b> before feeding the first panel. Subsequent panels follow the selected feed mode.</p>
     <p><b>Pause</b> holds the line. <b>Step</b> finishes one station. Select any station to focus its camera.</p>
     <p>Hold <b>Stop</b> for one second to finish all panels already in the line. <b>Reset</b> immediately clears the batch and counter.</p>
-    <p><b>Recovery</b> shows estimated kg for each receiver. Practice adds a starting load. Yellow at 80% means prepare a replacement, orange at 90% requests a change and red at 100% holds playback. Change the full container, then press Resume.</p>
-    <p><b>04 Frame</b> checks both the estimated pile height and cart weight. Level frames to reduce the height without removing weight. If the next set still will not fit, change the cart by AGV. Press Resume after a hold.</p>
+    <p><b>Recovery</b> shows estimated kg for each receiver. Practice adds a starting load. Yellow at 75% means prepare a replacement, orange at 90% requests a change and red at 100% holds playback. For junction box and milling bags, choose Change. The operator takes the bag away on a powered pallet truck. Press Resume when the new bag is in place.</p>
+    <p><b>04 Frame</b> checks both the estimated pile height and cart weight. Level frames to reduce the height without removing weight. If leveling cannot make room, the system calls an AGV automatically. Glass pallets are also exchanged automatically. Press Resume after a hold.</p>
     <p>These demo thresholds and weight splits are illustrative. Change pauses the line. The AGV exchanges the frame cart and glass pallet. An operator uses an electric pallet truck to change bags. The total is preserved. Reset clears all weights.</p>
+    <p>Run time follows simulated production seconds. First sheet includes pallet delivery. Last interval measures the time between successive outputs. Parallel stations can work on different panels. User pauses are excluded.</p>
     <p>The bottom timeline is for quick previews outside a batch. All readings are simulated.</p></div>`)
   $('hmi-run').onclick=()=>{
-    if(!state.batch&&!state.run&&(state.time===0||state.time===7))recipe(true)
+    if(!state.resumeRequired&&!state.batch&&!state.run&&(state.time===0||state.time===7))recipe(true)
     else play()
   }
   const stop=$('hmi-stop')
@@ -209,48 +217,54 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     const feed=palletView(state),empty=state.pallet&&feed.empty
     const colors=material.update(empty)
     const cart=frameCart(state)
-    const changing=state.exchange>=0,danger=blocked(state)||changing
+    const changing=state.exchange>=0,danger=blocked(state)||changing||state.delivery
     const current=phase(time,plan)
     const times=panelTimes(state)
     const active=times.map(t=>phase(t,plan))
     const fed=state.pallet?state.pallet-feed.remaining:0
     if(fed!==previousFeed&&fed)event('Fed '+(state.baseCount+fed)+' / '+(batch||feed.size)+' · '+feed.remaining+' left on pallet')
     previousFeed=fed
-    const waiting=batch&&!run&&time===0&&!loop
-    const status=changing?'Changing':cart.held?'Held':danger?'Danger':draining?'Stopping':waiting?'Ready':run?(step?'Stepping':'Running'):time===7?'Complete':time>0?'Paused':'Ready'
+    const waiting=batch&&!run&&time===0&&!loop&&!state.delivery&&!state.resumeRequired
+    const status=state.delivery?'Loading':changing?'Changing':cart.held?'Held':danger?'Danger':draining?'Stopping':state.resumeRequired?'Paused':waiting?'Ready':run?(step?'Stepping':'Running'):time===7?'Complete':time>0?'Paused':'Ready'
     const mode=modelName(state)
     if(mode!==lastMode)event(mode+' selected')
     if(speed!==lastSpeed)event('Speed set to '+speed+'×')
     if(loop!==lastLoop)event('Continuous feed '+(loop?'on':'off'))
-    if(count>lastCount)event('Panel '+count+' completed')
+    if(count>lastCount)event('Panel '+count+' completed · '+((state.interval||state.firstExit)/100).toFixed(2)+' s'+(state.interval?' since previous':' to first sheet'))
     if(status!==previous||current!==previousPhase||count!==lastCount){
       if(status!=='Complete')event(status+' · '+number(current)+' '+stops[current].short)
     }
     lastSpeed=speed;lastLoop=loop;lastMode=mode
     previousPhase=current;previous=status;lastCount=count
     if(panel.hidden){lastDisplay=null;return}
-    const operation=current===0&&time<23/48?(time<16/48?'AGV delivering pallet':'AGV withdrawing'):activity[current]
-    active.forEach((station,i)=>rows[station].style.setProperty('--progress',Math.min(1,times[i]-station)*100+'%'))
-    const display=[status,mode,count,focus,current,speed,loop,batch,mass,quantity,operation,fed,empty,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
+    const descriptions=times.map((t,k)=>actionAt(active[k],t,plan))
+    const selected=focus>=0?active.indexOf(focus):-1
+    const follow=selected<0?0:selected
+    const operation=number(active[follow])+' · '+descriptions[follow]
+    const seconds=Math.floor(state.elapsed/100)
+    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,batch,mass,quantity,operation,...descriptions,state.resumeRequired,fed,empty,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
     if(display===lastDisplay&&visiblePhase!==-1)return
     lastDisplay=display
     const badge=$('hmi-status'),start=$('hmi-run')
     badge.dataset.level=Math.max(...colors)
     if(badge.textContent!==status)badge.textContent=status
     badge.classList.toggle('held',status==='Paused')
-    const label=waiting?'Feed':run?'Pause':time>0&&time<7?'Resume':'Start'
+    const label=state.delivery?'Loading':changing?'Changing':state.resumeRequired?'Resume':waiting?'Feed':run?'Pause':time>0&&time<7?'Resume':'Start'
     start.disabled=draining||danger
-    stop.disabled=danger||draining||!batch&&!run&&(time===0||time===7)
+    stop.disabled=danger||draining||state.resumeRequired||!batch&&!run&&(time===0||time===7)
     $('hmi-recipe').disabled=!!batch||run||danger
-    $('hmi-loop').disabled=draining||changing
+    $('hmi-loop').disabled=draining||changing||state.delivery
     $('feed-label').textContent=loop?'Auto feed':'Manual feed'
     $('hmi-auto').textContent=draining?'STOPPING':loop?(batch?'ON':'READY'):'OFF'
     $('hmi-auto').classList.toggle('enabled',loop&&!draining)
     if(start.textContent!==label)start.innerHTML=icon(run?'pause':'play',16)+label
-    $('hmi-step').disabled=danger||run||time===7
+    $('hmi-step').disabled=danger||run||time===7||state.resumeRequired
     $('hmi-loop').checked=loop
     if(Number($('hmi-speed').value)!==speed)$('hmi-speed').value=String(speed)
-    for(const [id,value] of [['clock',$('elapsed').textContent],['end','/ '+$('duration').textContent],['count',batch?count+' / '+batch:String(count)]]){
+    const runClock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+    const secondsLabel=cs=>(cs/100).toFixed(2)+' s'
+    $('hmi-first-label').textContent=state.firstExit?'First sheet':'First est.'
+    for(const [id,value] of [['clock',runClock],['first',secondsLabel(state.firstExit||timing(plan,state.lengthMm).total)],['gap',state.interval?secondsLabel(state.interval):'—'],['count',batch?count+' / '+batch:String(count)]]){
       const out=$('hmi-'+id)
       if(out.textContent!==value)out.textContent=value
     }
@@ -274,9 +288,16 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       }
       const field=row.querySelector('em')
       if(field.textContent!==text)field.textContent=text
-      row.style.setProperty('--progress',done?'100%':active?(times[slot]-i)*100+'%':'0%')
+      const cue=row.querySelector('.process-step')
+      const servicing=changing&&outlets[state.exchange].station===i
+      const instruction=servicing?(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
+        i===3&&cart.held?(cart.canLevel?'Level frames to continue':'Waiting for AGV'):
+        colors[i]===3?(i===6?'Waiting for AGV':'Change the full bag in Recovery'):
+        active&&(!waiting&&(time>0||run||state.delivery))?descriptions[slot]:i===6&&state.glassSheets?state.glassSheets+' sheets on pallet':''
+      cue.hidden=!instruction
+      if(cue.textContent!==instruction)cue.textContent=instruction
     })
-    const target=cart.action?3:current
+    const target=changing?outlets[state.exchange].station:cart.held?3:active[follow]
     if($('hmi-stations').hidden)visiblePhase=target
     if(visiblePhase!==target){
       visiblePhase=target
@@ -285,16 +306,14 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       if(top<0||top+rows[target].offsetHeight>list.clientHeight)list.scrollTop+=top
     }
     let hint='Press Start to check the line'
-    if(changing)hint='Changing '+outlets[state.exchange].name
-    else if(cart.held)hint='04 · Frame cart on hold · '+cart.kg.toFixed(2)+' kg'
-    else if(danger)hint='Danger · Change full container in Recovery'
-    else if(draining)hint='Finishing panels in the line'
-    else if(empty)hint=batch&&state.baseCount+state.pallet<batch?'Pallet empty · Next pallet after outfeed':'Pallet empty · '+count+' completed'
+    if(state.delivery)hint=operation
+    else if(changing)hint=([1,6].includes(state.exchange)?'AGV':'Operator')+' · Changing '+outlets[state.exchange].name
+    else if(cart.held)hint=cart.canLevel?'04 · Level the frames to continue':'04 · Waiting for an empty cart'
+    else if(danger)hint='Full bag · Choose Change in Recovery'
+    else if(state.resumeRequired)hint='Service complete · Press Resume'
     else if(waiting)hint='Press Feed for the next panel'
-    else if(batch)hint='Pallet '+(1+state.baseCount/palletSize)+' · '+feed.remaining+' left · '+times.length+' in process'
-    else if(run)hint=operation+(step?' · Step':'')
     else if(time===7)hint='Complete · Start a new batch'
-    else if(time>0)hint='Resume or step one station'
+    else if(run||time>0)hint=operation
     if($('hmi-hint').textContent!==hint)$('hmi-hint').textContent=hint
   }
   return {update,event,show,recovery,quantity:()=>quantity,init(){

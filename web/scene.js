@@ -1,5 +1,7 @@
 import {changeover,motion} from './changeover.js'
-import {separator} from './separation.js'
+import {barrelX,separator} from './separation.js'
+import {railPose,sampleTime,separationTimes,outfeedPose,glassPitch} from './sequence.js'
+import {stackHeight} from './recovery.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {createAGV,placeAGV} from './agv.js'
@@ -9,7 +11,12 @@ import {finish} from './finish.js'
 import {projectX,available,stops,panelTimes,palletView,palletLift,palletSize} from './process.js'
 
 // Raise the sampling rate for stills without reallocating on each animation tick.
-export function resolution(w,h,dpr,still,maxSide){
+export function resolution(w,h,dpr,still,maxSide,process=false){
+  if(process){
+    const small=w<720, pixels=small?(still?4200000:2800000):(still?13200000:8400000)
+    const width=small?(still?1600:1120):(still?5120:3840)
+    return Math.min(still?4:3,Math.max(dpr,width/w,still?2.4:2),Math.sqrt(pixels/(w*h)),maxSide/Math.max(w,h))
+  }
   const phone=w<720
   const budget=still?(phone?3500000:9200000):4500000
   const target=still?Math.min(phone?3.2:4,Math.max(dpr,2.35,3840/w)):Math.min(2.35,Math.max(dpr,1.6))
@@ -90,6 +97,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   shadow(0,0,3.05,2.1,stockShade)
   for(const x of [2.9,6.1])shadow(x,2.15,3.48,1.39,layers[2].group);
   for(const [surfaceIndex,[kind,keys,coords,indices]] of batches.entries()){
+    if(kind===2)continue // use the detailed collector meshes below
     const points=new Float32Array(coords.length);
     for(let j=0;j<coords.length;j++)points[j]=(j<3?0:points[j-3])+coords[j];
     const n=indices.length/4*9,pos=new Float32Array(n),rgb=new Float32Array(n);
@@ -135,7 +143,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   function sheet(){
     const panel=new T.Group(),frame=new T.Group()
     line.add(panel);panel.add(frame);panel.name='sheet';frame.name='frame'
-    part(panel,0x80c9d4,0,.004,0,1.62,.008,.98)
+    const glass=part(panel,0x80c9d4,0,.004,0,1.62,.008,.98)
     const back=part(panel,0xe9edeb,0,.016,0,1.61,.004,.978)
     const cells=part(panel,0x265485,0,.011,0,1.61,.005,.978)
     const box=part(panel,0x132029,.50,.046,0,.17,.057,.135)
@@ -143,7 +151,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const rails=[]
     for(const side of [-1,1])rails.push(part(frame,0xf0ab37,side*.803,.02,0,.024,.04,.99))
     for(const side of [1,-1])rails.push(part(frame,0xf0ab37,0,.02,side*.488,1.63,.04,.019))
-    return {panel,frame,back,cells,box,rails}
+    return {panel,frame,back,cells,box,rails,glass}
   }
   const sheets=[sheet()]
   const agv=createAGV()
@@ -152,8 +160,17 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const index=Math.floor(at),a=track[index],b=track[index+1]||a
     return j=>a[j]+((b[j]??a[j])-a[j])*(at-index)
   }
+  // Select the original linkage pose at the requested deck height.
+  const liftKeys=moving.find(([obj])=>obj.userData.surfaceIndex===132)[1]
+  function liftTime(height){
+    const y=liftKeys[0].pos.y+height
+    const i=liftKeys.findIndex(k=>k.t>=277&&k.pos.y>=y)
+    if(i<0)return 288
+    const a=liftKeys[i-1],b=liftKeys[i]
+    return a.t+(y-a.pos.y)/(b.pos.y-a.pos.y)
+  }
   function animate(state){
-    const times=panelTimes(state),feed=palletView(state)
+    const times=panelTimes(state).map(sampleTime),feed=palletView(state)
     const lift=palletLift(feed),atFeed=feed.time*frames
     placeAGV(agv,vehicleKeys,grid,atFeed)
     const stockAt=sample(atFeed)
@@ -164,7 +181,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     stock.visible=feed.index+1<feed.size
     stack.forEach((obj,j)=>obj.visible=j<feed.size-feed.index-1)
     let deck=.045
-    const lower=state.time>=7?1:state.exchange===6?motion(state.progress).lower:0
+    const lower=state.exchange===6?(state.progress<.5?motion(state.progress).lower:1-T.MathUtils.smoothstep(state.progress,.9,1)):0
+    const sheetCount=state.exchange===6&&state.progress>=.5?0:state.glassSheets
+    const {height,incoming}=outfeedPose(times[0]*frames,sheetCount,lower,state.glassReady||state.exchange===6)
+    const receiving=liftTime(height)
     // Match each animated component to the sheet nearest its work interval.
     // The carrier, lift table and scissor assembly always follow S01.
     for(const [obj,keys] of moving){
@@ -172,7 +192,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       const inlet=id<=5||id>=133&&id<=136
       const middle=(keys[1].t+keys.at(-2).t)/2
       let at=inlet?atFeed:times.reduce((best,t)=>Math.abs(t*frames-middle)<Math.abs(best-middle)?t*frames:best,times[0]*frames)
-      if((id===132||id>=137&&id<=143)&&at>276)at+=(276-at)*lower
+      if(id===132||id>=137&&id<=143)at=receiving
       const transfer=current!=='Premium'&&at>=frames&&at<2*frames
       if(transfer&&obj.userData.measurement){
         obj.visible=false
@@ -204,15 +224,16 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     while(sheets.length<times.length)sheets.push(sheet())
     sheets.forEach((s,i)=>{
       s.panel.visible=i<times.length&&!feed.idle&&times[i]<7
-      if(s.panel.visible)moveSheet(s,times[i],i===times.length-1&&times[i]<.7?lift-offset:0)
+      if(s.panel.visible)moveSheet(s,times[i],i===times.length-1&&times[i]<.7?lift-offset:0,stackHeight(state.frameSets,state.frameLeveled)/1000,incoming)
     })
-    filter(state)
-    return swap(state,deck)
+    return swap(state,deck,sheetCount)
   }
-  function moveSheet({panel,frame,box,rails,back,cells},time,yOffset){
+  function moveSheet({panel,frame,box,rails,back,cells,glass},time,yOffset,cartHeight,incoming){
     const at=time*frames,val=sample(at)
     panel.position.set(val(0),val(1),val(2)).divideScalar(grid)
-    panel.position.y+=yOffset
+    panel.position.y+=yOffset-(at>=300?incoming*glassPitch:0)
+    glass.scale.y=T.MathUtils.lerp(.008,glassPitch,T.MathUtils.smoothstep(at,276,288))
+    glass.position.y=glass.scale.y/2
     const loose=track[Math.floor(at)].length>10
     box.visible=current==='Premium'&&(val(3)<100||loose)
     if(loose){
@@ -223,13 +244,19 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       panel.position.x=projectX(panel.position.x,current)
       if(time>=1&&time<2)panel.position.x=T.MathUtils.lerp(-5.95,projectX(-.45,current),time-1)
     }
-    frame.visible=val(4)<100;
+    // The head returns before the junction box drops into its own bag.
+    if(current==='Premium'&&at>=127&&at<144){
+      box.visible=true
+      const drop=T.MathUtils.smoothstep(at,138,144)
+      box.position.set(-310/grid+.23*drop,87/grid+.036-drop*drop*1.02,.04+.1*drop).sub(panel.position)
+    }
+    frame.visible=at<192
     rails.forEach((obj,i)=>{
-      const t=clamp(val(4)/25-i,0,1);
-      obj.visible=t<1;
-      if(i<2)obj.position.x=(i?1:-1)*(.803+.21*t);
-      else obj.position.z=(i===2?1:-1)*(.488+.21*t);
-    });
+      const pose=railPose(i,at,cartHeight)
+      obj.rotation.y=pose.yaw
+      obj.position.set(pose.x,at<159?.02:pose.y-panel.position.y,pose.z)
+      if(at>=159)obj.position.x+=projectX(-.45,current)-panel.position.x
+    })
     for(const [obj,j] of [[back,5],[cells,6]]){
       const cut=current==='Economic'&&j===6?0:val(j)/100;obj.visible=cut<1;obj.scale.x=1.61*(1-cut);obj.position.x=-.805*cut;
     }
@@ -245,10 +272,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     part(option,0x42515d,x,1.16,0,1.41,.75,1.9)
   }
   shadow(0,0,6.3,2.6,option)
-  finish(layers[3].group,surfaces,geometry)
+  finish(layers[3].group,surfaces,geometry,layers[2].group)
   const arrangeBags=receivers(line)
   const swap=changeover(line,geometry[0].obj,arrangeBags.groups,part,shadow)
-  const filter=separator(layers[2].group,geometry[144].obj)
+  const filter=separator(layers[2].group)
   let current='Premium'
   function configure(plan){
     if(plan===current)return
@@ -276,7 +303,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     })
   }
   const pointers=new Map()
-  const base={yaw:-.29,pitch:.395,zoom:1,panX:0,panY:0,view:'orbit'}
+  const base={yaw:-.29,pitch:.395,zoom:1,panX:0,panY:0,view:'orbit',detail:false,dx:0,dy:0,dz:0,flowPaused:matchMedia('(prefers-reduced-motion: reduce)').matches}
   const cam={...base}
   let dirty=true,tween=true,dist=0,stageW=0,stageH=0
   function view(name='orbit',shell=false,focus=-1){
@@ -285,6 +312,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     if(name==='front'){yaw=0;pitch=.125}
     if(name==='station'){yaw=focus===0?-.62:-.38;pitch=focus===0?.31:.46}
     if(name==='orbit'&&container.clientWidth<720){yaw=-1.03;pitch=.73}
+    if(name==='filter'){yaw=-.42;pitch=.39}
     if(name==='bags'){yaw=focus===2?.11:-.32;pitch=focus===2?.09:.31}
     if(shell&&name!=='station'&&name!=='bags'){
       const [x,y,z]=({operator:[-.55,.28,1],service:[.36,.21,-1],orbit:[.32,.69,1],top:[0,1,.0001],front:[0,.0001,1]})[name]
@@ -295,10 +323,34 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     dirty=tween=true
   }
   view()
-  function zoom(factor){cam.zoom=clamp(cam.zoom*factor,.38,6);dirty=true}
+  let processMode=false,previewTime=0
+  function zoom(factor){cam.zoom=clamp(cam.zoom*factor,.38,processMode?12:6);dirty=true}
+  // Pivot on the actual surface under the pointer, looking through the
+  // transparent frame. Repeated picks move the focus to the next part.
+  function inspect(e){
+    if(!processMode||document.body.classList.contains('following'))return
+    const r=canvas.getBoundingClientRect(),ray=new T.Raycaster(),targets=[]
+    ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera)
+    line.traverseVisible(mesh=>{
+      if(mesh.isMesh&&!mesh.material.transparent&&mesh.layers.test(camera.layers))targets.push(mesh)
+    })
+    const hit=ray.intersectObjects(targets,false)[0]
+    if(!hit)return
+    const {x:dx,y:dy,z:dz}=hit.point
+    Object.assign(cam,{detail:true,dx,dy,dz,panX:0,panY:0,zoom:cam.detail?Math.min(6,cam.zoom*1.5):1,yaw,pitch})
+    dirty=true
+  }
+  canvas.ondblclick=e=>{if(!e.sourceCapabilities?.firesTouchEvents)inspect(e)}
+  let touchStart,tap
+  canvas.addEventListener('pointerup',e=>{
+    if(e.pointerType!=='touch'||!touchStart||Math.hypot(e.x-touchStart.x,e.y-touchStart.y)>8)return
+    if(tap&&e.timeStamp-tap.timeStamp<350&&Math.hypot(e.x-tap.x,e.y-tap.y)<28){inspect(e);tap=null}
+    else tap=e
+  })
   const pinch=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
   canvas.addEventListener('pointerdown',e=>{
     canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e)
+    touchStart=pointers.size===1?e:null
     if(pointers.size===2)dist=pinch()
   })
   canvas.addEventListener('pointermove',e=>{
@@ -313,7 +365,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }else{
       cam.yaw-=(e.x-last.x)*.007
       cam.pitch=clamp(cam.pitch+(e.y-last.y)*.006,.04,1.569)
-      if(cam.view!=='bags')cam.view='custom'
+      if(!['bags','filter'].includes(cam.view))cam.view='custom'
     }
     dirty=true
   })
@@ -329,7 +381,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const {focus,time,shell,plan,plus,run}=state
     const w=container.clientWidth,h=container.clientHeight
     if(!w||!h)return
-    stageW=w;stageH=h
+    stageW=w;stageH=h;processMode=!shell
     container.classList.toggle('studio',shell)
     processLights.visible=floor.visible=shadowMaterial.visible=!shell
     ground.material.opacity=shell?.18:.135
@@ -363,10 +415,19 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
         extent.set(1.09,.62,.6)
       }
     }
-    const filtering=cam.view==='filter'&&focus===4&&!shell
+    const filtering=cam.view==='filter'&&[4,5].includes(focus)&&!shell&&!changing
+    const preview=filtering&&!run&&!state.batch&&!state.draining
+    const flowing=preview&&!cam.flowPaused
+    if(flowing)previewTime+=dt
+    if(!shell)filter(plan,separationTimes(panelTimes(state)),preview?focus:-1,previewTime,filtering?focus:-1)
     if(filtering){
-      target.set(x(1.85),1.82,2.04)
-      extent.set(.46,1.04,.43)
+      target.set(x(barrelX(focus)),1.8,2.04)
+      extent.set(.32,.96,.26)
+    }
+    const detail=cam.detail&&!shell&&!changing
+    if(detail){
+      target.set(cam.dx,cam.dy,cam.dz)
+      extent.set(.25,.24,.22)
     }
     if(changing){
       target.set(changing.x,.96,changing.z+1.08)
@@ -375,7 +436,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const full=shell&&!close&&!changing
     const side=cam.view==='operator'||cam.view==='service'
     camera.fov=full?(side?24:35):19
-    camera.near=shell?.05:.25
+    camera.near=shell?.05:detail?.008:.04
     if(full){
       const shift=(x(plus?15.85:9.96)-9.96)/2
       target.set(.08+shift,1.44649,2.18375)
@@ -383,9 +444,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     const k=full||distance===0||matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*9)
     center.lerp(target,k)
-    const targetYaw=changing?(changing.agv?.91:-.76):filtering?-.27:cam.view==='station'&&focus===6?.57:cam.yaw
+    const targetYaw=changing?(changing.agv?.91:-.76):!detail&&cam.view==='station'&&focus===6?.57:cam.yaw
     yaw+=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw))*k
-    const targetPitch=changing?.33:filtering?.14:cam.view==='station'&&[4,5].includes(focus)?.68:cam.pitch
+    const targetPitch=changing?.33:!detail&&cam.view==='station'&&[4,5].includes(focus)?.68:cam.pitch
     pitch+=(targetPitch-pitch)*k
     const eye=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
     const right=V(0,1,0).cross(eye).normalize(),up=eye.clone().cross(right)
@@ -395,7 +456,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const consoleOpen=innerWidth<1024&&document.body.matches('.with-plc,.with-booking')
     const toolsWidth=bags&&!mobile&&!consoleOpen?Math.min(.1,84/w):0
     const areaW=changing?1:consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
-    const areaH=changing?.77:consoleOpen&&close?.75:close&&mobile?(bags?.32:.47):1
+    const areaH=changing?.77:consoleOpen&&close?.75:close&&mobile?(bags?.32:filtering?.364:.47):1
     for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
       const v=V(a*extent.x,b*extent.y,c*extent.z)
       fit=Math.max(fit,v.dot(eye)+Math.max(Math.abs(v.dot(right))/(camera.aspect*areaW),Math.abs(v.dot(up))/areaH)/half)
@@ -404,7 +465,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     distance+=(wanted-distance)*k
     camera.far=shell?Math.max(140,distance*3):320
     const ox=changing?0:consoleOpen&&close?0:bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
-    const oy=changing?-.032:consoleOpen&&close?0:bags&&mobile?.255:full?0:close&&mobile?.24:mobile?.025:.038
+    const oy=changing?-.032:consoleOpen&&close?0:bags&&mobile?.255:filtering&&mobile?.286:full?0:close&&mobile?.24:mobile?.025:.038
     offsetX+=(ox-offsetX)*k;offsetY+=(oy-offsetY)*k
     Object.assign(projection,{w:distance*2*half*camera.aspect,h:distance*2*half,cx:.5+offsetX-cam.panX,cy:.5-offsetY+cam.panY})
     const aim=center.clone().addScaledVector(right,(changing?0:cam.panX)*distance*2*half*camera.aspect).addScaledVector(up,(changing?0:cam.panY)*distance*2*half)
@@ -412,11 +473,22 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     camera.lookAt(aim)
     camera.setViewOffset(w,h,-offsetX*w,offsetY*h,w,h)
     camera.updateMatrixWorld(true)
+    // Project both callouts from their parts so they follow the orbit.
+    for(const [id,xx,yy,zz] of [['mesh-tag',-.177,2.23,.076],['baffle-tag',.012,1.37,.074]]){
+      const tag=document.getElementById(id)
+      const show=filtering&&!detail&&!mobile&&!consoleOpen&&w>=870&&cam.zoom<=1.4
+      tag.hidden=!show
+      if(!show)continue
+      const p=V(x(barrelX(focus)+xx),yy,2.04+zz).project(camera)
+      const left=(p.x+1)*w/2,top=(1-p.y)*h/2
+      tag.hidden=left<Math.min(375,w*.36)+180||left>w-30||top<30||top>h-48||p.z>1
+      tag.style.transform='translate('+left+'px,'+top+'px)'
+    }
     const placed=[]
     const mode=document.getElementById('mode')
     const rightEdge=mode.offsetLeft-23,belowMode=mode.offsetTop+mode.offsetHeight+24
     pins.forEach((pin,i)=>{
-      if(close||!available(i,plan)){pin.hidden=true;return}
+      if(close||detail||!available(i,plan)){pin.hidden=true;return}
       const [px,py,pz]=stops[i].pin
       const p=V(x(px),py,pz).project(camera)
       let left=(p.x+1)*w/2,top=(1-p.y)*h/2
@@ -439,12 +511,12 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       placed.push([left,top+stem])
     })
     tween=center.distanceTo(target)>.002||Math.abs(distance-wanted)>.002||Math.abs(Math.sin((yaw-targetYaw)/2))>.0005||Math.abs(pitch-targetPitch)>.001||Math.abs(offsetX-ox)+Math.abs(offsetY-oy)>.001
-    const still=shell&&!changing&&!tween&&!run&&!pointers.size
-    const ratio=resolution(w,h,devicePixelRatio||1,still,render.capabilities.maxTextureSize)
+    const still=!changing&&!tween&&!run&&!state.delivery&&!flowing&&!pointers.size
+    const ratio=resolution(w,h,devicePixelRatio||1,still,render.capabilities.maxTextureSize,!shell)
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))render.setDrawingBufferSize(w,h,ratio)
     render.render(stage,camera)
     if(still)shadeContacts(w,h)
-    dirty=false
+    dirty=flowing
   }
   return {projection,draw,view,zoom,dirty:()=>dirty||tween,cam,restore(value){
     if(value && Object.keys(base).every(key=>typeof value[key]===typeof base[key])){
