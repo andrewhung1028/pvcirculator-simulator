@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {receivers} from './receivers.js'
+import {studioReflection,contactPass} from './lighting.js'
 import {finish} from './finish.js'
 import {projectX,available,stops} from './process.js'
 
@@ -26,7 +27,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
   const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(render)
   const environment=pmrem.fromScene(studio,.04).texture
-  stage.environmentIntensity=.43
+  const reflection=studioReflection(pmrem)
+  const shadeContacts=contactPass(render,stage,camera)
   studio.dispose();pmrem.dispose()
   render.toneMapping=T.NeutralToneMapping;
   render.setClearColor(0,0);
@@ -34,24 +36,26 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   container.append(canvas);
   const processLights=new T.Group(),renderLights=new T.Group(),white=new T.Color(0xffffff)
   stage.add(processLights,renderLights)
-  renderLights.add(new T.HemisphereLight(0xeaf6ff,0x798b84,2.7))
-  for(const [x,y,z,c,intensity] of [[4,15,10,0xfffaf2,3.7],[-8,9,-9,0xe4f6ff,1.5]]){
+  renderLights.add(new T.HemisphereLight(0xeaf6ff,0x798b84,1.08))
+  for(const [x,y,z,c,intensity] of [[-7,14,8,0xfffaf2,2.68],[5,8,-10,0xe4f6ff,1.39]]){
     const light=new T.DirectionalLight(c,intensity)
     light.position.set(x,y,z)
     renderLights.add(light)
+    if(intensity>2)shadowKey(light)
   }
   processLights.add(new T.HemisphereLight(0xfffcf8,0x99aabd,.94));
   for(const [x,y,z,c,intensity] of [[-6,12,9,0xfffaf5,2.09],[7,7,-9,0xe2edff,1.22]]){
     const light=new T.DirectionalLight(c,intensity);light.position.set(x,y,z);processLights.add(light);
-    if(intensity>2){
-      render.shadowMap.enabled=true
-      render.shadowMap.type=T.PCFSoftShadowMap
-      light.castShadow=true
-      Object.assign(light.shadow.camera,{left:-14,right:14,bottom:-12,top:12,near:.5,far:44})
-      light.shadow.normalBias=.016
-      light.shadow.bias=-.00025
-      light.shadow.mapSize.set(2048,2048)
-    }
+    if(intensity>2)shadowKey(light,.016,-.00025)
+  }
+  function shadowKey(light,normalBias=.009,bias=-.00012){
+    render.shadowMap.enabled=true
+    render.shadowMap.type=T.PCFSoftShadowMap
+    light.castShadow=true
+    Object.assign(light.shadow.camera,{left:-14,right:14,bottom:-12,top:12,near:.5,far:44})
+    light.shadow.normalBias=normalBias
+    light.shadow.bias=bias
+    light.shadow.mapSize.set(2048,2048)
   }
   const ground=new T.Mesh(new T.PlaneGeometry(65,65),new T.ShadowMaterial({opacity:.135,color:0x1b3248}))
   ground.rotation.x=-Math.PI/2;ground.position.y=-.132;ground.receiveShadow=true;stage.add(ground)
@@ -266,10 +270,12 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     if(!w||!h)return
     stageW=w;stageH=h
     container.classList.toggle('studio',shell)
-    processLights.visible=ground.visible=floor.visible=shadowMaterial.visible=!shell
+    processLights.visible=floor.visible=shadowMaterial.visible=!shell
+    ground.material.opacity=shell?.18:.135
     renderLights.visible=layers[3].group.visible=shell
     layers[2].group.visible=!shell
-    stage.environment=shell?null:environment
+    stage.environment=shell?reflection:environment
+    stage.environmentIntensity=shell?.81:.43
     stage.background=shell?white:null
     render.toneMapping=shell?T.ACESFilmicToneMapping:T.NeutralToneMapping
     for(const {material} of layers){
@@ -372,6 +378,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const ratio=resolution(w,h,devicePixelRatio||1,still,render.capabilities.maxTextureSize)
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))render.setDrawingBufferSize(w,h,ratio)
     render.render(stage,camera)
+    if(still)shadeContacts(w,h)
     dirty=false
   }
   return {projection,draw,view,zoom,dirty:()=>dirty||tween,cam,restore(value){

@@ -65,3 +65,28 @@ test('collection sets follow each line configuration and retain an open mouth',a
     })
   }
 })
+
+test('Rendered preserves the enclosure finish and uses stainless collectors with painted cyclones',async()=>{
+  const {Group}=await import('three')
+  const {finish}=await import('../web/finish.js')
+  const {readFileSync}=await import('node:fs')
+  const {gunzipSync}=await import('node:zlib')
+  const batches=JSON.parse(gunzipSync(readFileSync(new URL('../web/static/line.gz',import.meta.url))))[5]
+  const parent=new Group(),geometry=[]
+  finish(parent,batches,geometry)
+  const surface=color=>geometry[1+batches.findIndex(([style])=>style[2]===color)].obj
+  const paint=surface(0xfcfcfb).material
+  assert.equal(paint.color.getHex(),0xfcfcfb)
+  assert.equal(paint.roughness,.52)
+  assert.equal(paint.metalness,.055)
+  const jacket=surface(0x8eb6c4).material
+  assert.equal(jacket.transparent,false)
+  assert.ok(jacket.metalness>.85&&jacket.roughness<.3)
+  const cabinet=surface(0xd9e2e6).material
+  assert.equal(surface(0xf2f5f6).material,cabinet)
+  assert.ok(cabinet.metalness<.4&&cabinet.roughness>jacket.roughness)
+  assert.equal(cabinet.transparent,false)
+  const hose=surface(0x789eb1).geometry
+  assert.equal(hose.attributes.color.count,hose.attributes.position.count)
+  assert.ok(hose.attributes.position.array.every(Number.isFinite))
+})

@@ -1,8 +1,98 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+
+// Preserve the existing hose paths. Subdivide each axial strip so the spiral
+// reinforcement has a rounded silhouette and a recessed, darker trough.
+function corrugate(surface){
+  const {position,normal}=surface.attributes
+  const idx=surface.index.array
+  const pos=[],tint=[],tri=[]
+  const ring=16,strip=6*ring,steps=96
+  if(idx.length%(strip*steps)!==0)return false
+  const a=new T.Vector3(),b=new T.Vector3(),n=new T.Vector3(),m=new T.Vector3()
+  for(let start=0;start<idx.length;start+=strip*steps){
+    for(let row=0;row<=steps*2;row++){
+      const k=Math.min(steps-1,Math.floor(row/2)),t=row/2-k
+      const base=pos.length/3
+      for(let j=0;j<ring;j++){
+        const offset=start+k*strip+j*6
+        const i=idx[offset],next=idx[offset+1]
+        a.fromBufferAttribute(position,i).lerp(b.fromBufferAttribute(position,next),t)
+        n.fromBufferAttribute(normal,i).lerp(m.fromBufferAttribute(normal,next),t).normalize()
+        const ridge=.5+.5*Math.cos(Math.PI*(row*.5+2*j/ring))
+        a.addScaledVector(n,ridge*.004)
+        pos.push(a.x,a.y,a.z)
+        const v=.37+.63*ridge
+        tint.push(v,v,v)
+        const u=base+j,w=base+(j+1)%ring
+        if(row)tri.push(u-ring,u,w-ring,u,w,w-ring)
+      }
+    }
+  }
+  surface.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  surface.setAttribute('color',new T.Float32BufferAttribute(tint,3))
+  surface.deleteAttribute('normal')
+  surface.setIndex(tri)
+  surface.computeVertexNormals()
+  return true
+}
+
+// Only the straight stainless collectors receive polished retaining bands.
+function clamps(trim){
+  const parts=[]
+  const profile=[[.2,-.014],[.206,-.014],[.212,-.009],[.212,.009],[.206,.014],[.2,.014]]
+  for(const x of [1.85,5.015]){
+    for(const y of [1.012,1.804,2.23,2.554]){
+      const lathe=new T.LatheGeometry(profile.map(([u,v])=>new T.Vector2(u,v)),64)
+      parts.push(lathe.translate(x,y,2.04))
+    }
+  }
+  return new T.Mesh(mergeGeometries(parts),trim)
+}
+
+// Fine circumferential brushing fades into satin at a distance through
+// mip filtering. The lower part of the jacket sees less overhead light.
+function brushed(){
+  const w=128,h=2048,bytes=new Uint8Array(w*h*4)
+  let seed=1923
+  const noise=()=>((seed=seed*16807%2147483647)/2147483647-.5)
+  for(let y=0;y<h;y++){
+    const band=noise()*24,light=.65+.35*T.MathUtils.smoothstep(y/h,.24,.88)
+    for(let x=0;x<w;x++){
+      const offset=(y*w+x)*4
+      const value=(226+band+noise()*16)*light
+      bytes.fill(value,offset,offset+3)
+      bytes[offset+3]=255
+    }
+  }
+  const map=new T.DataTexture(bytes,w,h)
+  map.wrapS=T.RepeatWrapping
+  map.generateMipmaps=true
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.magFilter=T.LinearFilter
+  map.anisotropy=4
+  map.needsUpdate=true
+  return map
+}
 
 // Fused, material-batched presentation surfaces. Keep the original normals on
 // folded sheet edges and glazing instead of smoothing across adjacent panels.
 export function finish(parent,batches,geometry){
+  const steel=new T.MeshStandardMaterial({color:0xb4bcc2,metalness:.93,roughness:.216,map:brushed()})
+  const trim=new T.MeshStandardMaterial({color:0x919ba3,metalness:.93,roughness:.165})
+  // One shared powder coat for the cabinet, cyclone, cone and lower receiver.
+  const enamel=new T.MeshStandardMaterial({color:0xeff1f0,metalness:.22,roughness:.36})
+  function mount(obj){
+    if(obj.material===steel){
+      const pos=obj.geometry.attributes.position,uv=[]
+      for(let j=0;j<pos.count;j++)uv.push(2*(pos.getX(j)+pos.getZ(j)),pos.getY(j)/3)
+      obj.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    }
+    obj.castShadow=obj.receiveShadow=!obj.material.transparent
+    parent.add(obj)
+    geometry.push({obj,pos:obj.geometry.attributes.position.array.slice(),pivot:new T.Vector3(),fixed:true})
+  }
+  mount(clamps(trim))
   for(const [style,data,indices] of batches){
     const [layer,basic,color,metalness,roughness,opacity,side,depthWrite,toneMapped,emissive,emissiveIntensity]=style
     const pos=new Float32Array(data.length/2),normal=new Float32Array(pos.length)
@@ -17,11 +107,26 @@ export function finish(parent,batches,geometry){
     surface.setAttribute('normal',new T.BufferAttribute(normal,3))
     surface.setIndex(indices)
     const props={color,side,depthWrite,toneMapped,opacity,transparent:opacity<1}
+    if(layer===1&&[0x8eb6c4,0xd9e2e6,0xf2f5f6].includes(color)){
+      mount(new T.Mesh(surface,color===0x8eb6c4?steel:enamel))
+      continue
+    }
     const material=basic?new T.MeshBasicMaterial(props):
       new T.MeshStandardMaterial({...props,metalness,roughness,emissive,emissiveIntensity})
-    const obj=new T.Mesh(surface,material)
-    if(layer===1&&opacity<1)obj.renderOrder=1
-    parent.add(obj)
-    geometry.push({obj,pos:pos.slice(),pivot:new T.Vector3(),fixed:true})
+    if(layer===1){
+      if(color===0x789eb1){
+        material.vertexColors=corrugate(surface)
+        material.color.setHex(0x475f6f)
+        material.roughness=.41
+        material.metalness=.34
+      }else if(color===0xa2b3bd||color===0x526979||color===0x748a96){
+        material.metalness=.7
+        material.roughness=.29
+      }
+    }else if(color===0x263541){
+      // The new key light already casts a floor shadow.
+      material.opacity=.024
+    }
+    mount(new T.Mesh(surface,material))
   }
 }
