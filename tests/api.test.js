@@ -138,3 +138,32 @@ test('CES company invitations cover the California follow-up window', async () =
   const mou=await request('invite',contact,sales)
   assert.ok(Date.parse(mou.expiresAt)>=Date.parse('2027-03-01T08:00:00Z'))
 })
+
+test('campaign reporting, verified conversions and gated configuration sheets', async()=>{
+  const config={plan:'Basic',version:'3.0',plus:true}
+  const tracking={session:crypto.randomUUID(),source:'LinkedIn',medium:'qr',campaign:'demo',content:'buyer@example.org',email:contact.email,token:'private'}
+  const payload={config,tracking}
+  for(const event of ['visit','lead','pdf','unknown'])await denied(request('event',{...payload,event}),400)
+  await denied(request('event',{...payload,event:'station',station:8}),400)
+  await denied(request('configuration',payload),401)
+  await request('event',{...payload,event:'station',station:3})
+  await request('event',{...payload,event:'monitor'})
+  const {token,id}=await request('lead',{...payload,...contact})
+  await denied(request('configuration',{...payload,token,config:{...config,plan:'../'}}),400)
+  const {pdf}=await request('configuration',{...payload,token})
+  assert.match(Buffer.from(pdf,'base64').toString('latin1'),/^%PDF-/)
+  await request('visit',{...visit,...payload})
+  const {leads,marketing}=await dashboard()
+  const row=leads.find(x=>x.id===id)
+  assert.equal(row.attribution.configuration,'3.0 Standard + PLUS')
+  assert.equal(row.attribution.event,'pdf')
+  const [channel]=marketing.channels
+  assert.equal(channel.source,'linkedin')
+  for(const k of ['sessions','monitors','leads','visits','converted','pdfs'])assert.equal(channel[k],1)
+  assert.deepEqual(marketing.stations,[{station:3,clicks:1}])
+  assert.equal(channel.content,'')
+  assert.doesNotMatch(JSON.stringify((await db.query('SELECT * FROM public.pv_ces_events')).rows),/private|@|example/i)
+  const invite=await request('invite',contact,sales)
+  await request('revoke',{id:invite.id},sales)
+  await denied(request('configuration',{...payload,token:invite.token}),401)
+})

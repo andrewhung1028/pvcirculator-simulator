@@ -4,10 +4,10 @@ import {handle} from '../server/http.js'
 import assert from 'node:assert/strict'
 
 const mode = process.argv[2]
-if (!['install','rehearse','verify','smoke','updates','check-updates'].includes(mode) || process.argv.length!==3) throw Error('expected_install_rehearse_verify_or_smoke')
-const extra = ['updates','check-updates'].includes(mode)
+if (!['install','rehearse','verify','smoke','updates','check-updates','events','check-events'].includes(mode) || process.argv.length!==3) throw Error('expected_install_rehearse_verify_or_smoke')
+const extra = ['updates','check-updates','events','check-events'].includes(mode)
 const create = extra || ['install','rehearse'].includes(mode)
-const apply = ['install','updates'].includes(mode)
+const apply = ['install','updates','events'].includes(mode)
 let pool, db
 try {
   pool = await connect(create ? 'web_dbadmin' : 'web_app')
@@ -19,11 +19,15 @@ try {
     const objects = await db.query("SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND left(relname,7)='pv_ces_' LIMIT 1")
     if(!extra && objects.rows.length) throw Error('existing_objects')
     const schema=readFileSync(new URL('../server/schema.sql',import.meta.url),'utf8').replaceAll(' IF NOT EXISTS','')
-    await db.query(extra ? schema.slice(schema.indexOf('-- Updates are append-only.')) : schema)
+    const events = mode.endsWith('events')
+    const boundary = schema.indexOf('-- Marketing events are append-only.')
+    if(boundary<0) throw Error('missing_events_schema')
+    await db.query(!extra ? schema : events ? schema.slice(boundary) :
+      schema.slice(schema.indexOf('-- Updates are append-only.'),boundary))
     for (const [table, columns] of Object.entries(grants)) {
-      if(extra && table!=='pv_ces_updates') continue
+      if(extra && !(events?['pv_ces_events','pv_ces_customers','pv_ces_sessions']:['pv_ces_updates']).includes(table)) continue
       await db.query(`REVOKE ALL ON public.${table} FROM PUBLIC, web_app;
-        GRANT SELECT, INSERT${columns.length?', UPDATE ('+columns.join(',')+')':''}${table==='pv_ces_rooms'?', DELETE':''} ON public.${table} TO web_app`)
+        GRANT SELECT, INSERT${columns.length?', UPDATE ('+columns.join(',')+')':''}${['pv_ces_rooms','pv_ces_sessions'].includes(table)?', DELETE':''} ON public.${table} TO web_app`)
     }
   }
   await check(db)
@@ -31,7 +35,11 @@ try {
     const staff = 'showroom-test@example.invalid'
     const call = (action,b={})=>handle(db,{action,...b},{staff})
     const contact={company:'Rollback test',email:staff}
-    const {id}=await call('visit',{...contact,name:'Rollback',day:'2027-02-25',time:'11:30',models:['Sample']})
+    const campaign={tracking:{session:crypto.randomUUID(),source:'test'},config:{plan:'Premium',version:'2.2',plus:false}}
+    await call('event',{...campaign,event:'monitor'})
+    const {id,token}=await call('visit',{...contact,...campaign,name:'Rollback',day:'2027-02-25',time:'11:30',models:['Sample']})
+    assert.ok((await call('configuration',{...campaign,token})).pdf.startsWith('JVBER'))
+    assert.equal((await call('dashboard')).leads.find(r=>r.id===id).attribution.source,'test')
     await call('status',{id,status:'contacted'})
     const mou=await call('invite',contact)
     const q=await call('ask',{token:mou.token,station:3,question:'Test'})
@@ -47,7 +55,7 @@ try {
     assert.ok((await call('info')).updates.some(u=>u.text==='Rollback test'))
   }
   await db.query(apply?'COMMIT':'ROLLBACK')
-  console.log('Verified four CES tables:',mode,apply?'committed':'rolled back')
+  console.log('Verified showroom tables:',mode,apply?'committed':'rolled back')
 } catch(e) {
   await db?.query('ROLLBACK').catch(()=>{})
   console.error('R740 operation failed', /^[A-Za-z0-9_]{1,40}$/.test(e.code||e.message) ? e.code||e.message:'configuration')

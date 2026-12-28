@@ -1,3 +1,5 @@
+import {readFile} from 'node:fs/promises'
+import {recordEvent,marketing,sheetKey} from './marketing.js'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 const digest = value => createHash('sha256').update(value).digest('hex')
@@ -55,16 +57,31 @@ async function issue(db, body, issuer = null) {
       greatest(now() + interval '30 days', timestamptz '2027-03-01 08:00:00+00')) RETURNING expires_at`,
     [id, kind, digest(token), company, email(body.email), name, day, time, JSON.stringify(models), note, issuer]
   )
+  if(!issuer)await recordEvent(db,body,kind,id).catch(()=>console.warn('attribution_unavailable'))
   return ok({ id, token, company, tier: issuer ? 'mou' : 'lead', expiresAt: iso(row.expires_at) })
 }
 
-async function access(db, body) {
+async function activeGrant(db, body) {
   const { rows: [row] } = await db.query(
     'SELECT id, kind, company, expires_at FROM public.pv_ces_access ' +
     'WHERE token_hash=$1 AND expires_at>now() AND revoked_by IS NULL',
     [grantHash(body.token)]
   )
   if (!row) reject(401, 'expired')
+  return row
+}
+
+async function configuration(db,body){
+  const key=sheetKey(body.config)
+  if(!key)reject()
+  const row=await activeGrant(db,body)
+  const pdf=await readFile(new URL('./sheets/'+key+'.pdf',import.meta.url),'base64')
+  await recordEvent(db,body,'pdf',row.id).catch(()=>console.warn('attribution_unavailable'))
+  return ok({pdf})
+}
+
+async function access(db,body){
+  const row=await activeGrant(db,body)
   const mou = row.kind === 'mou'
   const questions = mou ? (await db.query(
     'SELECT id, station, question, answer, created FROM public.pv_ces_questions ' +
@@ -103,7 +120,10 @@ async function dashboard(db, page = 0) {
     'SELECT q.id,q.station,q.question,q.answer,q.created,a.company,a.email FROM public.pv_ces_questions q ' +
     'JOIN public.pv_ces_access a ON q.access_id=a.id ORDER BY q.created DESC,q.id LIMIT 100 OFFSET $1', offset
   )
-  return ok({ leads: leads.rows, invites: invites.rows, questions: questions.rows })
+  const {rows:details}=await db.query(`SELECT DISTINCT ON (access_id) access_id,event,source,medium,campaign,content,configuration
+    FROM public.pv_ces_events WHERE access_id=ANY($1::uuid[]) ORDER BY access_id,created DESC`,[leads.rows.map(r=>r.id)])
+  for(const {access_id,...detail} of details)leads.rows.find(r=>r.id===access_id).attribution=detail
+  return ok({ leads: leads.rows, invites: invites.rows, questions: questions.rows, marketing:await marketing(db) })
 }
 
 async function modify(db, body, staff) {
@@ -226,6 +246,10 @@ async function room(db, body, staff) {
 export async function dispatch(db, body, { staff = null } = {}) {
   if (!record(body) || typeof body.action !== 'string') reject()
   switch (body.action) {
+    case 'event':
+      if(!await recordEvent(db,body,body.event))reject()
+      return ok({})
+    case 'configuration': return configuration(db,body)
     case 'lead':
     case 'visit': return issue(db, body)
     case 'access': return access(db, body)

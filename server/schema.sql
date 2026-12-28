@@ -52,3 +52,41 @@ CREATE TABLE IF NOT EXISTS public.pv_ces_updates (
   media text NOT NULL DEFAULT '',
   created timestamptz NOT NULL DEFAULT now()
 );
+
+-- Marketing events are append-only.
+CREATE TABLE IF NOT EXISTS public.pv_ces_events (
+  id uuid PRIMARY KEY,
+  created timestamptz NOT NULL DEFAULT now(),
+  session_id uuid NOT NULL,
+  event text NOT NULL CHECK (event IN ('showroom','station','monitor','start','complete','selected','configure','roi','calculator','calculated','booking','lead','visit','pdf')),
+  source text NOT NULL,
+  medium text NOT NULL,
+  campaign text NOT NULL,
+  content text NOT NULL,
+  configuration text NOT NULL,
+  station smallint CHECK (station BETWEEN 1 AND 7),
+  access_id uuid REFERENCES public.pv_ces_access(id),
+  CHECK ((event='station') = (station IS NOT NULL)),
+  CHECK ((event IN ('lead','visit','pdf')) = (access_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS pv_ces_events_created ON public.pv_ces_events (created DESC);
+CREATE INDEX IF NOT EXISTS pv_ces_events_access ON public.pv_ces_events (access_id,created DESC) WHERE access_id IS NOT NULL;
+
+-- Customer passkeys (independent of sales and machine access).
+CREATE TABLE IF NOT EXISTS public.pv_ces_customers (
+  id uuid PRIMARY KEY,
+  credential text UNIQUE NOT NULL,
+  public_key bytea NOT NULL,
+  counter bigint NOT NULL CHECK (counter>=0),
+  saved jsonb,
+  created timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.pv_ces_sessions (
+  digest text PRIMARY KEY,
+  expires timestamptz NOT NULL,
+  customer uuid REFERENCES public.pv_ces_customers(id),
+  challenge text,
+  enrollment uuid,
+  CHECK ((customer IS NULL) = (challenge IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS pv_ces_sessions_expiry ON public.pv_ces_sessions (expires);

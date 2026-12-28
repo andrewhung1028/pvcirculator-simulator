@@ -1,3 +1,4 @@
+import {estimate} from './business.js'
 import {glassCapacity,glassPitch} from './sequence.js'
 import {$,notify} from './ui.js'
 import {outlets,lights,thresholds,yieldKg,present,level,frameCart,frameLimit,levelFrames,signals,blocked,startExchange,byAGV} from './recovery.js'
@@ -8,7 +9,7 @@ export function materials(state,refresh,event){
   const root=$('hmi-recovery')
   const lamps=$('hmi-lamps')
   lamps.innerHTML=lights.map((name,i)=>`<span data-level="${i}">${name}</span>`).join('')
-  root.innerHTML=`<div class="recovery-total">Recovered <b></b></div>
+  root.innerHTML=`<div class="recovery-total">Recovered <b></b><button id="estimate-roi">Estimate ROI</button></div>
     <p>Simulated weights · Current load / limit</p>
     <div id="receivers"></div>
     <div class="practice">
@@ -18,6 +19,7 @@ export function materials(state,refresh,event){
       <p>Full carts and glass pallets call an AGV. Select Change for bags. Practice loads are excluded from the total.</p>
       <div class="practice-levels">${thresholds.map((pct,i)=>`<button data-level="${i+1}" data-fill="${pct}" title="${lights[i+1]}">${pct}%</button>`).join('')}</div>
     </div>`
+  $('estimate-roi').onclick=()=>estimate(state)
   const picker=$('practice-bin')
   const alert=$('frame-alert'),levelButton=$('level-frames'),swap=$('swap-cart')
   const practice=$('high-stack')

@@ -32,7 +32,7 @@ export async function staff({ container, api, startHost, copy, notify }) {
   feedback.setAttribute('role', 'status')
   const problem = note('')
   problem.setAttribute('role', 'alert')
-  const sections = { leads: 'Leads & visits', questions: 'Questions', invites: 'MOU links' }
+  const sections = { leads: 'Leads & visits', questions: 'Questions', invites: 'MOU links', marketing:'Marketing' }
   const nav = row()
   nav.setAttribute('role', 'group')
   nav.setAttribute('aria-label', 'Sales records')
@@ -100,8 +100,11 @@ export async function staff({ container, api, startHost, copy, notify }) {
     }, 'Could not create the link. Check the company and email, then try again.')
   }
 
+  const channel = item => [item.source,item.medium,item.campaign,item.content].filter(Boolean).join(' / ')
   function lead(item) {
     const fields = stack()
+    const detail=item.attribution
+    if(detail)fields.append(note(channel(detail)+' · '+detail.configuration+(detail.event==='pdf'?' · PDF requested':'')))
     if (item.kind === 'visit') {
       fields.append(element('div', '', 'Requested visit · ' + item.day + ' at ' + item.time + ' PT'),
         note('Panel models · ' + (item.models.join(', ') || 'None selected')))
@@ -189,6 +192,25 @@ export async function staff({ container, api, startHost, copy, notify }) {
     }
     records.replaceChildren()
     if (active === 'invites') records.append(issued, issue)
+    if(active==='marketing'){
+      const {stations,channels,choices}=data.marketing
+      records.append(row(button('Refresh',()=>load(0)),note('Last 30 days · Top 100 campaigns')),
+        note('Source / medium / campaign / content. A session is one browser tab, attributed to its latest tagged campaign. Visit rate counts sessions with a submitted tour request.'))
+      if(!channels.length)records.append(note('No activity yet.'))
+      if(stations.length)records.append(stack(element('strong','','Station opens'),
+        ...stations.map(s=>note(stops[s.station-1].short+' · '+s.clicks))))
+      if(choices.length)records.append(stack(element('strong','','Configurations selected'),
+        ...choices.map(c=>note(c.configuration+' · '+c.selections))))
+      for(const item of channels){
+        records.append(element('article','stack campaign',
+          element('strong','',channel(item)),
+          note(item.sessions+' sessions · '+(100*item.converted/item.sessions).toFixed(1)+'% visit rate'),
+          note(item.monitors+' monitor opens · '+item.starts+' starts · '+item.completions+' batches completed · '+item.configurations+' Configure opens'),
+          note(item.leads+' leads · '+item.pdfs+' PDFs served · '+item.roi+' ROI opens · '+item.calculators+' calculator opens · '+item.calculated+' results'),
+          note(item.bookings+' tour form opens · '+item.visits+' visit requests')))
+      }
+      return
+    }
     const items = data[active]
     const actions = row(button('Refresh', () => load(page)), note('Page ' + (page + 1)))
     if (page) actions.append(button('Previous', () => load(page - 1)))

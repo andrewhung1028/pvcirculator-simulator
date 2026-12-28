@@ -1,3 +1,6 @@
+import {accounts} from './account.js'
+import {calculator} from './business.js'
+import {track,enabled,privacySignal,resetCampaign} from './marketing.js'
 import {infeedStatus} from './infeed.js'
 import {timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
 import {dispatch,deliver,canPlay} from './transfers.js'
@@ -115,6 +118,7 @@ function select(i,preserve=false){
   if((state.exchange>=0||state.delivery)&&!preserve)return
   if(!available(i,state.plan))return
   if(!preserve){
+    track('station',state,i+1)
     state.focus=i
     if(!state.batch&&!state.draining&&!blocked(state)&&!state.resumeRequired){
       state.stepping=false;state.run=false;state.time=stops[i].at;state.pallet=0
@@ -223,6 +227,7 @@ function play(step=false){
   state.resumeRequired=false
   state.stepping=step&&!state.run
   if(!state.run){
+    if(!step&&!state.batch&&(state.time===0||state.time>=7))track('start',state)
     if(state.time>=7){state.time=state.pallet=state.count=state.baseCount=0;Object.assign(state,clockState())}
     if(state.loop&&!state.batch&&!step)beginBatch(state,state.recipeSize)
     if(state.batch&&state.count>state.baseCount&&state.time===0)state.time=.5
@@ -279,10 +284,16 @@ function help(){
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. Double-click or double-tap a part in Process to inspect it. Drag to orbit the part. Enlarge a station clip to slow it down or inspect a single frame.</p>
   <p><strong>Start line</strong> runs the batch with automatic feed. Each pallet holds up to 20 panels. Turn off continuous feed before starting to preview one panel on the timeline.</p>
   <p>AGVs deliver each infeed pallet and exchange full frame carts and glass pallets automatically. Press <strong>Resume</strong> after service. For a full bag, choose <strong>Recovery → Change</strong>.</p>
-  <p>Open <strong>Virtual PLC</strong> to the right of Guided tour. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
-  <p>The virtual PLC runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
+  <p>Open <strong>PLC Monitor</strong> to the right of Guided tour. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
+  <p>The PLC Monitor runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
+  <p class="note">We count showroom activity and campaign sources for this tab and associate them with requests you submit. No third-party analytics.</p>
+  <label class="row"><input type="checkbox" id="metrics" ${enabled()?'checked':''} ${privacySignal||sessionStorage.getItem('desk')?'disabled':''}>Share showroom activity</label>
   <button id="again">Reset demonstration</button></div>`)
+  $('metrics').onchange=e=>{
+    if(e.target.checked){sessionStorage.removeItem('no-metrics');track('showroom',state)}
+    else {sessionStorage.setItem('no-metrics','1');resetCampaign()}
+  }
   $('again').onclick=()=>{dialog.close();reset()}
 }
 // Booking and the PLC share a single side column. Swapping panels leaves
@@ -306,7 +317,7 @@ function openBooking(){
 function closeBooking(){
   setBooking(false)
   $('booking-body').replaceChildren()
-  if(restorePLC)plc.show(true)
+  if(restorePLC)plc.show(true,true)
   $('book').focus({preventScroll:true})
 }
 $('booking-close').onclick=closeBooking
@@ -316,6 +327,7 @@ function page(name){
   if(document.body.classList.contains('following')&&!['guide','help'].includes(name)){notify('Leave the guided tour to explore independently.');return}
   if(name==='overview'){dialog.close();overview()}
   if(name==='measure'){show('Measure your space',layoutHTML(state));bindLayout($('body'),state)}
+  if(name==='business')calculator(state)
   if(name==='configure')client.configure()
   if(name==='updates')client.updates()
   if(name==='guide')tours.guide()
@@ -404,7 +416,7 @@ function frame(now){
       else plc.recovery()
     }
     if(completed&&draining&&!state.run)plc.event('Stop complete · Line clear')
-    else if(completed&&batch&&!state.batch)plc.event('Batch complete')
+    else if(completed&&batch&&!state.batch){plc.event('Batch complete');track('complete',state)}
     if(completed&&draining&&!state.run||stepping&&!state.run&&state.focus>=0)overview()
     else if(completed||!state.run)refresh()
     else timeline()
@@ -418,6 +430,7 @@ function frame(now){
 plc=consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen(){
   if(!$('booking').hidden)setBooking(false)
 }})
+track('showroom',state)
 plc.init()
 requestAnimationFrame(frame)
 createScene($('stage'),pins).then(s=>{
@@ -435,9 +448,16 @@ if(new URLSearchParams(location.search).has('kiosk')&&!sessionStorage.getItem('d
     if(document.body.classList.contains('inroom'))lastInput=Date.now()
     if(Date.now()-lastInput>120000){
       sessionStorage.removeItem('pass')
+      resetCampaign()
       location.replace('/?kiosk=1')
     }
   },5000)
 }
 client.init()
+accounts(state,client)
 tours.init()
+if(new URLSearchParams(location.search).get('tour')==='1')client.visit()
+
+addEventListener('message',e=>{
+  if(e.origin===location.origin&&e.source===$('calculator')?.contentWindow&&e.data==='case-calculated')track('calculated',state)
+})

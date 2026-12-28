@@ -1,3 +1,4 @@
+import {track} from './marketing.js'
 import {infeedStatus} from './infeed.js'
 import {timingLength,timing,panelTiming} from './timing.js'
 import {actionAt} from './sequence.js'
@@ -67,7 +68,8 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     log.prepend(li)
     if(log.children.length>180)log.lastChild.remove()
   }
-  function show(open){
+  function show(open,restore=false){
+    if(open&&panel.hidden&&!restore)track('monitor',state)
     if(open)beforeOpen()
     else release()
     visiblePhase=-1
@@ -176,6 +178,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       event('Recipe · '+(selectedModel?selectedModel.model+' · ':'')+state.recipeSize+' panels × '+state.mass+' kg')
       dialog.close()
       if(start){
+        track('start',state)
         beginBatch(state,state.recipeSize)
         Object.assign(state,{time:0,stepping:false,run:false})
         event('Check passed · '+(state.loop?'Automatic':'Manual')+' feed')
@@ -185,7 +188,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     }
   }
   $('hmi-recipe').onclick=()=>recipe(false)
-  $('hmi-help').onclick=()=>openDialog('Virtual PLC guide',`<div class="stack">
+  $('hmi-help').onclick=()=>openDialog('PLC Monitor guide',`<div class="stack">
     <p><b>Start</b> checks the simulated pallet. Confirm the recipe, then choose manual or automatic feed. In manual mode press <b>Feed</b> for each panel.</p>
     <p>Infeed shows how many panels remain on the current pallet. Its percentage uses the number loaded on that pallet, including a partial last pallet. At 25% remaining the light turns yellow, at 10% orange and at zero red. An AGV takes the empty pallet away and brings a new one if the batch needs more panels. The line waits for <b>Resume</b> before feeding the first panel. Subsequent panels follow the selected feed mode.</p>
     <p><b>Pause</b> holds the line. <b>Step</b> finishes one station. Select any station to focus its camera.</p>

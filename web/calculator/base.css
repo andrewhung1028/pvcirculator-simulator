@@ -1,0 +1,42 @@
+@font-face {
+  font-family: Manrope;
+  src: url("/Manrope.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 300 800;
+}
+
+/* Shared design tokens. See docs/css-standards.md. */
+
+:root {
+  --pv-yellow:#f4c526;--pv-ink:#151719;--pv-line:#d8d9d7;--pv-paper:#fff;
+  --pv-gray: #f5f5f2;
+    --font-sans:Manrope, sans-serif;
+  font-family:var(--font-sans);
+}
+body {margin:0}
+button,select,input,textarea {font:inherit}
+button {cursor:pointer}
+.pv-skip,.pv-dots {display:none}
+.pv-button {display:inline-flex;align-items:center;justify-content:center;padding:12px 20px;background:#ffda18;color:#151719;border-radius:9px;text-decoration:none;font-weight:700}
+:root {
+  --pv-type-display: 80px;
+  --pv-type-section: 56px;
+  --pv-type-panel: 40px;
+  --pv-type-subsection: 28px;
+  --pv-type-group: 20px;
+  --pv-type-body: 16px;
+  --pv-type-interface: 14px;
+  --pv-type-caption: 12px;
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  :root { --pv-type-display: 56px; --pv-type-section: 40px; --pv-type-panel: 28px; }
+}
+@media (max-width: 760px) {
+  :root {
+    --pv-type-display: 40px;
+    --pv-type-section: 32px;
+    --pv-type-panel: 28px;
+    --pv-type-subsection: 24px;
+    --pv-type-group: 18px;
+  }
+}

@@ -95,7 +95,7 @@ async function readBody(req) {
 function createLimit() {
   const usage = new Map()
   return (address, action) => {
-    const group = action === 'join' || action === 'push' ? 'sync' : 'form'
+    const group = action === 'join' || action === 'push' ? 'sync' : action==='event' ? 'analytics' : action==='summary' ? 'summary' : 'form'
     const key = group + (isIP(address) ? address : 'unknown')
     const now = Date.now()
     let entry = usage.get(key)
@@ -105,7 +105,7 @@ function createLimit() {
       entry = { count: 0, expires: now + 60000 }
       usage.set(key, entry)
     }
-    if (++entry.count > (group === 'sync' ? 2400 : 120)) fail(429, 'rate_limited')
+    if (++entry.count > (group === 'sync' ? 2400 : group==='analytics' ? 600 : group==='summary' ? 3 : 120)) fail(429, 'rate_limited')
   }
 }
 
@@ -135,10 +135,14 @@ export function createHandler(env = process.env, connect = createDatabase) {
           (h['sec-fetch-site'] && h['sec-fetch-site'] !== 'same-origin')) fail(403, 'forbidden')
       if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(h['content-type'] || '')) fail(415, 'json_required')
       const body = await readBody(req)
+      if (h.dnt==='1'||h['sec-gpc']==='1') {
+        if(body.action==='event')return send(200,{ok:true})
+        delete body.tracking
+      }
       limit(h['x-vercel-forwarded-for'], body.action)
       const staff = salesIdentity(h.authorization, env.CES_SALES_KEY)
       db ??= connect(env)
-      const result = await handle(db, body, { staff, sandbox: false })
+      const result = await handle(db, body, { staff, sandbox:false, origin:h.origin, cookie:h.cookie, setCookie:value=>res.setHeader('Set-Cookie',value) })
       send(200, result)
     } catch (error) {
       // Return application errors only. Never include DB errors, credentials,

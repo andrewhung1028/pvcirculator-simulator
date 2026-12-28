@@ -1,3 +1,4 @@
+import {business} from './business.js'
 import { randomUUID } from 'node:crypto'
 import { dispatch } from './service.js'
 
@@ -74,8 +75,16 @@ async function postUpdate(db, { step, date, text, media }, staff) {
 }
 
 // Only the local and Vercel request handlers can supply the staff identity.
-export async function handle(db, body, { staff = null, sandbox = false } = {}) {
+export async function handle(db, body, context = {}) {
+  const {staff=null,sandbox=false}=context
+  if(['account','account-options','account-verify','account-save','account-logout'].includes(body?.action)){
+    const {account}=await import('./account.js')
+    return account(db,body,context)
+  }
   switch (body?.action) {
+    case 'calculate':
+    case 'parameters':
+    case 'summary': return business(body,sandbox)
     case 'panels': return panels(db,body.q)
     case 'catalog': return catalog(body.q)
     case 'info': return { ok: true, staff: !!staff, sandbox, updates: await updates(db) }

@@ -1,3 +1,5 @@
+import {calculator} from './business.js'
+import {track,context} from './marketing.js'
 import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
 import {stops,available} from './process.js'
 import {models,modelFor,modelName} from './models.js'
@@ -44,7 +46,45 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     grant=res;token=res.token
     sessionStorage.setItem('pass',token);$('share').hidden=false
   }
-  async function configure(pending){
+  function getSheet(config){
+    const name=modelName(config)
+    show('Get my configuration',`<form id="sheet" class="stack">
+      <p><strong>PV Circulator ${name}</strong></p>
+      <p>Download a one-page PDF with your station list, footprint, power estimates and a link to request a trial.</p>
+      ${grant?'':companyFields+privacy}
+      <button class="primary">Download PDF ${icon('right')}</button>
+    </form>`)
+    const form=$('sheet')
+    submit('sheet',async data=>{
+      const attribution=context(config)
+      if(!grant){
+        activate(await api('lead',{...data,...attribution}))
+        if(!form.isConnected)return
+        form.querySelectorAll('label,.note').forEach(el=>el.remove())
+      }
+      let result
+      try{result=await api('configuration',{...attribution,token})}
+      catch(e){
+        if(e.status!==401)throw e
+        clear()
+        if(form.isConnected)getSheet({...config,plus:false})
+        notify('Access expired. Enter your details to continue.')
+        return
+      }
+      if(!form.isConnected)return
+      const bytes=Uint8Array.from(atob(result.pdf),c=>c.charCodeAt(0))
+      const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
+      const link=document.createElement('a')
+      link.href=url
+      link.download='PV-Circulator-'+name.replaceAll(' ','-').replace('-+-','-')+'.pdf'
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(url),60000)
+      form.querySelector('button').textContent='Download again'
+      notify('Your configuration PDF is ready.')
+    })
+  }
+  async function configure(pending,savedPlus=state.plus){
+    if(!pending)track('configure',state)
     const unlocked=await access()
     const notes={
       Premium:'Includes panel measurement, junction box and frame removal, both milling stages and glass outfeed.',
@@ -53,7 +93,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     }
     const stations=plan=>stops.filter((_,i)=>available(i,plan)).length
     let selected=models.includes(pending)?pending:modelFor(state)
-    let plus=unlocked&&state.plus
+    let plus=unlocked&&savedPlus
     show('Choose a PV Circulator',`<div class="stack">
       <div id="options" role="group" aria-label="Line version">${models.map(m=>`
         <button aria-label="${modelName(m)}"><strong>${modelName(m)}</strong>
@@ -62,9 +102,10 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       <div class="stack" aria-live="polite"><p id="features"></p><p id="model-note" class="note"></p></div>
       ${unlocked?`${choice('extra','Add PLUS for damaged and dual-glass panels',plus)}
         <div id="specs"></div>
-        <div class="row links"><a class="button" href="${website}/business-case/?market=US#operation" target="_blank" rel="noreferrer">Business case ${icon('arrow',16)}</a>
+        <div class="row links"><button id="business-link">Business Case ${icon('calculator',16)}</button>
         <a class="button" id="quote" target="_blank" rel="noreferrer">Request a quote ${icon('arrow',16)}</a></div>`:''}
       <button id="apply" class="primary">View line in 3D ${icon('right')}</button>
+      <button id="get-sheet">Get my configuration <small>PDF</small></button>
       ${unlocked?'':`<button id="details">${icon('lock',16)} Compare specifications &amp; PLUS</button>`}
     </div>`)
     function update(model){
@@ -77,6 +118,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       $('model-note').hidden=!$('model-note').textContent
       if(!unlocked)return
       const total=key=>plans[plan][key]+(plus?plans.PLUS[key]:0)
+      $('business-link').onclick=()=>calculator({...selected,plus})
       $('quote').href=website+'/pv-circulator/?market=US&model='+plan.toLowerCase()+(plus?'&plus=1':'')+'&inquiry=1#specification'
       $('specs').innerHTML=[
         ['Length × width',Number(total('length').toFixed(3))+' × 1.883 m'],
@@ -91,16 +133,19 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       reset()
     }
     all('#options button').forEach((b,i)=>b.onclick=()=>update(models[i]))
-    $('apply').onclick=()=>{apply();dialog.close()}
+    $('get-sheet').onclick=()=>getSheet({...selected,plus})
+    $('apply').onclick=()=>{apply();track('selected',state);dialog.close()}
     if(unlocked)$('extra').onchange=e=>{plus=e.target.checked;update(selected)}
     else $('details').onclick=()=>{
       show('Compare specifications',`<form id="lead" class="stack"><p>Enter your details for footprint and power comparisons, PLUS options and pricing inquiries.</p>
         ${companyFields}${privacy}<button class="primary">Unlock comparison ${icon('right')}</button></form>`)
-      submit('lead',async body=>{activate(await api('lead',body));await configure(selected)})
+      submit('lead',async body=>{activate(await api('lead',{...body,...context({...selected,plus})}));await configure(selected,savedPlus)})
     }
     update(selected)
+    if(savedPlus&&!unlocked)notify('Unlock comparison to review PLUS.')
   }
   function visit(){
+    track('booking',state)
     openBooking()
     const body=$('booking-body')
     if(body.childElementCount)return
@@ -149,7 +194,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     }
     search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
     submit('visit',async data=>{
-      const res=await api('visit',{...data,models:[...selected]})
+      const res=await api('visit',{...data,...context(state),models:[...selected]})
       activate(res)
       if(!form.isConnected)return
       $('booking-title').textContent='Visit requested'
@@ -225,5 +270,5 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     setInterval(()=>{if(token)access()},30000)
     addEventListener('pageshow',e=>{if(e.persisted&&token)access()})
   }
-  return {init,configure,visit,question,share,updates}
+  return {init,clear,configure,visit,question,share,updates}
 }

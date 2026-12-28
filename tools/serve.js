@@ -42,14 +42,16 @@ function limit(group, max) {
 const service=createServer(async(req,res)=>{
   const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
   try{
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
-    if(req.headers.host!==host)fail(403,'host')
+    const local='localhost:'+port
+    const expected=sandbox&&req.headers.host===local?local:host
+    if(req.headers.host!==expected)fail(403,'host')
     const path=req.url.split('?')[0]
     if(path==='/api/ces'){
-      if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')fail(403,'origin')
+      if(req.method!=='POST'||req.headers.origin!=='http://'+expected||req.headers['content-type']!=='application/json')fail(403,'origin')
       const chunks=[]
       let n=0
       for await (const buf of req){n+=buf.length;if(n>32768)fail(413,'too_large');chunks.push(buf)}
@@ -57,9 +59,10 @@ const service=createServer(async(req,res)=>{
       try {body=JSON.parse(Buffer.concat(chunks).toString())} catch {fail(400,'invalid_json')}
       const staff=req.headers.authorization==='Bearer '+token ? 'local-sales' : null
       const action=body?.action
-      if(!['join','push'].includes(action))limit('form',120)
+      if(action==='event')limit('analytics',600)
+      else if(!['join','push'].includes(action))limit('form',120)
       else limit('sync',2400)
-      return json(await handle(db,body,{staff,sandbox}))
+      return json(await handle(db,body,{staff,sandbox,origin:req.headers.origin,cookie:req.headers.cookie,setCookie:value=>res.setHeader('Set-Cookie',value)}))
     }
     const file=path==='/'?'index.html':path.slice(1)
     const mime=types[extname(file)]

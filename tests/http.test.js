@@ -162,3 +162,35 @@ test('panel recipe returns only display fields, with a verified weight before an
   assert.deepEqual((await handle(db,{action:'panels',q:'%'})).models,[])
   await assert.rejects(handle(db,{action:'panels',q:{}}),{status:400})
 })
+
+test('customer sessions are origin bound and independent of sales and visitor grants',async()=>{
+  const call=make()
+  const start=await call({action:'account-options',register:true})
+  assert.equal(start.statusCode,200)
+  assert.equal(start.data.options.rp.id,'www.pvcirculator.com')
+  assert.equal(start.data.options.authenticatorSelection.userVerification,'required')
+  const [cookie]=start.headers['Set-Cookie']
+  assert.match(cookie,/^__Host-pvc-challenge=.+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=180; Secure$/)
+  assert.equal((await call({action:'account-verify',response:{}},{cookie})).statusCode,401)
+  assert.equal((await db.query('SELECT count(*)::int n FROM pv_ces_sessions')).rows[0].n,0)
+  assert.equal((await call({action:'account-save',config:{plan:'Basic',version:'3.0',plus:false}},sales)).statusCode,401)
+  assert.equal((await call({action:'account'},sales)).data.customer,null)
+  assert.equal((await call({action:'dashboard'},{cookie})).statusCode,403)
+})
+test('no tracking for GPC or DNT and no report delivery from sandbox',async()=>{
+  const call=make()
+  const body={action:'event',event:'monitor',tracking:{session:crypto.randomUUID()},config:{plan:'Premium',version:'2.2',plus:false}}
+  for(const headers of [{dnt:'1'},{'sec-gpc':'1'}])assert.equal((await call(body,headers)).statusCode,200)
+  assert.equal((await db.query('SELECT count(*)::int n FROM pv_ces_events')).rows[0].n,0)
+  await assert.rejects(handle(db,{action:'summary'},{sandbox:true}),{status:403})
+})
+test('calculator forwards only the official scenario fields',async t=>{
+  const input={regionCode:'US-CA',processingFee:0.2,panelsPerMonth:2468,solutionCodes:['PVCIRCULATOR','CONVENTIONAL']}
+  t.mock.method(global,'fetch',async(url,init)=>{
+    assert.equal(url,'https://www.pvcirconomy.com/api/calculate/')
+    assert.deepEqual(JSON.parse(init.body),input)
+    return Response.json({result:{input}})
+  })
+  assert.deepEqual((await handle(db,{action:'calculate',values:{...input,token:'private',email:'test@example.org'}})).result.input,input)
+  await assert.rejects(handle(db,{action:'calculate',values:{...input,processingFee:-1}}),{status:400})
+})

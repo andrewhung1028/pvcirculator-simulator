@@ -13,6 +13,8 @@
     "browser": "node tools/browser-test.js"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {
@@ -20,6 +22,8 @@
     "esbuild": "^0.27.2",
     "lucide": "0.562.0",
     "playwright": "^1.57.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "three": "0.180.0"
   }
 }

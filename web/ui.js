@@ -1,3 +1,5 @@
+import User from 'lucide/dist/esm/icons/circle-user-round.js'
+import Calculator from 'lucide/dist/esm/icons/calculator.js'
 import Box from 'lucide/dist/esm/icons/box.js'
 import Ruler from 'lucide/dist/esm/icons/ruler.js'
 import Layers from 'lucide/dist/esm/icons/layers.js'
@@ -37,7 +39,7 @@ import Copy from 'lucide/dist/esm/icons/copy.js'
 import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.js'
 import Settings2 from 'lucide/dist/esm/icons/settings-2.js'
 import MapPin from 'lucide/dist/esm/icons/map-pin.js'
-const icons={box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
+const icons={account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
   full:Maximize,plus:Plus,minus:Minus,fit:Scan,orbit:Orbit,top:Square,front:PanelTop,inside:Eye,calendar:CalendarDays,
   arrow:ArrowUpRight,plc:Cpu,step:Step,play:Play,reset:RotateCcw,close:X,mouse:Mouse,pause:Pause,next:ChevronRight,
   prev:ChevronLeft,check:Check,pen:PenLine,clear:Trash2,share:Share2,lock:Lock,video:Video,outside:EyeOff,

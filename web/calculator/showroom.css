@@ -1,0 +1,4 @@
+/* The showroom already provides the page title and machine viewer. */
+.bc-calculator #overview{display:none}
+.bc-calculator #operation{min-height:0;padding-block:36px}
+.bc-calculator .pageShell{width:min(1080px,92%)}

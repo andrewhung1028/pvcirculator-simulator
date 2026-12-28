@@ -55,7 +55,10 @@ export const grants = {
   pv_ces_access:['status','revoked_by','updated_by'],
   pv_ces_questions:['answer','answered_by'],
   pv_ces_rooms:['state'],
-  pv_ces_updates:[]
+  pv_ces_updates:[],
+  pv_ces_events:[],
+  pv_ces_customers:['counter','saved'],
+  pv_ces_sessions:[]
 }
 
 export async function check(db) {
@@ -68,7 +71,7 @@ export async function check(db) {
         has_table_privilege('web_app',attrelid,'DELETE') AS removable
       FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped`, ['public.' + table])
     if(!rows.length || !columns.every(c=>rows.some(r=>r.attname===c)) ||
-       rows.some(r=>!r.ok || r.editable!==columns.includes(r.attname) || r.removable!==(table==='pv_ces_rooms'))) {
+       rows.some(r=>!r.ok || r.editable!==columns.includes(r.attname) || r.removable!==(['pv_ces_rooms','pv_ces_sessions'].includes(table)))) {
       throw Error('unexpected_grants')
     }
   }
