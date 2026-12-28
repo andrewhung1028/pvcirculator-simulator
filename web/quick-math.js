@@ -1,6 +1,9 @@
 import {caseSummary} from './indicators.js'
 
-export const maxVolume=9999999
+// Physical ceiling for Quick Estimate. The full Business Case still sizes
+// the number of lines from the selected market's operating schedule.
+export const maxVolume=43_200
+export const quickVolume=value=>Math.min(maxVolume,Math.max(1,Math.round(value)))
 
 // Only display amounts returned by Business Case. Its income statement and
 // mass balance are annual, even though the requested volume is monthly.

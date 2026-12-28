@@ -6,7 +6,7 @@ import {caseInputs} from './business.js'
 import {businessCaseMarketForCountry,initialBusinessCaseRegion} from './calculator/market.ts'
 import {businessCaseDefaultShiftsPerLine,businessCaseOpexValue,defaultPanelsForRegion,shiftsPerLineParameter} from './calculator/defaults.ts'
 import {formatCurrency} from './calculator/region-format.ts'
-import {findVolume,monthly,maxVolume} from './quick-math.js'
+import {findVolume,monthly,maxVolume,quickVolume} from './quick-math.js'
 
 const report='https://www.pvcirconomy.com/business-case/'
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:3})
@@ -16,6 +16,7 @@ function slider(key,min){
   return `<div class="qe-input" id="qe-${key}-row" ${key==='goal'?'hidden':''}>
     <label><span id="qe-${key}-label"></span><input id="qe-${key}" ${attributes} required></label>
     <input id="qe-${key}-slider" type="range" aria-labelledby="qe-${key}-label" min="${min}">
+    ${key==='volume'?'<p>Maximum per machine · '+whole.format(maxVolume)+' panels/month</p>':''}
   </div>`
 }
 function writeField(key,value){
@@ -26,7 +27,11 @@ function writeField(key,value){
 function readWhole(input,key,typing){
   const text=input.value.trim().normalize('NFKC').replaceAll(',','')
   const value=/^\d+(?:\.\d+)?$/.test(text)?Math.round(Number(text)):NaN
-  if(!Number.isSafeInteger(value)||value<1||key==='volume'&&value>maxVolume){
+  if(key==='volume'&&value>maxVolume){
+    writeField(key,maxVolume)
+    return maxVolume
+  }
+  if(!Number.isSafeInteger(value)||value<1){
     input.setCustomValidity(key==='volume'?'Enter 1 to '+whole.format(maxVolume)+' panels.':'Enter a positive whole amount.')
     return NaN
   }
@@ -69,6 +74,7 @@ export function quickEstimate(state){
         <strong id="qe-value"></strong><span id="qe-caption"></span>
         <div><span id="qe-detail"></span><b id="qe-secondary"></b></div>
         <div>Panels per day<b id="qe-daily"></b></div>
+        <p id="qe-lines" hidden></p>
       </div>
     </div>
     <details><summary>Assumptions &amp; EBITDA</summary>
@@ -116,7 +122,7 @@ export function quickEstimate(state){
     const range=$('qe-'+key+'-slider')
     const value=draft[key]
     if(!Number.isFinite(value))return
-    if(value>Number(range.max))range.max=value
+    if(key!=='volume'&&value>Number(range.max))range.max=value
     range.value=value
     range.style.setProperty('--fill',(range.valueAsNumber-range.min)/(range.max-range.min)*100+'%')
   }
@@ -130,6 +136,8 @@ export function quickEstimate(state){
     $('qe-detail').textContent=goal?'Monthly input weight':'Monthly material revenue'
     $('qe-secondary').textContent=goal?number.format(result.tonnes)+' t':money(result.materialRevenue)
     $('qe-daily').textContent=number.format(result.daily)
+    $('qe-lines').hidden=result.pv.equipmentLines<=1
+    $('qe-lines').textContent=`Business Case includes ${result.pv.equipmentLines} lines at this region’s standard operating hours.`
     $('qe-basis').textContent=`${data.source} · ${number.format(result.days)} days/month · ${result.pv.requiredShifts} shift${result.pv.requiredShifts===1?'':'s'} · ${result.pv.equipmentLines} line${result.pv.equipmentLines===1?'':'s'}. Annual EBITDA at ${number.format(result.panels)} panels/month is ${money(result.pv.annualEbitda)}.`
     $('qe-output').parentElement.style.minHeight=''
     $('qe-output').hidden=false
@@ -140,6 +148,7 @@ export function quickEstimate(state){
     const {fee,compare,volume,mode,goal}=draft
     const regionCode=reg.code
     async function calculate(panels){
+      if(!Number.isInteger(panels)||panels<1||panels>maxVolume)throw Error('Invalid quick estimate volume')
       const {result}=await request('calculate',{regionCode,panelsPerMonth:panels,processingFee:fee,
         solutionCodes:['PVCIRCULATOR',compare]},signal)
       signal.throwIfAborted()
@@ -147,7 +156,7 @@ export function quickEstimate(state){
     }
     try{
       const base=mode==='goal'&&baseline?.fee===fee ? baseline.result :
-        await calculate(mode==='volume'?volume:Math.round(defaultPanelsForRegion(data,reg)))
+        await calculate(mode==='volume'?volume:quickVolume(defaultPanelsForRegion(data,reg)))
       if(signal.aborted)return
       baseline={fee,result:base}
       if(mode==='volume'){
@@ -196,11 +205,11 @@ export function quickEstimate(state){
     $('qe-context').textContent=modelName(model)+' · '+count+' stations. All models use the PV Circulator Standard financial reference.'
     const id=reg.code+'-'+selector.value
     const preset=!reset&&previousInputs?.region===reg.code?previousInputs:null
-    if(reset||!drafts.has(id))drafts.set(id,{mode:'volume',volume:Math.round(preset?.volume??defaultPanelsForRegion(data,reg)),
+    if(reset||!drafts.has(id))drafts.set(id,{mode:'volume',volume:quickVolume(preset?.volume??defaultPanelsForRegion(data,reg)),
       fee:preset?.fee??reg.defaultFee,compare:preset?.compare??'CONVENTIONAL'})
     draft=drafts.get(id)
     const fields={
-      volume:['Panels per month',Math.ceil(defaultPanelsForRegion(data,reg)*4),1],
+      volume:['Panels per month',maxVolume,1],
       goal:['Monthly EBITDA goal ('+reg.currency+')',Math.max(10,(draft.goal||1)*4),1],
       fee:['Processing fee ('+reg.feeUnit+')',Math.max(1,reg.defaultFee*5),reg.currency==='JPY'?1:.01]
     }

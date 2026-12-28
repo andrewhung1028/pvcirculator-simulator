@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {monthly,findVolume} from '../web/quick-math.js'
+import {monthly,findVolume,quickVolume,maxVolume} from '../web/quick-math.js'
 import {defaultPanelsForRegion} from '../web/calculator/defaults.ts'
 
 test('monthly income, material and throughput use the official PV result and regional schedule',()=>{
@@ -41,4 +41,21 @@ test('unattainable or unverified goals do not display a projected volume',async(
   assert.equal(await findVolume(quote(8),1e8,2,quote),null)
   await assert.rejects(findVolume(quote(8),5,2,()=>quote(1)))
   await assert.rejects(findVolume(quote(8),5,0,quote))
+})
+
+test('Quick Estimate applies the same inclusive monthly limit to presets and inverse results',async()=>{
+  assert.equal(maxVolume,43200)
+  assert.equal(quickVolume(55556),43200)
+  assert.equal(quickVolume(13888.89),13889)
+  const price=n=>{
+    assert.ok(n<=43200)
+    const result=quote(1)
+    result.pv.nominalCapacityPerShift=50000
+    result.panels=n
+    result.ebitda=n-5
+    result.pv.annualEbitda=result.ebitda*12
+    return result
+  }
+  assert.equal((await findVolume(price(5000),43195,3,price)).panels,43200)
+  assert.equal(await findVolume(price(5000),43196,3,price),null)
 })

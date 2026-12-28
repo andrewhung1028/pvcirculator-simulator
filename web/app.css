@@ -804,7 +804,8 @@ body:has(#languages:popover-open) #language{background:var(--soft)}
 #qe-value{display:block;font-size:min(68px,calc(112cqw / var(--digits)));letter-spacing:-.05em;line-height:1.12;font-weight:800;margin:0 0 6px;overflow-wrap:anywhere}
 #qe-caption{display:block;font-weight:650;margin-bottom:16px}
 #qe-output div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;padding-block:10px;border-top:1px solid #32260018;font-size:.93em}
-#qe-output div:last-child{padding-bottom:2px}
+#qe-output div:last-of-type{padding-bottom:2px}
+#qe-lines{margin-top:10px;font-weight:700;color:var(--ink)}
 #qe-output b{font-size:1.1em;font-weight:800}
 #qe-pending{margin:auto}
 #qe-error{color:#873311;font-size:inherit}
