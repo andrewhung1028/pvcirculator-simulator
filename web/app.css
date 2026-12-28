@@ -36,7 +36,7 @@ header button,.float button,.dialoghead button,#card .bare,#menu,#close{border:0
 #pages button.active,#pages button:hover{color:#10161b;background:none}
 #pages button.active:after,#pages button:hover:after{content:"";position:absolute;bottom:0;height:4px;border-radius:2px 2px 0 0;left:0;right:0;background:var(--gold)}
 header .right{gap:9px}
-.right button:not(.guide){width:40px;padding:0}
+.right button:not(.guide,#plc-toggle){width:40px;padding:0}
 button.guide{border:1px solid #cdd4da}
 #menu{display:none}
 main{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(168deg,#fafbfc 0%,#eff3f6 50%,#e1e7ec 100%);--m:3vw}
@@ -268,7 +268,6 @@ body{grid-template-columns:minmax(0,1fr)}
 @media(max-width:360px){#card .row{gap:5px}}
 
 /* Split view keeps the 3D canvas, camera overlays and annotations together. */
-.brand{gap:clamp(12px,1.6vw,30px)}
 #plc-toggle{border:1px solid #d1d9e0;padding:0 12px;min-height:38px;font-size:13px}
 #plc-toggle[aria-expanded=true]{background:var(--gold);border-color:var(--gold)}
 #plc-open{min-height:36px;background:transparent;border:none;padding:0;gap:8px}
@@ -398,7 +397,6 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   #card .row{gap:4px}
 }
 @media(max-width:1230px){
-  header .brand{gap:12px}
   #pages{gap:12px}#pages button{font-size:13px}
   #pages svg{display:none}
 }
@@ -435,7 +433,6 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   #hmi-stations,#hmi-events{flex-basis:80px}
 }
 @media(max-width:719px){
-  header .brand{gap:9px}
   #plc-toggle{font-size:12px;gap:5px;padding:0 8px;min-height:35px}
   #plc-toggle svg{width:16px}
   .with-plc #views button{width:29px}
@@ -443,8 +440,8 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
 @media(max-width:405px){
   header{padding-inline:10px;gap:4px}
   .wordmark img:first-child{width:27px}.wordmark img:last-child{width:100px}
-  .brand .wordmark{gap:5px}
-  .right button:not(.guide),button.guide{width:32px}
+  .wordmark{gap:5px}
+  .right button:not(.guide,#plc-toggle),button.guide{width:32px}
 }
 @media(max-width:365px){#plc-toggle svg,.wordmark img:first-child{display:none}}
 @media(max-height:889px) and (min-width:1024px){

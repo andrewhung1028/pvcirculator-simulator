@@ -194,7 +194,7 @@ function help(){
   show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. You can switch while it runs.</p>
   <p><strong>Start line</strong> runs one panel through a 60-second Premium demonstration. Pause, move the timeline, or turn on continuous feed to repeat the cycle.</p>
-  <p>Open <strong>Virtual PLC</strong> beside the logo. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to finish the current panel and return home. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
+  <p>Open <strong>Virtual PLC</strong> to the right of Guided tour. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to finish the current panel and return home. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
   <p>The virtual PLC runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
   <button id="again">Reset demonstration</button></div>`)

@@ -25,6 +25,7 @@ const contact={company:'Sandbox Co',email:'visitor@example.invalid'}
 try{
   const p=await open()
   assert.equal(await p.locator('.pin:visible').count(),7)
+  assert.ok(await p.locator('header .guide + #plc-toggle').isVisible())
   assert.equal(await p.getAttribute('#plc-toggle','aria-expanded'),'false')
   assert.equal(await p.getAttribute('#rendered','aria-pressed'),'true')
   await p.click('#plc-toggle')
