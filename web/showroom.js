@@ -1,4 +1,4 @@
-import {bindPreferences} from './preferences.js'
+import {bindPreferences,marketReady,market} from './preferences.js'
 import {accounts} from './account.js'
 import {calculator,updateProduction,setScenario} from './business.js'
 import {track,enabled,privacySignal,resetCampaign} from './marketing.js'
@@ -326,10 +326,15 @@ function closeBooking(){
 $('booking-close').onclick=closeBooking
 const client=customer({state,reset,select,openBooking,closeBooking})
 const tours=guided({state,getScene:()=>scene,select,overview,refresh})
-function page(name){
+async function page(name){
   if(document.body.classList.contains('following')&&!['guide','help'].includes(name)){notify('Leave the guided tour to explore independently.');return}
   if(name==='overview'){dialog.close();overview()}
-  if(name==='measure'){show('Measure your space',layoutHTML(state));bindLayout($('body'),state)}
+  if(name==='measure'){
+    await marketReady()
+    const config={...state,market}
+    show('Measure your space',layoutHTML(config))
+    bindLayout($('body'),config)
+  }
   if(name==='business')calculator(state)
   if(name==='configure')client.configure()
   if(name==='updates')client.updates()

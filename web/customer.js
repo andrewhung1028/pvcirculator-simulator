@@ -1,4 +1,4 @@
-import {market} from './preferences.js'
+import {market,marketReady} from './preferences.js'
 import {calculator} from './business.js'
 import {track,context} from './marketing.js'
 import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
@@ -86,7 +86,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
   }
   async function configure(pending,savedPlus=state.plus){
     if(!pending)track('configure',state)
-    const unlocked=await access()
+    const [unlocked]=await Promise.all([access(),marketReady()])
     const notes={
       Premium:'Includes panel measurement, junction box and frame removal, both milling stages and glass outfeed.',
       Basic:'Remove junction boxes before feeding. Includes frame removal, both milling stages and glass cleaning.',
@@ -120,7 +120,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       if(!unlocked)return
       const total=key=>plans[plan][key]+(plus?plans.PLUS[key]:0)
       $('business-link').onclick=()=>calculator({...selected,plus})
-      $('quote').href=website+'/pv-circulator/?market='+market+'&model='+plan.toLowerCase()+(plus?'&plus=1':'')+'&inquiry=1#specification'
+      $('quote').href=website+'/pv-circulator/?'+(market?'market='+market+'&':'')+'model='+plan.toLowerCase()+(plus?'&plus=1':'')+'&inquiry=1#specification'
       $('specs').innerHTML=[
         ['Length × width',Number(total('length').toFixed(3))+' × 1.883 m'],
         ['Equipment footprint',(total('length')*1.883).toFixed(1)+' m²'],

@@ -1,11 +1,12 @@
-import {market,markets,chooseMarket} from './preferences.js'
+import {market,markets,chooseMarket,marketReady,region} from './preferences.js'
 import {hourlyRate,recoveredKg} from './indicators.js'
 import {$,show,icon,esc} from './ui.js'
 import {track} from './marketing.js'
 import {modelName} from './models.js'
 import {yieldKg,outlets} from './recovery.js'
 
-export function estimate(state){
+export async function estimate(state){
+  await marketReady()
   track('roi',state)
   // Snapshot the recipe and cumulative real simulation output, never the practice bins.
   const {plan,mass,count,recipeSize}=state
@@ -21,7 +22,7 @@ export function estimate(state){
     <label>Panels per month<input id="roi-volume" type="number" inputmode="numeric" required min="1" max="9999999" step="1" value="${count||recipeSize}"></label>
     <p class="note">Starting value: ${count?count+' completed panels':recipeSize+' panels in one batch'}. Enter your expected monthly volume. Playback speed and practice loads are excluded.</p>
     <div class="spec"><span>Estimated monthly recovery</span><b id="roi-weight" aria-live="polite"></b></div>
-    <p class="note">Market · ${markets[market]}. The calculator uses monthly panel volume and Standard (Basic) cost assumptions. Your configuration and simulated weights stay here.</p>
+    <p class="note">Market · ${markets[market]??'International'}. The calculator uses monthly panel volume and Standard (Basic) cost assumptions. Your configuration and simulated weights stay here.</p>
     <button class="primary">Open Business Case ${icon('arrow',16)}</button>
   </form>`)
   const volume=$('roi-volume')
@@ -56,9 +57,10 @@ export function setScenario(result){
   set('payback-unit',result&&result.years===null?'':'years')
   set('case-region',(result?result.inputs.region+' · ':'')+'Standard reference')
 }
-export function calculator(state,volume){
+export async function calculator(state,volume){
+  await marketReady()
   track('calculator',state)
-  const inputs={market,...scenario?.inputs,rate:hourlyRate(state)}
+  const inputs={market,region,...scenario?.inputs,rate:hourlyRate(state)}
   if(volume)inputs.volume=volume
   show('Business Case Calculator',`<iframe id="calculator" title="Business Case Calculator" data-inputs="${esc(JSON.stringify(inputs))}" src="/business-case.html"></iframe>`)
   const frame=$('calculator')
@@ -67,7 +69,7 @@ export function calculator(state,volume){
     if(e.origin!==location.origin||!frame.isConnected||e.source!==frame.contentWindow)return
     if(e.data?.type==='case-invalidated')setScenario(null)
     if(e.data?.type==='case-calculated'&&e.data.summary){
-      chooseMarket(e.data.market)
+      if(e.data.market && e.data.market!==market)chooseMarket(e.data.market)
       setScenario(e.data.summary)
       track('calculated',state)
     }

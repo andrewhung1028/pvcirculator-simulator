@@ -747,7 +747,10 @@ dialog:has(#calculator) #body{padding:0}
 #languages label{gap:7px;padding:2px 5px 13px;border-bottom:1px solid var(--line)}
 #languages select{min-height:37px;padding:6px 9px;font-weight:650;color:var(--ink)}
 #market-label{display:block;padding:12px 6px 5px}
-#markets button{width:100%;justify-content:space-between;border:0;min-height:38px;padding:8px 10px;font-weight:600}
+#auto-market,#markets button{width:100%;justify-content:space-between;border:0;min-height:38px;padding:8px 10px;font-weight:600}
+#auto-market{margin-bottom:4px;background:var(--soft)}
+#auto-market[aria-pressed=true]{background:var(--ink);color:white}
+#auto-name{font-size:11px;font-weight:500}
 #markets button svg{visibility:hidden}
 #markets button[aria-pressed=true]{background:#fff5be;color:var(--ink);font-weight:800}
 #markets button[aria-pressed=true] svg{visibility:visible}

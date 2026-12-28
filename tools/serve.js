@@ -59,6 +59,7 @@ const service=createServer(async(req,res)=>{
       try {body=JSON.parse(Buffer.concat(chunks).toString())} catch {fail(400,'invalid_json')}
       const staff=req.headers.authorization==='Bearer '+token ? 'local-sales' : null
       const action=body?.action
+      if(action==='market')return json({country:null})
       if(action==='event')limit('analytics',600)
       else if(!['join','push'].includes(action))limit('form',120)
       else limit('sync',2400)

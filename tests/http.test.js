@@ -194,3 +194,15 @@ test('calculator forwards only the official scenario fields',async t=>{
   assert.deepEqual((await handle(db,{action:'calculate',values:{...input,token:'private',email:'test@example.org'}})).result.input,input)
   await assert.rejects(handle(db,{action:'calculate',values:{...input,processingFee:-1}}),{status:400})
 })
+
+test('market uses only the platform country, without a database or cookie', async () => {
+  const request = make(production, () => assert.fail('Unexpected database connection'))
+  for (const [header, country] of [['US','US'],['de','DE'],['TW','TW'],[undefined,null],['USA',null],['',null],[['GB'],null]]) {
+    const response = await request({action:'market', country:'JP'},{
+      'x-vercel-ip-country':header, 'x-vercel-forwarded-for':'192.0.2.1', dnt:'1'
+    })
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.data, {country})
+    assert.equal(response.headers['Set-Cookie'],undefined)
+  }
+})

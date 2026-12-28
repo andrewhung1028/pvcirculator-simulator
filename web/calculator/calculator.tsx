@@ -316,7 +316,7 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
         if(d.source)setCurrentSource(d.source);
 
         const regions: Region[] = d.regions ?? [];
-        const selected = initialBusinessCaseRegion(regions, requestedMarket, initialRegion);
+        const selected = requestedMarket ? initialBusinessCaseRegion(regions, requestedMarket, initialRegion) : undefined;
         setRegion(selected?.code ?? '');
         setCountry(selected?.country ?? '');
         if (transferredPanels === undefined) setPanels(defaultPanelsForRegion(d, selected));
@@ -2010,6 +2010,6 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
 
 const volume=initial.volume??new URLSearchParams(location.search).get('panelsPerMonth')
 createRoot(document.querySelector('.bc-calculator')!).render(
-  <Page sourceLabel="PV Circonomy" requestedMarket={initial.market??'US'} initialRegion={initial.region}
+  <Page sourceLabel="PV Circonomy" requestedMarket={initial.market===null?undefined:initial.market??'US'} initialRegion={initial.region}
     initialComparison={initial.compare} initialFee={initial.fee?.toString()} initialMonthlyVolume={volume?.toString()}/>
 )

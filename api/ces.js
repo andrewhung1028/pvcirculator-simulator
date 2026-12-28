@@ -95,7 +95,7 @@ async function readBody(req) {
 function createLimit() {
   const usage = new Map()
   return (address, action) => {
-    const group = action === 'join' || action === 'push' ? 'sync' : action==='event' ? 'analytics' : action==='summary' ? 'summary' : 'form'
+    const group = action === 'join' || action === 'push' ? 'sync' : action==='event' ? 'analytics' : action==='summary' ? 'summary' : action==='market' ? 'market' : 'form'
     const key = group + (isIP(address) ? address : 'unknown')
     const now = Date.now()
     let entry = usage.get(key)
@@ -140,6 +140,10 @@ export function createHandler(env = process.env, connect = createDatabase) {
         delete body.tracking
       }
       limit(h['x-vercel-forwarded-for'], body.action)
+      if (body.action === 'market') {
+        const country = h['x-vercel-ip-country']
+        return send(200, {country: typeof country === 'string' && /^[a-z]{2}$/i.test(country) ? country.toUpperCase() : null})
+      }
       const staff = salesIdentity(h.authorization, env.CES_SALES_KEY)
       db ??= connect(env)
       const result = await handle(db, body, { staff, sandbox:false, origin:h.origin, cookie:h.cookie, setCookie:value=>res.setHeader('Set-Cookie',value) })

@@ -54,3 +54,18 @@ test('impossible inputs and unsupported comparisons cannot produce a positive re
   }
   assert.doesNotMatch(layoutHTML({plan: '<script>user()</script>'}), /<script>/)
 })
+
+test('Measure starts in feet for the US only, converting the same physical dimensions', () => {
+  const us = layoutHTML({...room,market:'US'})
+  assert.match(us, /<option value="ft" selected>/)
+  assert.match(us, /max="1640.42" data-size="length" value="98.425"/)
+  assert.match(us, /data-size="roomWidth" value="45.932"/)
+  assert.match(us, /data-size="aisle" value="11.483"/)
+  assert.equal(us.match(/data-unit>ft/g).length,3)
+  for(const market of ['UK','EU','JP','AU','CA',null]){
+    const metric = layoutHTML({...room,market})
+    assert.doesNotMatch(metric, /value="ft" selected/)
+    assert.match(metric, /max="500" data-size="length" value="30"/)
+    assert.equal(metric.match(/data-unit>m/g).length,3)
+  }
+})

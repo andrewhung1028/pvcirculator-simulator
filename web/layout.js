@@ -49,7 +49,7 @@ function format(metres, unit, digits = 3) {
 }
 
 function defaults(config) {
-  return {...options(config), mode: 'room', unit: 'm', length: 30, roomWidth: 14, lines: 1, aisle: 3.5}
+  return {...options(config), mode: 'room', unit: config.market === 'US' ? 'ft' : 'm', length: 30, roomWidth: 14, lines: 1, aisle: 3.5}
 }
 
 const styles = `
@@ -81,8 +81,8 @@ const styles = `
 
 export function layoutHTML(config = {}) {
   const state = defaults(config)
-  const field = (key, text) => `<label><span>${text} (<span data-unit>m</span>)</span>
-    <input type="number" inputmode="decimal" step="any" min="0.001" max="500" data-size="${key}" value="${state[key]}"></label>`
+  const field = (key, text) => `<label><span>${text} (<span data-unit>${state.unit}</span>)</span>
+    <input type="number" inputmode="decimal" step="any" min="0.001" max="${format(500,state.unit)}" data-size="${key}" value="${format(state[key],state.unit)}"></label>`
   return `<style>${styles}</style><section class="fit-plan">
     <div class="fit-sheet">
       <svg class="fit-svg" viewBox="0 0 500 264" tabindex="0" role="application"
@@ -102,7 +102,7 @@ export function layoutHTML(config = {}) {
         <button type="button" data-mode="container" aria-pressed="false" title="40-foot high cube container">40′ HC</button>
         <button type="button" data-mode="trailer" aria-pressed="false">53′ trailer</button>
       </div>
-      <select aria-label="Units" data-units><option value="m">m</option><option value="ft">ft</option></select>
+      <select aria-label="Units" data-units><option value="m">m</option><option value="ft"${state.unit === 'ft' ? ' selected' : ''}>ft</option></select>
     </div>
     <div class="fit-fields">
       ${field('length', 'Factory length')}${field('roomWidth', 'Factory width')}
@@ -258,7 +258,7 @@ export function bindLayout(container, config = {}) {
   })
   get('[data-clear]').onclick = clearTape
 
-  function render() {
+  function render(keepTape = false) {
     const room = state.mode === 'room'
     get('.fit-fields').hidden = !room
     for (const button of root.querySelectorAll('[data-mode]')) {
@@ -276,7 +276,8 @@ export function bindLayout(container, config = {}) {
     scale = shape.scale
     svg.innerHTML = shape.drawing + '<g data-tape></g>'
     readout.innerHTML = result(state, model)
-    clearTape()
+    if (keepTape) paintTape()
+    else clearTape()
   }
   for (const button of root.querySelectorAll('[data-mode]')) {
     button.onclick = () => {state.mode = button.dataset.mode; render()}
@@ -297,7 +298,7 @@ export function bindLayout(container, config = {}) {
       input.max = String(format(500, state.unit))
       input.value = String(format(state[input.dataset.size], state.unit))
     }
-    render()
+    render(true)
   }
   render()
 }
