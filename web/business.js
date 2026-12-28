@@ -1,4 +1,5 @@
-import {$,show,icon} from './ui.js'
+import {hourlyRate,recoveredKg} from './indicators.js'
+import {$,show,icon,esc} from './ui.js'
 import {track} from './marketing.js'
 import {modelName} from './models.js'
 import {yieldKg,outlets} from './recovery.js'
@@ -7,7 +8,7 @@ export function estimate(state){
   track('roi',state)
   // Snapshot the recipe and cumulative real simulation output, never the practice bins.
   const {plan,mass,count,recipeSize}=state
-  const collected=state.recovered.reduce((sum,kg)=>sum+kg,0)
+  const collected=recoveredKg(state)
   const perPanel=outlets.reduce((sum,_,i)=>sum+yieldKg(i,plan,mass),0)
   show('Estimate ROI',`<form class="stack" id="roi-form">
     <p><strong>PV Circulator ${modelName(state)}</strong> · Simulation</p>
@@ -32,8 +33,43 @@ export function estimate(state){
   }
 }
 
+// Keep scenarios in this page only, separate from telemetry and shared tours.
+let scenario=null
+const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:0})
+function set(id,value){
+  const node=$(id)
+  if(node.textContent!==value)node.textContent=value
+}
+export function updateProduction(state){
+  if($('hmi').hidden)return
+  const rate=hourlyRate(state)
+  set('hourly-rate',rate===null?'—':rate.toFixed(1))
+  set('total-kg',recoveredKg(state).toFixed(2))
+}
+export function setScenario(result){
+  scenario=result
+  set('ebitda',result?number.format(result.ebitda):'—')
+  set('currency',result?.currency??'')
+  set('case-scope',result?result.inputs.volume.toLocaleString('en-US')+' panels/month':'Awaiting calculation')
+  set('payback-value',result?(result.years===null?'Unavailable':result.years<.05?'<0.1':result.years.toFixed(1)):'—')
+  set('payback-unit',result&&result.years===null?'':'years')
+  set('case-region',(result?result.inputs.region+' · ':'')+'Standard reference')
+}
 export function calculator(state,volume){
   track('calculator',state)
-  const query=volume?'?panelsPerMonth='+volume:''
-  show('Business Case Calculator',`<iframe id="calculator" title="Business Case Calculator" src="/business-case.html${query}"></iframe>`)
+  const inputs={...scenario?.inputs,rate:hourlyRate(state)}
+  if(volume)inputs.volume=volume
+  show('Business Case Calculator',`<iframe id="calculator" title="Business Case Calculator" data-inputs="${esc(JSON.stringify(inputs))}" src="/business-case.html"></iframe>`)
+  const frame=$('calculator')
+  // Discard messages from a closed or replaced calculator, including late responses.
+  function receive(e){
+    if(e.origin!==location.origin||!frame.isConnected||e.source!==frame.contentWindow)return
+    if(e.data?.type==='case-invalidated')setScenario(null)
+    if(e.data?.type==='case-calculated'&&e.data.summary){
+      setScenario(e.data.summary)
+      track('calculated',state)
+    }
+  }
+  window.addEventListener('message',receive)
+  $('calculator').closest('dialog').addEventListener('close',()=>window.removeEventListener('message',receive),{once:true})
 }

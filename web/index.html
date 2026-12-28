@@ -38,10 +38,15 @@
     <button data-page="guide" class="guide" aria-label="Guided tour"><i data-ico="users"></i><span>Guided tour</span></button>
     <button id="plc-toggle" class="primary" aria-controls="hmi" aria-expanded="false" title="PLC Monitor · Simulation"><i data-ico="plc"></i>PLC Monitor</button>
     <button id="help" title="How to use the showroom" aria-label="Help"><i data-ico="help"></i></button>
+    <button id="language" title="Language · English" aria-label="Language · English" popovertarget="languages"><i data-ico="globe"></i></button>
     <button id="account" title="Customer sign in" aria-label="Customer sign in"><i data-ico="account"></i></button>
     <button id="menu" title="Open tools" aria-label="Menu"><i data-ico="menu"></i></button>
   </div>
 </header>
+<div id="languages" popover="auto" aria-label="Language">
+  <strong>Language</strong>
+  <button type="button" lang="en" aria-current="true" popovertarget="languages" popovertargetaction="hide">English <i data-ico="check"></i></button>
+</div>
 <div id="exhibit">
 <main>
   <div id="stage"></div>
@@ -133,6 +138,29 @@
 </aside>
 </div>
 <footer>
+  <section id="indicators" aria-label="Simulation and business case">
+    <div class="metric" title="Completed panels divided by simulated run hours, including startup">
+      <span><i data-ico="gauge"></i>Throughput</span>
+      <strong><b id="hourly-rate">—</b> <small>panels/h</small></strong>
+      <small>Batch average</small>
+    </div>
+    <div class="metric" title="Simulated recovery since reset, excluding practice loads">
+      <span><i data-ico="weight"></i>Total recovered</span>
+      <strong><b id="total-kg">0.00</b> <small>kg</small></strong>
+      <small>Since reset</small>
+    </div>
+    <button class="metric" id="earnings" title="Open Business Case Calculator">
+      <span><i data-ico="earnings"></i>Annual EBITDA <i data-ico="arrow"></i></span>
+      <strong><b id="ebitda">—</b> <small id="currency"></small></strong>
+      <small id="case-scope">Awaiting calculation</small>
+    </button>
+    <button class="metric" id="payback" title="Open Business Case Calculator">
+      <span><i data-ico="payback"></i>Simple payback <i data-ico="arrow"></i></span>
+      <strong><b id="payback-value">—</b> <small id="payback-unit">years</small></strong>
+      <small id="case-region">Standard reference</small>
+    </button>
+    <button class="primary" id="case-open"><i data-ico="calculator"></i>Business Case</button>
+  </section>
   <section class="transport" aria-label="PLC Monitor">
     <div class="plc"><button id="plc-open" aria-controls="hmi" aria-label="Open PLC Monitor"><i data-ico="plc"></i><strong>PLC Monitor</strong><i data-ico="next"></i></button><span id="status"><i></i><span>Ready</span></span></div>
     <div class="playback">

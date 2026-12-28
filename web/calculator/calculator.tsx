@@ -1,4 +1,5 @@
 // Adapted from PVCirconomy/app/business-case/calculator.tsx for the public showroom.
+import {caseSummary} from '../indicators.js'
 import {createRoot} from 'react-dom/client';
 type OurSolutionLocale = 'en-US' | 'zh-TW' | 'ja-JP';
 type PublicSolutionMarket = 'US' | 'CA' | 'UK' | 'EU' | 'AU' | 'JP';
@@ -22,6 +23,11 @@ import {
   useRef,
   useState,
 } from 'react';
+
+const initial=JSON.parse(window.frameElement?.getAttribute('data-inputs')||'{}')
+function signal(type:string,summary?:ReturnType<typeof caseSummary>){
+  if(window.parent!==window)window.parent.postMessage({type,summary},location.origin)
+}
 
 const CALCULATE_TIMEOUT_MS = 20000;
 
@@ -278,6 +284,7 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
     calcAbort.current = null;
     setBusy(false);
     setResult(null);
+    signal('case-invalidated');
   }
 
   useEffect(() => () => calcAbort.current?.abort(), []);
@@ -431,6 +438,8 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
   const pvCapacity = Number(pvSolution?.capacity || 0);
   const scheduleReady = operatingDays !== null && standardHours !== null && pvCapacity > 0;
 
+  // A snapshot, not a multiplier on the published line capacity.
+  const fromRun = scheduleReady && initial.rate>0 ? Math.round(initial.rate*operatingDays!*standardHours!) : 0;
   const requiredHoursPerDay =
     scheduleReady && panels > 0
       ? panels / operatingDays! / pvCapacity
@@ -462,6 +471,7 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
     const current = () => seq === calcSeq.current;
     setBusy(true);
     setResult(null);
+    signal('case-invalidated');
     setMsg('');
     setMaterialOpen(false);
     setOpexOpen(false);
@@ -498,7 +508,7 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
       }
 
       setResult(j.result);
-      if(window.parent!==window)window.parent.postMessage('case-calculated',location.origin);
+      signal('case-calculated',caseSummary(j.result));
       if(j.source)setCurrentSource(j.source);
 
       setTimeout(() => {
@@ -918,6 +928,10 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
             </button>
           </div>
 
+          {fromRun>0&&<div className="run-volume">
+            <span>Simulation at opening · {number(initial.rate,1)} panels/h × {number(operatingDays!,2)} days/month × {number(standardHours!,1)} h/day</span>
+            <button type="button" onClick={()=>{setPanels(fromRun);invalidateCalc()}}>Use {number(fromRun)} panels/month</button>
+          </div>}
           {/* SCHEDULE */}
 
           <div className="schedule">
@@ -1994,7 +2008,8 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
   );
 }
 
-const volume=new URLSearchParams(location.search).get('panelsPerMonth')||undefined
+const volume=initial.volume??new URLSearchParams(location.search).get('panelsPerMonth')
 createRoot(document.querySelector('.bc-calculator')!).render(
-  <Page sourceLabel="PV Circonomy" requestedMarket="US" initialMonthlyVolume={volume}/>
+  <Page sourceLabel="PV Circonomy" requestedMarket={initial.region?undefined:'US'} initialRegion={initial.region}
+    initialComparison={initial.compare} initialFee={initial.fee?.toString()} initialMonthlyVolume={volume?.toString()}/>
 )

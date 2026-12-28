@@ -1,3 +1,8 @@
+import Globe from 'lucide/dist/esm/icons/globe.js'
+import Gauge from 'lucide/dist/esm/icons/gauge.js'
+import Weight from 'lucide/dist/esm/icons/weight.js'
+import Chart from 'lucide/dist/esm/icons/chart-no-axes-combined.js'
+import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.js'
 import User from 'lucide/dist/esm/icons/circle-user-round.js'
 import Calculator from 'lucide/dist/esm/icons/calculator.js'
 import Box from 'lucide/dist/esm/icons/box.js'
@@ -39,7 +44,7 @@ import Copy from 'lucide/dist/esm/icons/copy.js'
 import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.js'
 import Settings2 from 'lucide/dist/esm/icons/settings-2.js'
 import MapPin from 'lucide/dist/esm/icons/map-pin.js'
-const icons={account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
+const icons={globe:Globe,gauge:Gauge,weight:Weight,earnings:Chart,payback:CalendarClock,account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
   full:Maximize,plus:Plus,minus:Minus,fit:Scan,orbit:Orbit,top:Square,front:PanelTop,inside:Eye,calendar:CalendarDays,
   arrow:ArrowUpRight,plc:Cpu,step:Step,play:Play,reset:RotateCcw,close:X,mouse:Mouse,pause:Pause,next:ChevronRight,
   prev:ChevronLeft,check:Check,pen:PenLine,clear:Trash2,share:Share2,lock:Lock,video:Video,outside:EyeOff,

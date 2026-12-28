@@ -2,3 +2,5 @@
 .bc-calculator #overview{display:none}
 .bc-calculator #operation{min-height:0;padding-block:36px}
 .bc-calculator .pageShell{width:min(1080px,92%)}
+.bc-calculator .run-volume{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#f3f6f7;margin-top:22px;padding:13px 16px;border-radius:8px;font-size:14px}
+.bc-calculator .run-volume button{padding:9px 14px;background:#ffda18;border:0;border-radius:6px;font-weight:700;color:#161c23}

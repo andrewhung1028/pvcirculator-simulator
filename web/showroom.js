@@ -1,5 +1,5 @@
 import {accounts} from './account.js'
-import {calculator} from './business.js'
+import {calculator,updateProduction,setScenario} from './business.js'
 import {track,enabled,privacySignal,resetCampaign} from './marketing.js'
 import {infeedStatus} from './infeed.js'
 import {timing,elapsedAt,positionAt,clockState,referenceLength} from './timing.js'
@@ -86,6 +86,7 @@ function timeline(){
   $('elapsed').textContent=clock(Math.floor((order?state.elapsed:position)/100))
   $('duration').textContent=order?state.count+' / '+order+' panels':clock(Math.floor(schedule.total/100))+'.'+String(schedule.total%100).padStart(2,'0')
   plc?.update(state.count,state.stepping)
+  updateProduction(state)
   if(state.pallet&&state.run){
     const {remaining,job}=infeedStatus(state)
     const label=remaining?remaining+' left':job&&job.stage!=='returned'?'Infeed AGV':'Pallet empty'
@@ -240,6 +241,7 @@ function reset(){
   state.stepping=false
   $('message').hidden=true
   plc?.event('Line reset')
+  setScenario(null)
   Object.assign(state,{...clockState(),time:0,run:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false})
   state.count=0;overview()
 }
@@ -342,7 +344,7 @@ $('menu').onclick=()=>{
 $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
-  if(dialog.open)return
+  if(dialog.open||$('languages').matches(':popover-open'))return
   if(e.key==='Escape'&&!$('booking').hidden){
     closeBooking()
     return
@@ -457,7 +459,4 @@ client.init()
 accounts(state,client)
 tours.init()
 if(new URLSearchParams(location.search).get('tour')==='1')client.visit()
-
-addEventListener('message',e=>{
-  if(e.origin===location.origin&&e.source===$('calculator')?.contentWindow&&e.data==='case-calculated')track('calculated',state)
-})
+for(const id of ['case-open','earnings','payback'])$(id).onclick=()=>calculator(state)

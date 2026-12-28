@@ -11,6 +11,7 @@ export function accounts(state,client){
     return
   }
   async function check(){
+    if(location.hostname==='127.0.0.1')return null
     const {customer}=await api('account')
     button.classList.toggle('signed-in',!!customer)
     button.title=customer?'My account':'Customer sign in'

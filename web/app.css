@@ -289,11 +289,45 @@ body{grid-template-columns:minmax(0,1fr)}
 #exhibit{position:relative;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .with-plc #exhibit{grid-template-columns:minmax(0,1fr) max(var(--console-width,25vw),256px)}
 .with-plc main{--m:2.1vw}
-.with-plc .transport{display:flex;min-height:46px;padding:6px 3vw}
-.with-plc .transport>:not(.scrub){display:none}
-.with-plc .scrub{width:100%}
-.with-plc .scrub:before{content:'Process';font-weight:750;color:var(--ink)}
-.with-plc .scrub.order:before{content:'Batch'}
+.with-plc footer .transport,.with-plc footer #stations,#indicators{display:none}
+.with-plc #indicators{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;padding:12px 3vw;align-items:center}
+#indicators .metric{display:grid;align-content:center;justify-content:start;text-align:left;gap:3px;min-width:0;padding:3px 2.3vw;position:relative;border:0;border-radius:0}
+#indicators .metric:first-child{padding-left:0}
+#indicators .metric+.metric:before{content:"";position:absolute;left:0;top:8%;height:84%;width:1px;background:var(--line)}
+.metric span{display:flex;align-items:center;gap:7px;color:#475563;font-size:13px;font-weight:700;line-height:1.5}
+.metric span svg{width:16px;height:16px}
+.metric span svg+svg{display:none}
+.metric strong{font-size:clamp(20px,1.6vw,28px);line-height:1.3;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.metric b{font-weight:800}
+.metric small{font-weight:550;color:var(--grey);font-size:12px;letter-spacing:normal;line-height:1.45}
+.metric strong small{font-size:13px;font-weight:650}
+#case-open{margin-left:10px}
+@media(max-width:1150px){
+  .with-plc #indicators{grid-template-columns:repeat(4,minmax(0,1fr));padding:10px 2vw}
+  #case-open{display:none}
+  #indicators .metric{padding:3px 1.4vw}
+  .metric span svg+svg{display:block;background:var(--gold);color:var(--ink);border-radius:4px;padding:1px}
+}
+@media(max-width:900px),(max-height:720px){
+  .with-plc #indicators{padding-block:6px}
+  .metric span,.metric strong small{font-size:11px}
+  .metric span{gap:5px}
+  .metric strong{font-size:17px}
+  .metric>small{display:none}
+  .metric span svg:first-child{display:none}
+}
+@media(max-width:690px) and (orientation:portrait){
+  .with-plc #indicators{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:5px;padding:6px 4vw}
+  #indicators .metric{gap:1px;padding:1px 0 1px 4vw}
+  #indicators .metric:nth-child(odd){padding-left:0}
+  #indicators .metric:nth-child(3):before{display:none}
+  .metric strong{font-size:16px}
+}
+@media(max-width:690px) and (orientation:landscape){
+  .metric span,.metric strong small{font-size:10px}
+  .metric strong{font-size:14px}
+  #indicators .metric{gap:0;padding:0 1vw}
+}
 .with-plc main{container-type:inline-size}
 #hmi-divider{position:absolute;top:0;bottom:0;right:max(var(--console-width,25vw),256px);transform:translateX(50%);width:12px;z-index:3;cursor:col-resize;touch-action:none}
 #hmi-divider:before{content:"";position:absolute;top:calc(50% - 21px);left:4px;width:4px;height:42px;background:#97a4ae;border-radius:4px}
@@ -420,7 +454,6 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   .with-plc #exhibit{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) min(47dvh,420px)}
   .with-plc #hmi-divider,.with-plc #stations,.with-plc #tip,.with-plc #active{display:none}
   .with-plc main{--m:12px}
-  .with-plc .transport{min-height:36px;padding:3px 12px}
   .with-plc #heading h1{font-size:22px}.with-plc #heading{top:12px}
   .with-plc #sub{display:none}
   .with-plc #tools{display:none}
@@ -709,3 +742,11 @@ dialog:has(#calculator) #body{padding:0}
 @media(max-width:365px){.wordmark img:first-child{display:block}.wordmark img:last-child{display:none}}
 
 #account.signed-in{background:var(--ink);color:var(--gold);border-radius:50%}
+#languages{position:fixed;inset:64px 3vw auto auto;margin:0;padding:8px;width:192px;background:white;border:1px solid var(--line);border-radius:12px;color:var(--ink);box-shadow:var(--shade)}
+#languages strong{display:block;padding:5px 10px 9px;font-size:12px;color:var(--grey)}
+#languages button{width:100%;justify-content:space-between;border:0;background:var(--soft);padding:9px 10px}
+#languages button:hover{background:#fff5be}
+#languages svg{color:#1b704e}
+body:has(#languages:popover-open) #language{background:var(--soft)}
+@media(max-width:900px){#languages{top:55px}}
+@media(max-width:445px){header:has(#share:not([hidden])) .wordmark img:last-child{display:none}header:has(#share:not([hidden])) .wordmark img:first-child{display:block}}
