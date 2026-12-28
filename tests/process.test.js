@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {phase,available,advance,stops,displayPosition,seek,projectX} from '../web/process.js'
+import {phase,available,advance,tickLine,stops,displayPosition,seek,projectX} from '../web/process.js'
 import {plans} from '../web/layout.js'
 test('All seven Premium stations align with camera targets and playback',()=>{
   assert.deepEqual(stops.map(s=>s.short),['Infeed','Measurement','Junction box','Frame','Milling I','Milling II','Glass outfeed'])
@@ -55,6 +55,12 @@ test('collection sets follow each line configuration and retain an open mouth',a
     assert.equal(line.children.filter(g=>g.visible).length,count)
     line.children.forEach((g,i)=>{
       if(!g.visible)return
+      const fabric=new Box3().setFromObject(g.getObjectByName('fabric'))
+      const size=i===0?.8:1
+      assert.ok(fabric.getSize(new Vector3()).distanceTo(new Vector3(size,size,size))<.001)
+      assert.equal(Boolean(g.getObjectByName('stand')),i===2||i===4)
+      const hooks=new Box3().setFromObject(g.getObjectByName('hooks'))
+      assert.ok(hooks.min.y>fabric.max.y)
       const box=new Box3().setFromObject(g)
       assert.ok(Math.abs(box.min.y+.12)<.001)
       assert.equal(g.position.x,projectX(initial[i],plan))
@@ -127,4 +133,19 @@ test('AGV forks track the pallet while the chassis stays grounded and resets for
   placeAGV(agv,keys,grid,0)
   assert.equal(agv.chassis.visible,true)
   assert.equal(agv.carriage.position.y,0)
+})
+
+test('HMI automatic batches stop at their quantity and a held stop drains exactly one panel',()=>{
+  const state={plan:'Premium',time:6.95,batch:2,count:0,loop:true,run:true,stepping:false}
+  assert.equal(tickLine(state,.1),1)
+  assert.ok(state.run&&state.count===1&&state.time<.1)
+  state.time=6.95
+  tickLine(state,.1)
+  assert.ok(!state.run&&!state.loop&&state.count===2&&state.time===7&&!state.batch)
+  Object.assign(state,{time:6.95,draining:true,loop:true,run:true,batch:20})
+  tickLine(state,.1)
+  assert.ok(!state.run&&!state.loop&&state.count===3&&state.time===0&&!state.draining&&!state.batch)
+  Object.assign(state,{time:6.95,batch:20,run:true})
+  tickLine(state,.1)
+  assert.ok(!state.run&&state.time===0&&state.count===4&&state.batch===20)
 })

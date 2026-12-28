@@ -306,11 +306,11 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const bags=cam.view==='bags'&&[2,4,5].includes(focus)
     if(bags){
       if(focus===2){
-        target.set(x(-3.96),.27,.1385)
-        extent.set(.44,.43,.45)
+        target.set(x(-3.96),.33,.1385)
+        extent.set(.46,.52,.46)
       }else{
-        target.set(x(focus===4?2.42:5.585),.33,2.14)
-        extent.set(1.07,.47,.55)
+        target.set(x(focus===4?2.39:5.555),.46,2.14)
+        extent.set(1.09,.62,.6)
       }
     }
     const full=shell&&!close
@@ -334,7 +334,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     camera.aspect=w/h
     let fit=1
     const consoleOpen=innerWidth<1024&&document.body.classList.contains('with-plc')
-    const areaW=consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w:1
+    const toolsWidth=bags&&!mobile&&!consoleOpen?Math.min(.1,84/w):0
+    const areaW=consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
     const areaH=consoleOpen&&close?.75:close&&mobile?(bags?.32:.47):1
     for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
       const v=V(a*extent.x,b*extent.y,c*extent.z)
@@ -343,7 +344,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const wanted=fit*(full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/cam.zoom
     distance+=(wanted-distance)*k
     camera.far=shell?Math.max(140,distance*3):320
-    const ox=consoleOpen&&close?0:bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49:mobile?0:.029
+    const ox=consoleOpen&&close?0:bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
     const oy=consoleOpen&&close?0:bags&&mobile?.255:full?0:close&&mobile?.24:mobile?.025:.038
     offsetX+=(ox-offsetX)*k;offsetY+=(oy-offsetY)*k
     Object.assign(projection,{w:distance*2*half*camera.aspect,h:distance*2*half,cx:.5+offsetX-cam.panX,cy:.5-offsetY+cam.panY})

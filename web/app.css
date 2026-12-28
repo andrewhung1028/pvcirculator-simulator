@@ -286,13 +286,13 @@ body{grid-template-columns:minmax(0,1fr)}
 #hmi-divider:before{content:"";position:absolute;top:calc(50% - 21px);left:4px;width:4px;height:42px;background:#97a4ae;border-radius:4px}
 #hmi-divider:hover:before,#hmi-divider:focus-visible:before{background:var(--gold)}
 #hmi{
-  --edge:#36404c;--quiet:#b1bdc9;--mint:#6bdfae;--pad:clamp(14px,1.42vw,28px);
+  --edge:#464646;--quiet:#c3c3c3;--mint:#6bdfae;--pad:clamp(14px,1.42vw,28px);
   display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto;
-  color:#f6f8fb;background:#151b23;container-type:inline-size;scrollbar-width:thin;scrollbar-color:#4d5c6b transparent
+  color:#f6f8fb;background:#242424;container-type:inline-size;scrollbar-width:thin;scrollbar-color:#626262 transparent
 }
 #hmi>*{flex-shrink:0}
-#hmi button,#hmi select{font-size:13px;color:inherit;background:#293341;border:1px solid #475261;padding:6px 10px;min-height:39px;border-radius:7px}
-#hmi button:hover:not(:disabled){background:#3c4857}
+#hmi button,#hmi select{font-size:13px;color:inherit;background:#414141;border:1px solid #606060;padding:6px 10px;min-height:39px;border-radius:7px}
+#hmi button:hover:not(:disabled){background:#505050}
 #hmi :focus-visible{outline:2px solid var(--gold)}
 .hmi-title,.hmi-metrics,.hmi-actions,.hmi-options,.hmi-options label,.hmi-tabs,.hmi-note{display:flex;align-items:center}
 .hmi-title{padding:14px var(--pad);gap:10px;border-bottom:1px solid var(--edge)}
@@ -302,22 +302,22 @@ body{grid-template-columns:minmax(0,1fr)}
 #hmi-status:before,#hmi-stations em:before{content:"";background:currentColor;border-radius:50%;width:7px;height:7px}
 #hmi-status.held{color:var(--gold)}
 #hmi #hmi-close{border:none;padding:4px;background:none;min-height:31px;width:31px;margin-right:-6px;color:var(--quiet)}
-#hmi-controls{padding:18px var(--pad) 16px;background:#1c242f;border-bottom:1px solid var(--edge)}
+#hmi-controls{padding:12px var(--pad) 16px;background:#303030;border-bottom:1px solid var(--edge)}
 .hmi-metrics{gap:8px;font-variant-numeric:tabular-nums}
 .hmi-metrics div{flex:1}
-.hmi-metrics div:last-child{padding-left:6%;border-left:1px solid #45505e}
+.hmi-metrics div:last-child{padding-left:6%;border-left:1px solid #555555}
 .hmi-metrics small{display:block;color:var(--quiet);font-weight:600;font-size:12px}
 .hmi-metrics b{font-size:clamp(24px,2vw,34px);letter-spacing:-.035em}
 #hmi-end{font-size:13px;color:var(--quiet)}
-#hmi-hint{font-size:12px;color:#d1dbe4;margin:10px 0 13px}
+#hmi-hint{font-size:12px;color:#e7e7e7;margin:10px 0 13px}
 .hmi-actions{gap:8px}
-.hmi-actions button{flex:1;gap:6px}
+#hmi .hmi-actions button{flex:1;gap:5px;padding-inline:5px}
 .hmi-actions svg{width:16px;height:16px}
 #hmi #hmi-run{flex:1.35;background:var(--gold);border-color:var(--gold);color:var(--ink)}
 #hmi #hmi-run:hover{background:#ffe55e}
 .hmi-options{justify-content:space-between;margin-top:15px;gap:6px}
-.hmi-options label{font-size:12px;gap:8px;color:#d7dfe6;cursor:pointer}
-.hmi-options .switch span{height:19px;width:32px;background:#647181}
+.hmi-options label{font-size:12px;gap:8px;color:#e1e1e1;cursor:pointer}
+.hmi-options .switch span{height:19px;width:32px;background:#737373}
 .hmi-options .switch span:after{width:13px;height:13px}
 .hmi-options .switch input:checked+span{background:#1c976f}
 .hmi-options .switch input:checked+span:after{transform:translateX(13px)}
@@ -325,30 +325,66 @@ body{grid-template-columns:minmax(0,1fr)}
 .hmi-tabs{gap:22px;padding:0 var(--pad);border-bottom:1px solid var(--edge)}
 #hmi .hmi-tabs button{border:0;border-radius:0;min-height:46px;padding:0;color:var(--quiet);background:none}
 #hmi .hmi-tabs button[aria-pressed=true]{color:white;box-shadow:inset 0 -3px var(--gold)}
-#hmi-stations,#hmi-events{overflow:auto;flex:1 0 132px;scrollbar-width:thin;scrollbar-color:#647181 transparent}
+#hmi-stations,#hmi-events{overflow:auto;flex:1 0 132px;scrollbar-width:thin;scrollbar-color:#737373 transparent}
 #hmi-stations{display:flex;flex-direction:column;padding:0 var(--pad)}
 #hmi-stations button{
   position:relative;background:none;border:none;border-bottom:1px solid var(--edge);border-radius:0;
-  padding:0 3px;flex:1 0 45px;max-height:84px;gap:12px;justify-content:flex-start;outline-offset:-2px
+  padding:0 3px;flex:1 0 52px;max-height:84px;gap:12px;justify-content:flex-start;outline-offset:-2px
 }
-#hmi-stations button:hover,#hmi-stations button[aria-pressed=true]{background:#242d39}
+#hmi-stations button:hover,#hmi-stations button[aria-pressed=true]{background:#363636}
 #hmi-stations button.now b{color:var(--gold)}
 #hmi-stations button>span{font-size:12px;font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:var(--quiet)}
 #hmi-stations button.now>span{color:var(--gold)}
 #hmi-stations button em{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;font-style:normal;font-weight:600;color:var(--quiet)}
 #hmi-stations button.now em{color:var(--gold)}
 #hmi-stations button.done em{color:var(--mint)}
-#hmi-stations button svg{color:#8d9aaa}
+#hmi-stations button svg{color:#ababab}
 #hmi-stations button i{position:absolute;left:0;bottom:-1px;height:2px;width:var(--progress);background:var(--gold)}
 #hmi-stations button.done i{background:#388968}
 #hmi-events{list-style:none;margin:0;padding:0 var(--pad);font-size:13px}
 #hmi-events li{padding:13px 0;display:flex;gap:14px;border-bottom:1px solid var(--edge)}
 #hmi-events time{color:var(--quiet);font-variant-numeric:tabular-nums}
-.hmi-note{gap:7px;padding:14px var(--pad);color:var(--quiet);font-size:12px;margin-top:auto}
+.hmi-note{gap:7px;padding:6px var(--pad);color:var(--quiet);font-size:12px;margin-top:auto}
 .hmi-note svg{width:15px}
+#hmi .hmi-mode{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:650;margin-bottom:7px}
+#hmi-auto{display:inline-block;padding:1px 6px;background:#505050;color:#eee;border-radius:4px;margin-left:4px;font-size:11px}
+#hmi-auto.enabled{color:var(--mint);background:#164433}
+#hmi #hmi-recipe,#hmi #hmi-help{min-height:29px;padding:3px 7px;font-size:12px;gap:5px}
+#hmi-recipe svg{width:14px;height:14px}
+#hmi #hmi-stop{background:#a73737;border-color:#ce5d5d;color:white;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#hmi #hmi-stop.holding{background:linear-gradient(#da4444,#da4444) left/0 100% no-repeat #7d2828;animation:hold-stop 1s linear forwards}
+@keyframes hold-stop{to{background-size:100% 100%}}
+#hmi-stations button small{position:absolute;left:32px;bottom:11%;font-weight:500;color:var(--quiet);font-size:11px}
+#hmi-stations button b{font-weight:700}
+@media(min-width:1024px) and (min-height:890px){
+  #hmi-stations button{padding-bottom:18px}
+}
+@media(max-width:1023px),(max-height:889px){
+  #hmi-stations button small{display:none}
+  #hmi .hmi-mode{margin-bottom:3px}
+}
+@container (max-width:380px){
+  .hmi-actions{gap:5px}
+  #hmi .hmi-actions button{font-size:12px;padding-inline:4px}
+  #hmi .hmi-actions button:not(#hmi-run) svg{display:none}
+  #hmi .hmi-note{font-size:11px}
+}
+@container (max-width:300px){
+  #hmi-run svg{display:none}
+  #hmi .hmi-actions button{padding-inline:3px}
+  #hmi-stations button small{left:25px}
+  #hmi .hmi-note span{max-width:145px}
+}
+dialog:has(#feed-settings),dialog:has(#feed-settings) .dialoghead{color:#fafafa;background:#292929;--grey:#ccc;--line:#515151}
+dialog:has(#feed-settings) #close:hover{background:#414141}
+#feed-settings input,#feed-settings select{background:#3a3a3a;border:1px solid #606060;color-scheme:dark}
+#feed-settings .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#feed-settings .checks span{display:flex;align-items:center;gap:6px;font-size:13px}
+#feed-settings .checks svg,#feed-check{color:#74e4ad}
+#feed-settings .checks .failed svg,#feed-check.failed{color:#ff9797}
 @container (max-width:330px){
   .hmi-title{gap:6px}.hmi-title h2{font-size:16px}.hmi-title>svg{display:none}
-  .hmi-actions{gap:5px}#hmi .hmi-actions button{padding:4px 6px;font-size:12px}
+  .hmi-actions{gap:5px}#hmi .hmi-actions button{padding:4px 3px;font-size:12px}
   .hmi-options label{font-size:11px;gap:4px}.hmi-options label:last-child{font-size:0}
   .hmi-metrics div:last-child{padding-left:9px}.hmi-metrics small,.hmi-note{font-size:11px}
   #hmi-stations button{gap:7px;font-size:12px}
@@ -371,7 +407,7 @@ body{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:900px){#plc-open{display:none}}
 @media(max-width:1023px){
-  .with-plc #exhibit{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) min(44dvh,420px)}
+  .with-plc #exhibit{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) min(47dvh,420px)}
   .with-plc #hmi-divider,.with-plc #stations,.with-plc #tip,.with-plc #active{display:none}
   .with-plc main{--m:12px}
   .with-plc .transport{min-height:36px;padding:3px 12px}
@@ -424,7 +460,7 @@ body{grid-template-columns:minmax(0,1fr)}
   .hmi-title{padding-block:7px}
   .hmi-metrics b{font-size:22px}
   #hmi .hmi-tabs button{min-height:36px}
-  #hmi-stations button{flex-basis:35px}
+  #hmi-stations button{flex-basis:34px;min-height:34px}
   #hmi-hint{font-size:11px}
   .hmi-note{padding-block:6px}
 }

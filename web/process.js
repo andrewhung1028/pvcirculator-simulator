@@ -46,3 +46,24 @@ export function seek(t,plan){
   if(plan==='Economic'&&position>=5)position++
   return Math.min(position,7)
 }
+
+// A checked HMI batch has a finite quantity. Preview playback has no batch.
+// A stop request drains the current panel even if playback was paused.
+export function tickLine(state,delta){
+  const {time,plan,loop,stepping,batch,count,draining}=state
+  const repeat=loop&&!draining&&(!batch||count+1<batch)
+  const next=advance(time,delta,plan,repeat,stepping)
+  state.time=next.time
+  state.run=next.run
+  if(!next.run)state.stepping=false
+  if(next.completed){
+    state.count++
+    if(draining||state.count===batch){
+      if(draining)state.time=0
+      state.batch=0
+      state.draining=false
+      state.loop=false
+    }else if(batch&&!next.run)state.time=0
+  }
+  return next.completed
+}

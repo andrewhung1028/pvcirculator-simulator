@@ -1,13 +1,13 @@
 import {$,all,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
-import {stops,phase,available,advance,displayPosition,seek} from './process.js'
+import {stops,phase,available,tickLine,displayPosition,seek} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
 import {guided} from './guided.js'
 
-const state={time:0,run:false,loop:false,shell:false,plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false}
-let scene,plc,dirty=true,viewMode='orbit'
+const state={time:0,run:false,loop:false,shell:true,plan:'Premium',plus:false,focus:-1,speed:1,count:0,stepping:false,batch:0,draining:false,mass:19}
+let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 const secs=t=>Math.round(displayPosition(t,state.plan)*60/7)
@@ -33,6 +33,9 @@ function refresh(){
   $('play').innerHTML=icon(run?'pause':'play')+(run?'Pause':time===7?'Replay':time>0?'Resume':'Start line')
   $('speed').textContent=speed+'×'
   $('loop').checked=loop
+  $('loop').disabled=state.draining
+  $('play').disabled=state.draining
+  $('time').disabled=!!state.batch||state.draining
   $('status').lastElementChild.textContent=(run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&state.count?' · '+state.count:'')
   $('status').classList.toggle('paused',!run&&time>0&&time<7)
   $('duration').textContent=clock(secs(7))
@@ -61,7 +64,7 @@ function timeline(){
     el.title=stops[i].title+' · '+status
   })
 }
-function overview(mode='orbit'){
+function overview(mode=state.shell?'operator':'orbit'){
   state.focus=-1
   $('card').replaceChildren();$('card').hidden=true
   camera(mode)
@@ -70,8 +73,10 @@ function overview(mode='orbit'){
 function select(i,preserve=false){
   if(!available(i,state.plan))return
   if(!preserve){
-    state.stepping=false
-    state.focus=i;state.run=false;state.time=stops[i].at
+    state.focus=i
+    if(!state.batch&&!state.draining){
+      state.stepping=false;state.run=false;state.time=stops[i].at
+    }
     camera('station')
   }
   refresh()
@@ -142,6 +147,7 @@ stations.forEach((b,i)=>{
   b.onclick=pins[i].onclick=()=>select(i)
 })
 function play(step=false){
+  if(state.draining)return
   state.stepping=step&&!state.run
   if(!state.run){
     if(state.time>=7)state.time=0
@@ -153,7 +159,7 @@ function play(step=false){
 function reset(){
   state.stepping=false
   plc?.event('Line reset')
-  Object.assign(state,{time:0,run:false})
+  Object.assign(state,{time:0,run:false,batch:0,draining:false})
   state.count=0;overview()
 }
 $('reset').onclick=reset
@@ -188,7 +194,7 @@ function help(){
   show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. You can switch while it runs.</p>
   <p><strong>Start line</strong> runs one panel through a 60-second Premium demonstration. Pause, move the timeline, or turn on continuous feed to repeat the cycle.</p>
-  <p>Open <strong>Virtual PLC</strong> beside the logo. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
+  <p>Open <strong>Virtual PLC</strong> beside the logo. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to finish the current panel and return home. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
   <p>The virtual PLC runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
   <button id="again">Reset demonstration</button></div>`)
@@ -232,14 +238,12 @@ function frame(now){
   const delta=Math.min(.3,(now-last)*.001)
   last=now
   if(state.run){
-    const a=advance(state.time,delta*state.speed*7/60,state.plan,state.loop,state.stepping)
-    state.time=a.time;state.run=a.run
-    if(a.completed)state.count++
-    if(state.stepping&&!a.run){
-      state.stepping=false
-      if(state.focus>=0)overview()
-      else refresh()
-    }else if(a.completed)refresh()
+    const {stepping,draining,batch}=state
+    const completed=tickLine(state,delta*state.speed*7/60)
+    if(completed&&draining)plc.event('Stop complete · Returned to home')
+    else if(completed&&batch&&!state.batch)plc.event('Batch complete')
+    if(completed&&draining||stepping&&!state.run&&state.focus>=0)overview()
+    else if(completed||!state.run)refresh()
     else timeline()
   }
   if(scene&&(dirty||state.run||scene.dirty())){

@@ -7,10 +7,10 @@ const V=(...args)=>new T.Vector3(...args)
 const {sin,cos,PI,pow}=Math
 const tau=PI*2
 const slots=[
-  // station, centre X/Z, outside width/depth and available height in metres
-  [2,-3.96,.1385,.8,.8,.8],
-  [4,1.85,2.04,.88,.88,.84],[4,3.05,2.22,.66,.9,.76],
-  [5,5.015,2.04,.88,.88,.84],[5,6.215,2.22,.66,.9,.76]
+  // Station, centre X/Z, nominal fabric side (metres), hook attachment.
+  [2,-3.96,.1385,.8,'machine'],
+  [4,1.85,2.04,1,'collector'],[4,2.901,2.22,1,'stand'],
+  [5,5.015,2.04,1,'collector'],[5,6.066,2.22,1,'stand']
 ]
 
 // Alternating flat tapes, with a slight difference in tension across each pick.
@@ -37,14 +37,19 @@ function weave(){
   return tex
 }
 
-function sack(w,d,h,seed,paints){
+function sack(size,mount,seed,paints){
+  const machine=mount==='machine',stand=mount==='stand'
+  const deck=machine?.065:.084,rim=deck+size
+  const radius=machine?.38:stand?.502:.5
+  const height=machine?.963:stand?rim+.126:1.182
   const group=new T.Group(),parts=new Map()
   function add(name,geo){
     if(!parts.has(name))parts.set(name,[])
     parts.get(name).push(geo)
   }
   function box(name,x,y,z,width,height,depth){
-    const geo=new RoundedBoxGeometry(width,height,depth,1,name==='steel'?.0016:.0025)
+    const radius=['hooks','stand'].includes(name)?.0016:.0025
+    const geo=new RoundedBoxGeometry(width,height,depth,1,radius)
     add(name,geo.translate(x,y,z))
   }
   function cord(name,points,r,closed=false){
@@ -52,29 +57,29 @@ function sack(w,d,h,seed,paints){
     add(name,new T.TubeGeometry(path,Math.max(12,points.length),r,6,closed).toNonIndexed())
   }
   // Black open-deck pallet. Leave a clear fork pocket between the blocks.
-  const deck=.108,rx=w/2-.014,rz=d/2-.014,rim=h-.129
+  const span=mount==='collector'?.91:size
   for(const x of [-1,0,1]){
-    const u=x*(w/2-.058)
-    box('pallet',u,.01,0,.105,.02,d)
-    for(const z of [-1,0,1])box('pallet',u,.051,z*(d/2-.058),.091,.065,.1)
-    box('pallet',u,.085,0,.103,.012,d)
+    const u=x*(span/2-.058)
+    box('pallet',u,.01,0,.105,.02,span)
+    for(const z of [-1,0,1])box('pallet',u,.051,z*(span/2-.058),.091,.065,.1)
+    box('pallet',u,.085,0,.103,.012,span)
   }
-  for(let i=0;i<11;i++)box('pallet',0,.099,(i-5)*d/11,w,.018,d/11-.013)
-  for(const sign of [-1,1]){
-    for(const y of [.133,rim-.107]){
-      box('steel',sign*rx,y,0,.014,.017,2*rz)
-      box('steel',0,y,sign*rz,2*rx,.017,.014)
+  for(let i=0;i<11;i++)box('pallet',0,.099,(i-5)*span/11,span,.018,span/11-.013)
+  if(stand)for(const sign of [-1,1]){
+    for(const y of [deck+.025,rim-.107]){
+      box('stand',sign*radius,y,0,.014,.017,2*radius)
+      box('stand',0,y,sign*radius,2*radius,.017,.014)
     }
   }
   // Shape a continuous open quadrilateral. Pull the corners outward and up,
   // letting slack gather along diagonal creases between loaded corners.
   const nx=192,ny=72,positions=[],colors=[],uv=[],tri=[]
-  function surface(u,t){
+  function draped(u,t){
     const a=tau*u+PI/4,corner=pow(.5+.5*cos(a*4-PI),3)
     const x=cos(a),z=sin(a),scale=pow(pow(x,14)+pow(z,14),-1/14)
     const loose=sin(PI*t),edge=pow(t,4),phase=seed+3*a
-    const sag=(1-corner)*(.042+.008*sin(phase)+.005*cos(9*a))+.004*sin(16*a+seed)
-    const y=deck+.003+(rim-deck-.003)*t-sag*edge
+    const sag=(1-corner)*(.042+.008*sin(phase)+.005*cos(9*a)+.004*sin(16*a+seed))
+    const y=deck+size*t-sag*edge
     const side=Math.floor(u*4),v=u*4-side
     const q=seed+side*1.8
     // Taper the ridges before they reach the adjacent stitched panels.
@@ -92,26 +97,41 @@ function sack(w,d,h,seed,paints){
       +.0012*cos(a*13+17*t)+.001*sin(47*t+3*cos(5*a+seed)))*(.22+.78*pow(sin(PI*v),.55))
     const drape=.021*loose-.015*(1-corner)*edge+.018*corner*edge-.015*pow(1-t,11)
     const r=wrinkle+drape+.004*sin(a*7+seed+4*t)
-    const point=V(x*scale*(rx-.065+r),y,z*scale*(rz-.065+r))
+    const width=size/2-.03+r
+    const point=V(x*scale*width,y,z*scale*width)
     const shade=(.54+.46*Math.min(1,t*7))*(.88+.075*pleat-.085*corner+.03*sin(phase)-.07*edge)
     return {point,shade}
   }
+  // Fit the draped fabric to its specified envelope before adding hardware.
+  // Apply the same transform to the binding, seams and strap endpoints.
+  const bounds=new T.Box3()
   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
     const u=i/nx,t=j/ny
-    const {point,shade}=surface(u,t)
+    const {point,shade}=draped(u,t)
+    bounds.expandByPoint(point)
     positions.push(...point.toArray())
     colors.push(shade,shade,.983*shade)
-    uv.push(u*Math.round((w+d-.33)*16),t*(rim-deck)*8)
+    uv.push(u*Math.round(size*32),t*(rim-deck)*8)
     if(i===nx||j===ny)continue
     const k=j*(nx+1)+i,b=k+nx+1
     tri.push(k,b,k+1,b,b+1,k+1)
   }
+  const scale=bounds.getSize(V())
+  const centre=bounds.getCenter(V())
+  function surface(u,t){
+    const sample=draped(u,t),p=sample.point
+    p.x=(p.x-centre.x)*size/scale.x
+    p.z=(p.z-centre.z)*size/scale.z
+    return sample
+  }
   const body=new T.BufferGeometry()
   for(const [key,data,size] of [['position',positions,3],['color',colors,3],['uv',uv,2]])
     body.setAttribute(key,new T.Float32BufferAttribute(data,size))
+  body.translate(-centre.x,0,-centre.z).scale(size/scale.x,1,size/scale.z)
   body.setIndex(tri)
   body.computeVertexNormals()
   const outer=new T.Mesh(body,paints.fabric),inside=new T.Mesh(body,paints.inside)
+  outer.name='fabric'
   outer.castShadow=outer.receiveShadow=true
   group.add(outer,inside)
   const base=new T.Shape()
@@ -119,7 +139,7 @@ function sack(w,d,h,seed,paints){
     const p=surface(i/nx,0).point
     base[i?'lineTo':'moveTo'](p.x,-p.z)
   }
-  group.add(new T.Mesh(new T.ShapeGeometry(base).rotateX(-PI/2).translate(0,deck+.003,0),paints.bottom))
+  group.add(new T.Mesh(new T.ShapeGeometry(base).rotateX(-PI/2).translate(0,deck+.001,0),paints.bottom))
   for(const t of [1,.96,.024]){
     cord('hem',Array.from({length:nx},(_,i)=>surface(i/nx,t).point),t===1?.0036:.0016,true)
   }
@@ -145,11 +165,25 @@ function sack(w,d,h,seed,paints){
   strip(binding,tiles,bindingFaces)
   for(let c=0;c<4;c++){
     const sx=[1,-1,-1,1][c],sz=c<2?1:-1
-    const post=V(rx*sx,h-.028,rz*sz),inward=V(-sx,0,-sz).normalize()
-    box('steel',post.x,h/2,post.z,.019,h,.019)
-    box('cap',post.x,h-.002,post.z,.021,.006,.021)
+    const post=V(radius*sx,height,radius*sz),inward=V(-sx,0,-sz).normalize()
     const hook=(r,y)=>post.clone().addScaledVector(inward,r).add(V(0,y,0))
-    cord('steel',[hook(0,-.035),hook(.042,-.035),hook(.057,-.022),hook(.057,.002)],.0055)
+    if(machine){
+      // Bolt directly to the S03 side beams. No floor posts or surrounding rails.
+      const beam=sx<0?-.51:.73
+      box('hooks',(beam+post.x)/2,height,post.z,Math.abs(beam-post.x)+.04,.022,.044)
+      box('hooks',beam,height,post.z,.012,.056,.07)
+      for(const dz of [-.023,.023])box('cap',beam-sx*.008,height,post.z+dz,.008,.01,.01)
+    }else if(stand){
+      box('stand',post.x,height/2,post.z,.019,height,.019)
+      box('cap',post.x,height,post.z,.021,.006,.021)
+    }else{
+      // A collar fits over the existing 40 mm collector upright.
+      box('hooks',post.x,height-.032,post.z,.046,.038,.046)
+    }
+    const reach=mount==='collector'?.032:0
+    const start=machine?[hook(0,0),hook(0,-.046)]:[hook(reach,-.046)]
+    cord('hooks',[...start,hook(.015+reach,-.057),hook(.051+reach,-.057),
+      hook(.065+reach,-.046),hook(.065+reach,-.022)],.006)
     const seam=Array.from({length:ny+1},(_,j)=>surface(c/4,j/ny).point)
     cord('hem',seam,.003)
     // A flat webbing loop spans both faces of a corner and bears on the hook.
@@ -161,7 +195,7 @@ function sack(w,d,h,seed,paints){
       for(const side of [-1,1]){
         const u=(c/4+sign*(.017+side*.005)+1)%1
         const stitch=t=>surface(u,t).point.addScaledVector(inward,-.0065)
-        const bend=theta=>hook(.031+side*.019,-.035+.009*sin(theta)).addScaledVector(tangent,sign*.009*cos(theta))
+        const bend=theta=>hook(reach+.033+side*.019,-.057+.009*sin(theta)).addScaledVector(tangent,sign*.009*cos(theta))
         let p
         if(step<=14)p=stitch(.77+step*.23/14)
         else if(step<20){
@@ -179,6 +213,8 @@ function sack(w,d,h,seed,paints){
   }
   for(const [name,batch] of parts){
     const mesh=new T.Mesh(mergeGeometries(batch),paints[name])
+    mesh.name=name
+    if(name==='pallet')mesh.scale.y=deck/.108
     mesh.castShadow=mesh.receiveShadow=true
     group.add(mesh)
   }
@@ -196,8 +232,9 @@ export function receivers(line){
     steel:{color:0xa5a9ad,metalness:.62,roughness:.34},cap:{color:0x363b40}
   }
   for(const key in paints)paints[key]=new T.MeshStandardMaterial(paints[key])
-  const groups=slots.map(([,,z,w,d,h],i)=>{
-    const group=sack(w,d,h,i*2.39,paints)
+  paints.hooks=paints.stand=paints.steel
+  const groups=slots.map(([,,z,size,mount],i)=>{
+    const group=sack(size,mount,i*2.39,paints)
     group.position.set(0,-.12,z)
     line.add(group)
     return group
