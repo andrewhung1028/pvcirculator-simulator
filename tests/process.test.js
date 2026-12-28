@@ -342,3 +342,28 @@ test('the walk-behind truck uses the AGV yellow and black body finishes',async()
     }
   }
 })
+
+test('Infeed counts panels at departure, including work in flight and a partial last pallet',()=>{
+  const s={recipeSize:25,count:0,time:0,baseCount:0,tail:[],pallet:0,run:false}
+  const check=(remaining,size)=>{
+    const view=palletView(s)
+    assert.deepEqual([view.remaining,view.size],[remaining,size])
+  }
+  check(20,20)
+  Object.assign(s,{pallet:20,count:8,time:5.2,tail:[3.8,41/48],run:true})
+  check(10,20)
+  s.tail[1]=42/48
+  check(9,20)
+  s.run=false
+  check(9,20)
+  Object.assign(s,{count:19,time:4.2,tail:[]})
+  check(0,20)
+  Object.assign(s,{baseCount:20,count:20,pallet:5,time:0})
+  check(5,5)
+  Object.assign(s,{count:21,time:0})
+  check(4,5)
+  Object.assign(s,{count:25,time:7})
+  check(0,5)
+  Object.assign(s,{pallet:0,time:0,count:0,baseCount:0,recipeSize:3})
+  check(3,3)
+})

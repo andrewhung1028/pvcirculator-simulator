@@ -20,6 +20,10 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     button.innerHTML='<span>'+number(i)+'</span><b>'+s.short+'</b><em></em>'+icon('next',15)+'<span class="process-step"></span><small></small>'
     const detail=button.querySelector('small')
     detail.className='station-detail'
+    if(i===0)detail.innerHTML=`<span id="infeed-recipe"></span>
+      <span id="infeed-stock"><span>Panels left on pallet</span><strong></strong>
+        <span class="fill-meter"><progress value="0" max="${palletSize}" aria-label="Panels left on pallet"></progress><span></span></span>
+      </span>`
     outlets.forEach(({station,name,limit},k)=>{
       if(station!==i)return
       const label=['Junction box bag','Frame cart','Cyclone','Filter','Cyclone · Cell powder','Filter · EVA & copper','Glass pallet'][k]
@@ -92,7 +96,19 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   toggle.onclick=()=>show(panel.hidden)
   $('plc-open').onclick=()=>show(true)
   $('hmi-close').onclick=()=>{show(false);toggle.focus()}
-  let quantity=palletSize,selectedModel=null
+  const stock=$('infeed-stock'),meter=stock.querySelector('progress')
+  const recipeLabel=$('infeed-recipe')
+  function showStock({size,remaining}){
+    recipeLabel.hidden=!!state.pallet
+    if(!recipeLabel.hidden)recipeLabel.textContent=(selectedModel?selectedModel.model+' · ':'')+state.recipeSize+' panels per batch'
+    const pct=Math.round(remaining*1000/size)/10+'%'
+    stock.querySelector('strong').textContent=remaining+' / '+size
+    meter.max=size
+    meter.value=remaining
+    meter.setAttribute('aria-valuetext',remaining+' of '+size+' panels left · '+pct)
+    meter.nextElementSibling.textContent=pct
+  }
+  let selectedModel=null
   function recipe(start){
     const stations=stops.filter((_,i)=>available(i,state.plan))
     const ready=stations.length>0&&!state.run&&!state.draining&&!state.batch
@@ -106,7 +122,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
           <p id="panel-info"></p>
         </div>
         <div class="row">
-          <label>Panels per batch<input type="number" required min="1" id="feed-qty" value="${quantity}"></label>
+          <label>Panels per batch<input type="number" required min="1" id="feed-qty" value="${state.recipeSize}"></label>
           <label>kg per panel<input type="number" required min="0.1" max="1000" step="any" id="feed-mass" value="${state.mass}"></label>
         </div>
         <p id="timing-info"></p>
@@ -153,13 +169,13 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       if(!validate())return
       selectedModel=model()
       state.lengthMm=timingLength(selectedModel?.length)
-      quantity=$('feed-qty').valueAsNumber
+      state.recipeSize=$('feed-qty').valueAsNumber
       state.mass=$('feed-mass').valueAsNumber
       state.loop=$('feed-mode').value==='auto'
-      event('Recipe · '+(selectedModel?selectedModel.model+' · ':'')+quantity+' panels × '+state.mass+' kg')
+      event('Recipe · '+(selectedModel?selectedModel.model+' · ':'')+state.recipeSize+' panels × '+state.mass+' kg')
       dialog.close()
       if(start){
-        beginBatch(state,quantity)
+        beginBatch(state,state.recipeSize)
         Object.assign(state,{time:0,stepping:false,run:false})
         event('Check passed · '+(state.loop?'Automatic':'Manual')+' feed')
         if(state.focus===0)refresh()
@@ -170,7 +186,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   $('hmi-recipe').onclick=()=>recipe(false)
   $('hmi-help').onclick=()=>openDialog('Virtual PLC guide',`<div class="stack">
     <p><b>Start</b> checks the simulated pallet. Confirm the recipe, then choose manual or automatic feed. In manual mode press <b>Feed</b> for each panel.</p>
-    <p>Each new pallet arrives by AGV. The line waits for <b>Resume</b> before feeding the first panel. Subsequent panels follow the selected feed mode.</p>
+    <p>Infeed shows how many panels remain on the current pallet. Its percentage uses the number loaded on that pallet, including a partial last pallet. Each new pallet arrives by AGV. The line waits for <b>Resume</b> before feeding the first panel. Subsequent panels follow the selected feed mode.</p>
     <p><b>Pause</b> holds the line. <b>Step</b> finishes one station. Select any station to focus its camera.</p>
     <p>Hold <b>Stop</b> for one second to finish all panels already in the line. <b>Reset</b> immediately clears the batch and counter.</p>
     <p><b>Recovery</b> shows estimated kg for each receiver. Practice adds a starting load. Yellow at 75% means prepare a replacement, orange at 90% requests a change and red at 100% holds playback. For junction box and milling bags, choose Change. The operator takes the bag away on a powered pallet truck. Press Resume when the new bag is in place.</p>
@@ -274,7 +290,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     const follow=selected<0?0:selected
     const operation=number(active[follow])+' · '+descriptions[follow]
     const seconds=Math.floor(state.elapsed/100)
-    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,batch,mass,quantity,operation,...descriptions,state.resumeRequired,fed,empty,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
+    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,batch,mass,state.recipeSize,state.pallet,feed.remaining,operation,...descriptions,state.resumeRequired,fed,empty,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
     if(display===lastDisplay&&visiblePhase!==-1)return
     lastDisplay=display
     const badge=$('hmi-status'),start=$('hmi-run')
@@ -314,10 +330,9 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       row.classList.toggle('done',done)
       if(row.getAttribute('aria-pressed')!==String(focus===i))row.setAttribute('aria-pressed',String(focus===i))
       const info=row.querySelector('small')
-      if(i<2){
-        const detail=i===1?'Recipe weight · '+mass.toFixed(2)+' kg':
-          state.pallet?feed.remaining+' / '+feed.size+' on pallet':
-          (selectedModel?selectedModel.model+' · ':'')+quantity+' panels per batch'
+      if(i===0)showStock(feed)
+      if(i===1){
+        const detail='Recipe weight · '+mass.toFixed(2)+' kg'
         if(info.textContent!==detail)info.textContent=detail
       }
       const field=row.querySelector('em')
@@ -350,7 +365,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     else if(run||time>0)hint=operation
     if($('hmi-hint').textContent!==hint)$('hmi-hint').textContent=hint
   }
-  return {update,event,show,recovery,quantity:()=>quantity,init(){
+  return {update,event,show,recovery,init(){
     width(25)
     show(new URLSearchParams(location.search).get('plc')==='1')
   }}

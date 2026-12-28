@@ -5,13 +5,13 @@ import {blocked,emptyBins,emptyCart,frameCart,advanceExchange,outlets,byAGV} fro
 import {modelFor} from './models.js'
 import {$,all,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
-import {stops,phase,available,tickLine,beginBatch,palletView,panelTimes} from './process.js'
+import {stops,phase,available,tickLine,beginBatch,palletView,palletSize,panelTimes} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
 import {guided} from './guided.js'
 
-const state={...clockState(),lengthMm:referenceLength,time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
+const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
 let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
@@ -218,11 +218,12 @@ stations.forEach((b,i)=>{
 })
 function play(step=false){
   if(!canPlay(state,step))return
+  if(state.resumeRequired)$('message').hidden=true
   state.resumeRequired=false
   state.stepping=step&&!state.run
   if(!state.run){
     if(state.time>=7){state.time=state.pallet=state.count=state.baseCount=0;Object.assign(state,clockState())}
-    if(state.loop&&!state.batch&&!step)beginBatch(state,plc.quantity())
+    if(state.loop&&!state.batch&&!step)beginBatch(state,state.recipeSize)
     if(state.batch&&state.count>state.baseCount&&state.time===0)state.time=.5
     if(state.focus>=0&&!state.stepping&&(!state.batch||state.focus!==0&&state.time===0))overview()
   }
@@ -242,7 +243,7 @@ $('play').onclick=()=>play()
 $('speed').onclick=()=>{state.speed=state.speed===32?1:state.speed*2;refresh()}
 function changeFeed(enabled){
   state.loop=enabled
-  if(enabled&&state.run&&!state.batch)beginBatch(state,plc.quantity())
+  if(enabled&&state.run&&!state.batch)beginBatch(state,state.recipeSize)
   refresh()
 }
 $('loop').onchange=e=>changeFeed(e.target.checked)

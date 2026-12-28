@@ -68,7 +68,7 @@ export function panelTimes(state){
 
 export function palletView(state){
   const times=panelTimes(state)
-  const size=state.pallet||palletSize
+  const size=state.pallet||Math.min(state.recipeSize||palletSize,palletSize)
   const completed=state.count-(state.baseCount||0)
   const idle=!!state.pallet&&completed>0&&!state.run&&(state.time===0||state.time===7)
   const index=state.pallet?Math.min(size-1,Math.max(0,completed+times.length-1-Number(idle))):0

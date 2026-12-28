@@ -161,6 +161,7 @@ const fields = {
   focus: value => Number.isInteger(value) && range(value, -1, 6),
   time: value => range(value, 0, 7),
   run: boolean, loop: boolean, shell: boolean, plus: boolean, stepping: boolean,
+  recipeSize: value => Number.isSafeInteger(value) && value > 0,
   pallet: value => Number.isInteger(value) && range(value, 0, 20),
   tail: value => Array.isArray(value) && value.length <= 6 && value.every(t => range(t, 0, 7)),
   baseCount: value => Number.isSafeInteger(value) && value >= 0 && value % 20 === 0,
