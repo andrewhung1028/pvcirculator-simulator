@@ -54,6 +54,8 @@ try{
   const stub=route=>{
     const {action,values}=route.request().postDataJSON()
     if(action==='parameters')return route.fulfill({json:{source:'Test',regions:[{
+      countryCode:'US',country:'United States',region:'Alabama',code:'US-AL',defaultFee:.15,feeUnit:'USD/lb',currency:'USD'
+    },{
       countryCode:'US',country:'United States',region:'California',code:'US-CA',defaultFee:.25,feeUnit:'USD/lb',currency:'USD'
     }],opex:[{active:true,countryCode:'US',parameter:'DEFAULT_PANELS_PER_MONTH',value:4100}]}})
     if(action!=='calculate')return route.continue()
@@ -74,6 +76,13 @@ try{
   await show(international,'#qe-output')
   assert.equal(await international.inputValue('#qe-region'),'US-CA')
   assert.equal(await text(international,'#qe-value'),'$4,000')
+  assert.equal(await international.getAttribute('#markets [aria-pressed=true]','value'),'US')
+  assert.equal(await international.getAttribute('#auto-market','aria-pressed'),'false')
+  await international.click('#language')
+  await international.click('#auto-market')
+  await international.waitForSelector('#auto-name:text-is("International")',{state:'attached'})
+  await show(international,'#qe-output')
+  assert.equal(await international.inputValue('#qe-region'),'US-CA')
   assert.equal(await text(international,'#auto-name'),'International')
   assert.ok(await international.isEnabled('#qe-by-goal'))
   await international.close()
@@ -113,7 +122,7 @@ try{
   assert.deepEqual(await p.locator('#locale option').allTextContents(),['English'])
   assert.deepEqual(await p.locator('#markets button').allTextContents(),['United States','Japan','Australia','Canada','United Kingdom','Europe'])
   assert.equal(await p.getAttribute('#markets [aria-pressed=true]','value'),'US')
-  assert.equal(await p.getAttribute('#auto-market','aria-pressed'),'true')
+  assert.equal(await p.getAttribute('#auto-market','aria-pressed'),'false')
   await p.click('#markets [value=JP]')
   assert.equal(await p.getAttribute('#markets [aria-pressed=true]','value'),'JP')
   await p.click('[data-page=measure]')
@@ -133,7 +142,7 @@ try{
   await p.click('#close')
   await p.click('#language')
   await p.click('#auto-market')
-  assert.equal(await p.evaluate(()=>localStorage.getItem('showroom-market')),null)
+  assert.equal(await p.evaluate(()=>localStorage.getItem('showroom-market')),'auto')
   await p.click('#plc-toggle')
   assert.ok(await p.locator('#indicators').isVisible())
   assert.equal(await text(p,'#hmi-clock'),'00:00:00')

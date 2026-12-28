@@ -13,8 +13,10 @@ function initialMarket(){
   if(Object.hasOwn(markets,requested))return requested
   if(!kiosk)try{
     const saved=localStorage.getItem(key)
+    if(saved==='auto')return undefined
     if(Object.hasOwn(markets,saved))return saved
   }catch{}
+  return 'US'
 }
 let manual=initialMarket()
 let lookup
@@ -32,7 +34,7 @@ async function detect(){
   return null
 }
 
-// Only a manual choice is persisted. A late lookup cannot overwrite it.
+// Remember the selected mode, never the detected country.
 export async function marketReady(){
   if(manual || market!==undefined)return
   lookup??=detect()
@@ -62,8 +64,7 @@ export function chooseMarket(code){
   manual=market=code
   region=undefined
   if(!kiosk)try{
-    if(code)localStorage.setItem(key,code)
-    else localStorage.removeItem(key)
+    localStorage.setItem(key,code??'auto')
   }catch{}
   const url=new URL(location.href)
   if(url.searchParams.has('market')){
