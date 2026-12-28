@@ -28,7 +28,7 @@
 - 右上角地球選單的語系目前僅提供 English。市場沿用官網的 US、JP、AU、CA、UK、EU，控制試算器與詢價入口。Automatic 依 Vercel 提供的 IP 國家碼判斷市場，未支援的國家顯示 International 並由訪客自行選擇試算國家。無法取得國家碼時沿用美國。網址指定的市場（如 `?market=JP`）優先於手動設定，再來才是自動判斷。一般瀏覽器只記住手動設定，共用機不保留。選取 Automatic 可清除指定市場。Measure 在美國預設英尺，其餘使用公尺，視窗內可切換單位。切換市場後重新試算，模擬進度不變。
 - PLC Monitor 的 Run time 使用 HH:MM:SS，長批次超過 24 小時仍持續累計。
 
-- 頁首 Quick Estimate 沿用 Business Case 地區、處理費單位及預設月處理量。月 EBITDA 和材料收入取官網年值除以 12。目標模式按班次及產線成本逐段反推，再由官網驗算所需片數與少一片的結果。各機型共用 Standard 財務基準。View Full Business Case 帶入地區、月處理量、處理費和比較方案。
+- 頁首 Quick Estimate 沿用 Business Case 地區、處理費單位及預設月處理量。若所在市場無對應資料，快速估算預選美國加州作為參考地區，可自行切換，不改變展間市場與量測單位。月 EBITDA 和材料收入取官網年值除以 12。目標模式按班次及產線成本逐段反推，再由官網驗算所需片數與少一片的結果。各機型共用 Standard 財務基準。View Full Business Case 帶入地區、月處理量、處理費和比較方案。
 - 原有 PLC Monitor 底列仍可開啟完整試算器。展間載入官網前端計算表單，使用 PV Circonomy 的 calculator-data、calculate 與 follow-up，參數、計算與報告資料庫由官網維護。只有訪客自行送出 Email my business case 表單才會要求儲存及寄送。排演環境停用寄送。測試請勿向正式服務寄信。
 - 右上人像可在 www.pvcirculator.com 建立客戶通行密鑰，登入後可儲存一組機型設定。每個帳號使用一把 Passkey，需自行保留或同步，尚無遺失後補發機制。登入 8 小時到期，登出立即撤銷工作階段。登入不會取得 MOU、員工、業務或實機授權，也不會驗證 Email。共用機請使用 kiosk 模式。
 - 在排演服務跑 `node tools/customer-test.js` 可使用測試驗證器與記憶體資料庫測試登入、三組 UTM、配置 PDF 與試算。瀏覽器通行密鑰測試使用 localhost。

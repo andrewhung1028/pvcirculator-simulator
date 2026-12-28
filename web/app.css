@@ -779,8 +779,10 @@ body:has(#languages:popover-open) #language{background:var(--soft)}
 .qe-content>*{flex:none;min-width:0}
 .qe-content p{color:var(--grey);font-size:clamp(12px,2.8cqw,14px);line-height:1.5}
 .qe-top{display:flex;justify-content:space-between;align-items:start;gap:4px}
-.qe-top>div{min-width:0}
-#qe-region{display:block;width:100%;color:var(--grey);border:0;min-height:24px;padding:1px 0;background-color:transparent;font-size:clamp(12px,2.8cqw,14px);text-overflow:ellipsis}
+.qe-top>div{min-width:0;flex:1}
+.qe-location{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;font-size:clamp(12px,2.8cqw,14px)}
+.qe-location label[for=qe-region]{color:var(--grey);font-size:inherit;font-weight:600}
+#qe-region{flex:1 1 140px;min-height:30px;padding:3px 6px;font-size:inherit;font-weight:700;text-overflow:ellipsis}
 #qe-title{font-size:clamp(20px,6.1cqw,32px);letter-spacing:-.045em;outline:none;margin-bottom:5px;font-weight:800}
 #qe-close{padding:0;width:32px;min-height:32px;margin:-3px -7px 0 0;border:none;flex-shrink:0}
 #qe-close svg{stroke-width:2.6}

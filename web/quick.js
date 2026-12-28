@@ -27,7 +27,8 @@ export function quickEstimate(state){
   const root=$('quick-estimate')
   root.innerHTML=`<div class="qe-content">
     <div class="qe-top"><div><h2 id="qe-title" tabindex="-1">Explore Your Potential</h2>
-      <select id="qe-region" aria-label="Business Case region"></select></div>
+      <div class="qe-location"><label for="qe-region">Reference region</label>
+        <select id="qe-region" aria-label="Business Case region"></select></div></div>
       <button id="qe-close" aria-label="Close quick estimate">${icon('close',19)}</button></div>
     <div><label class="qe-model">Model<select id="qe-model">${models.map((model,i)=>`<option value="${i}">${modelName(model)}</option>`).join('')}</select></label></div>
     <div class="qe-tabs" role="group" aria-label="Estimate by">
@@ -161,12 +162,8 @@ export function quickEstimate(state){
   function load(reset=false){
     baseline=null
     reg=data.regions.find(r=>r.code===regions.value)
-    for(const el of controls)el.disabled=!reg&&el!==regions
-    if(!reg){
-      stop()
-      pending('Select a region for local fees and costs.')
-      return
-    }
+    for(const el of controls)el.disabled=false
+    $('qe-fee-row').hidden=false
     const model=models[selector.value]
     const count=stops.filter((_,i)=>available(i,model.plan)).length
     $('qe-context').textContent=modelName(model)+' · '+count+' stations. All models use the PV Circulator Standard financial reference.'
@@ -214,7 +211,8 @@ export function quickEstimate(state){
     const prior=reg?.code
     reg=null
     regions.replaceChildren(new Option('Loading regions…',''))
-    for(const el of root.querySelectorAll('input[type=number]'))el.value=''
+    for(const row of root.querySelectorAll('.qe-input'))row.hidden=true
+    $('qe-context').textContent=''
     pending('Loading Business Case…')
     try{
       await marketReady()
@@ -228,16 +226,24 @@ export function quickEstimate(state){
       lastMarket=market
       previousInputs=caseInputs()
       if(changed)drafts.clear()
-      const selected=list.find(r=>r.code===(changed?previousInputs?.region:prior))??(market?initialBusinessCaseRegion(list,market,region):undefined)
+      // Use the calculator's US reference for unlisted markets without
+      // changing the visitor's showroom market or measurement units.
+      const selected=list.find(r=>r.code===(changed?previousInputs?.region:prior))
+        ??initialBusinessCaseRegion(list,market||'US',region)
+        ??initialBusinessCaseRegion(list,'US')
+        ??list[0]
+      if(!selected)throw Error('No active Business Case regions')
       regions.replaceChildren(...list.map(r=>new Option((r.region===r.country?r.country:r.region+', '+r.countryCode)+' · '+r.currency,r.code)))
-      if(!selected)regions.prepend(new Option('Select a region',''))
-      regions.value=selected?.code??''
+      regions.value=selected.code
       if(current!==modelFor(state)){
         current=modelFor(state)
         selector.value=String(models.indexOf(current))
       }
       load()
-    }catch{failure(signal)}
+    }catch{
+      if(!signal.aborted)regions.replaceChildren(new Option('Regions unavailable',''))
+      failure(signal)
+    }
   }
   return {open,close:stop,marketChanged(){if(!root.hidden)open()}}
 }

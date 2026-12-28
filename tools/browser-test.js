@@ -65,6 +65,19 @@ try{
         opex:{labor:600,laborBurden:100,workersComp:50,facility:200,maintenance:100,handling:50,insurance:50,admin:50}}]
     }}})
   }
+  const international=await browser.newPage()
+  await international.route('**/line.gz',route=>route.abort())
+  await international.route('**/api/ces',route=>route.request().postDataJSON().action==='market'
+    ?route.fulfill({json:{country:'TW'}}):stub(route))
+  await international.goto(url+'?utm_source=linkedin&utm_medium=social&utm_campaign=us_demo_2027')
+  await international.click('#quick-toggle')
+  await show(international,'#qe-output')
+  assert.equal(await international.inputValue('#qe-region'),'US-CA')
+  assert.equal(await text(international,'#qe-value'),'$4,000')
+  assert.equal(await text(international,'#auto-name'),'International')
+  assert.ok(await international.isEnabled('#qe-by-goal'))
+  await international.close()
+  console.log('PASS unlisted market gets a working reference estimate without changing the showroom market')
   await p.route('**/api/ces',stub)
   await p.click('#quick-toggle')
   assert.ok(Math.abs((await p.locator('#quick-estimate').boundingBox()).width-1366/4)<1)
