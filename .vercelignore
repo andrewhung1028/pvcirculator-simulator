@@ -1,0 +1,7 @@
+.env*
+scratch/
+*.command
+.git/
+node_modules/
+dist/
+.impeccable/

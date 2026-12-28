@@ -1,0 +1,198 @@
+import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
+import {stops} from './process.js'
+import {plans} from './layout.js'
+
+const website='https://www.pvcirconomy.com'
+const companyFields=`<label>Company<input name="company" autocomplete="organization" maxlength="160" required></label>
+  <label>Work email<input name="email" autocomplete="email" type="email" maxlength="254" required></label>`
+const privacy='<div class="note">PV Circonomy will use your details to follow up on this request. <a href="https://www.pvcirconomy.com/privacy-policy/" target="_blank" rel="noreferrer">Privacy policy</a></div>'
+const steps=['Factory test','Ocean shipment','California installation','On-site trials']
+const atDate=value=>new Date(value).toLocaleDateString('en-US',{dateStyle:'medium',timeZone:'UTC'})
+const choice=(name,label,value=false)=>`<label class="row"><input type="checkbox" id="${name}" ${value?'checked':''}>${label}</label>`
+const media=url=>!url?'':url.endsWith('.mp4')?`<video controls muted playsinline class="media" src="${esc(url)}"></video>`:`<img class="media" src="${esc(url)}" alt="Delivery progress">`
+
+export function customer({state,reset,select,overview}){
+  let token=fragment.get('mou')||sessionStorage.getItem('pass'),grant=null
+  function clear(){
+    sessionStorage.removeItem('pass')
+    grant=token=null
+    $('share').hidden=$('watermark').hidden=true
+    $('watermark').textContent=''
+    if(state.plan!=='Premium'||state.plus){state.plan='Premium';state.plus=false;reset()}
+  }
+  async function access(){
+    if(!token)return false
+    try{
+      const current=token
+      const result=await api('access',{token})
+      if(current!==token)return false
+      grant=result
+      sessionStorage.setItem('pass',token)
+      $('watermark').textContent=grant.tier==='mou'?grant.company:''
+      $('watermark').hidden=grant.tier!=='mou'
+      $('share').hidden=false
+      return true
+    }catch(e){
+      clear()
+      notify(e.status===401?'This link has expired or was revoked.':'Could not verify your access. Reopen your link to try again.')
+      return false
+    }
+  }
+  function activate(res){
+    if(grant?.tier==='mou')return
+    grant=res;token=res.token
+    sessionStorage.setItem('pass',token);$('share').hidden=false
+  }
+  async function configure(){
+    if(!await access()){
+      show('Compare configurations',`<form id="lead" class="stack"><p>Enter your details to compare Economic, Basic and Premium with or without PLUS. See how the line, footprint and power change.</p>
+        ${companyFields}${privacy}<button class="primary">Unlock comparison ${icon('right')}</button></form>`)
+      submit('lead',async body=>{activate(await api('lead',body));await configure()})
+      return
+    }
+    const notes={
+      Premium:'Integrated identification, junction box removal, frame removal, layer separation, glass cleaning and tracking.',
+      Basic:'Remove junction boxes before feeding. Includes frame removal, layer separation and glass cleaning.',
+      Economic:'Remove junction boxes before feeding. Includes frame and backsheet removal. Cell separation and glass cleaning are excluded.'
+    }
+    const original={plan:state.plan,plus:state.plus}
+    show('Compare configurations',`<div class="stack">
+      <div id="options" class="row">${['Economic','Basic','Premium'].map(plan=>`<button>${plan}</button>`).join('')}</div>
+      <p id="features"></p>
+      ${choice('extra','Add PLUS for damaged and dual-glass panels',state.plus)}
+      <div id="specs"></div>
+      <p class="note">The 3D layout illustrates equipment changes. PLUS is a separate unit shown in line for comparison. Confirm service clearance in Measure.</p>
+      <div class="row links"><a class="button" href="${website}/business-case/?market=US#operation" target="_blank" rel="noreferrer">Basic business case ${icon('arrow',16)}</a>
+      <a class="button" id="quote" target="_blank" rel="noreferrer">Request a quote ${icon('arrow',16)}</a></div>
+      <button id="apply" class="primary">View line in 3D ${icon('right')}</button></div>`)
+    function update(plan){
+      const plus=$('extra').checked
+      state.plan=plan;state.plus=plus
+      reset()
+      const data=plans[plan]
+      const total=key=>data[key]+(plus?plans.PLUS[key]:0)
+      $('features').textContent=notes[plan]
+      $('quote').href=website+'/pv-circulator/?market=US&model='+plan.toLowerCase()+(plus?'&plus=1':'')+'&inquiry=1#specification'
+      $('specs').innerHTML=[
+        ['Length × width',Number(total('length').toFixed(3))+' × 1.883 m'],
+        ['Equipment footprint',(total('length')*1.883).toFixed(1)+' m²'],
+        ['Installed power',total('power').toFixed(2)+' kW'],
+        ['Average power',total('avg').toFixed(2)+' kW']
+      ].map(([key,v])=>`<div class="spec"><span>${key}</span><b>${v}</b></div>`).join('')
+      all('#options button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===plan)))
+    }
+    all('#options button').forEach(b=>b.onclick=()=>update(b.textContent))
+    $('extra').onchange=()=>update(state.plan)
+    $('apply').onclick=()=>dialog.close()
+    update(original.plan)
+  }
+  function visit(){
+    show('Book a California tour',`<form class="stack" id="visit">
+      <p>Request a machine trial for February 22–28, 2027. A sales representative will confirm availability by email.</p>
+      <label>Full name<input name="name" autocomplete="name" required maxlength="120"></label>${companyFields}
+      <div class="row"><label>Preferred date<select name="day" required><option value="">Choose a day</option>
+      ${[22,23,24,25,26,27,28].map((d,i)=>`<option value="2027-02-${d}">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]}, Feb ${d}</option>`).join('')}</select></label>
+      <label>Preferred time (PT)<input type="time" name="time" required></label></div>
+      <label>Panels for your trial (optional)<input id="search" maxlength="100" type="search" autocomplete="off" placeholder="Search brand or model, e.g. CS6"></label>
+      <div id="models" hidden></div><div class="row" id="selected"></div>
+      <label>Trial notes (optional)<textarea name="note" maxlength="1200" rows="2" placeholder="Panel condition, models or questions"></textarea></label>
+      ${privacy}<button class="primary">Request a visit ${icon('right')}</button></form>`)
+    const selected=new Set()
+    const search=$('search'),models=$('models'),chips=$('selected')
+    function render(){
+      chips.innerHTML=[...selected].map(m=>`<button type="button" title="Remove panel">${esc(m)} ${icon('close',14)}</button>`).join('')
+      Array.from(chips.children).forEach((b,i)=>b.onclick=()=>{
+        const model=[...selected][i]
+        selected.delete(model)
+        for(const check of models.querySelectorAll('input'))if(check.value===model)check.checked=false
+        render()
+      })
+    }
+    let delay,seq=0
+    search.oninput=()=>{
+      clearTimeout(delay);const request=++seq
+      const q=search.value.trim()
+      models.hidden=q.length<2
+      models.textContent='Searching the panel catalog…'
+      if(q.length<2)return
+      delay=setTimeout(async()=>{
+        try{
+          const result=await api('catalog',{q})
+          if(request!==seq)return
+          models.innerHTML=result.models.length?result.models.map(m=>`<label class="row"><input type="checkbox" value="${esc(m)}" ${selected.has(m)?'checked':''}>${esc(m)}</label>`).join(''):'No matches. Add the model in Trial notes.'
+          models.onchange=e=>{
+            if(e.target.checked&&selected.size>=20){e.target.checked=false;notify('Choose up to 20 models.');return}
+            if(e.target.checked)selected.add(e.target.value);else selected.delete(e.target.value)
+            render()
+          }
+        }catch{if(request===seq)models.textContent='Catalog unavailable. Enter your model in Trial notes.'}
+      },260)
+    }
+    search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+    submit('visit',async data=>{
+      const res=await api('visit',{...data,models:[...selected]})
+      activate(res)
+      show('Visit requested',`<div class="stack"><p>We received your preference for <b>${atDate(data.day)} at ${esc(data.time)} Pacific time</b>. Your appointment is pending confirmation by email.</p>
+        <p class="note">Request ${esc(res.id.slice(0,8))}</p>
+        <button id="compare" class="primary">Compare configurations</button><button id="done">Back to the line</button></div>`)
+      $('done').onclick=()=>dialog.close()
+      $('compare').onclick=configure
+    })
+  }
+  async function question(i){
+    if(!await access()||grant.tier!=='mou'){
+      show('Ask about '+stops[i].short,`<div class="stack"><p>Station questions and team replies are available through a company link issued after an MOU is signed. Open the link from your sales representative to continue.</p>
+        <a class="button" href="mailto:sales@pvcirconomy.com?subject=${encodeURIComponent('PV Circulator · '+stops[i].title)}">Contact sales ${icon('arrow')}</a></div>`)
+      return
+    }
+    const items=grant.questions.filter(q=>q.station===i+1)
+    show(stops[i].title,`<form id="question" class="stack"><p>Shared with ${esc(grant.company)} and the sales team. Anyone with this company link can see the discussion.</p>
+      <label>Your question<textarea name="question" rows="3" maxlength="1200" required></textarea></label>
+      <button class="primary">Send to sales</button>${items.map(q=>`<article class="entry"><strong>${esc(q.question)}</strong><p>${esc(q.answer||'Waiting for sales to reply.')}</p></article>`).join('')}</form>`)
+    submit('question',async data=>{await api('ask',{...data,token,station:i+1});await question(i);notify('Question saved.')})
+  }
+  async function share(){
+    if(!await access())return
+    const mou=grant.tier==='mou'
+    show('Company access',`<div class="stack"><h3>${esc(grant.company)}</h3><p>${mou?'Share the watermarked line and station discussions within your company.':'Configuration comparison is available to you. Team sharing is available with an MOU link.'}</p>
+      <div class="note">Access expires ${atDate(grant.expiresAt)}.</div>
+      ${mou?'<button id="copyPass" class="primary">Copy company link</button>':''}
+      ${mou?grant.questions.map(q=>`<button class="discussion" data-station="${q.station-1}">${esc(stops[q.station-1].short)} · ${esc(q.question)}</button>`).join(''):''}
+      <button id="exit">End company access</button></div>`)
+    if(mou)$('copyPass').onclick=()=>copy(location.origin+'/#mou='+token)
+    all('.discussion').forEach(b=>b.onclick=()=>question(Number(b.dataset.station)))
+    $('exit').onclick=()=>{clear();dialog.close()}
+  }
+  async function updates(){
+    show('US delivery updates','<p>Loading the latest updates…</p>')
+    let info
+    try{info=await api('info')}catch{$('body').textContent='Updates unavailable. Please try again.';return}
+    if(!dialog.open||$('dialogtitle').textContent!=='US delivery updates')return
+    const items=info.updates
+    const stage=items[0]?.step??-1
+    const today=new Date().toISOString().slice(0,10)
+    show('US delivery updates',`<div class="stack">
+      <h3>From Taiwan to California</h3>
+      <div class="progress">${steps.map((step,i)=>`<div class="${i<=stage?'reached':''}">${step}</div>`).join('')}</div>
+      ${!items.length?'<p>Factory and shipment dates are awaiting confirmation. Check back every two weeks for field updates.</p>':''}
+      <button id="trial" class="primary">Request a late-February visit ${icon('calendar')}</button>
+      ${items.map(u=>`<article class="entry stack"><strong>${atDate(u.date)} · ${steps[u.step]}</strong><p>${esc(u.text)}</p>${media(u.media)}</article>`).join('')}
+      <h3>See the recycling process</h3><div class="videoLinks">${stops.slice(0,6).map((s,i)=>`<button data-clip="${i}">${icon('video',16)} ${esc(s.short)}</button>`).join('')}</div>
+      ${info.staff?`<form id="post" class="stack entry"><h3>Post a verified update</h3>
+        <label>Milestone<select name="step">${steps.map((s,i)=>`<option value="${i}">${s}</option>`).join('')}</select></label>
+        <label>Observed on<input name="date" type="date" required max="${today}" value="${today}"></label>
+        <label>Public note<textarea name="text" required maxlength="500"></textarea></label>
+        <label>Official photo or video URL (optional)<input type="url" name="media" placeholder="https://www.pvcirconomy.com/images/…"></label>
+        <label class="row"><input type="checkbox" required>Verified and cleared for visitors</label><button>Post to this showroom</button></form>`:''}
+    </div>`)
+    $('trial').onclick=visit
+    all('[data-clip]').forEach(b=>b.onclick=()=>{dialog.close();if(state.plan!=='Premium'){state.plan='Premium';reset()}select(Number(b.dataset.clip))})
+    if(info.staff)submit('post',async body=>{await api('update',{...body,step:Number(body.step)});await updates()})
+  }
+  function init(){
+    if(token)access()
+    setInterval(()=>{if(token)access()},30000)
+    addEventListener('pageshow',e=>{if(e.persisted&&token)access()})
+  }
+  return {init,configure,visit,question,share,updates}
+}

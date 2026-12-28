@@ -1,0 +1,323 @@
+import * as T from 'three'
+import {projectX,available} from './process.js'
+
+export async function createScene(container,pins){
+  const data = await fetch('/line.gz')
+  if(!data.ok)throw Error('surface unavailable')
+  const bytes = data.body.pipeThrough(new DecompressionStream('gzip'))
+  return buildPresentation(container,pins,await new Response(bytes).json())
+}
+// One self-contained viewer. Only the approved, fused colour surface and
+// normalized display keyframes are available here. No engineering loader.
+export function buildPresentation(container,pins,[grid,frames,colors,track,batches]){
+  const V=(...a)=>new T.Vector3(...a),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  const stage=new T.Scene(),camera=new T.PerspectiveCamera(19,1,.05,360);
+  const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
+  render.setPixelRatio(Math.min(devicePixelRatio||1,1.65));
+  render.toneMapping=T.NeutralToneMapping;
+  render.setClearColor(0,0);
+  const canvas=render.domElement;
+  container.append(canvas);
+  stage.add(new T.HemisphereLight(0xeaf6ff,0x8c9aab,1.58));
+  for(const [x,y,z,c,intensity] of [[-5,14,6,0xfffaf2,2.45],[8,9,-9,0xe4f6ff,1.25]]){
+    const light=new T.DirectionalLight(c,intensity);light.position.set(x,y,z);stage.add(light);
+    if(intensity>2){
+      render.shadowMap.enabled=true
+      render.shadowMap.type=T.PCFSoftShadowMap
+      light.castShadow=true
+      Object.assign(light.shadow.camera,{left:-14,right:14,bottom:-12,top:12,near:.5,far:44})
+      light.shadow.normalBias=.016
+      light.shadow.bias=-.00025
+      light.shadow.mapSize.set(2048,2048)
+    }
+  }
+  const ground=new T.Mesh(new T.PlaneGeometry(65,65),new T.ShadowMaterial({opacity:.16,color:0x1b3248}))
+  ground.rotation.x=-Math.PI/2;ground.position.y=-.132;ground.receiveShadow=true;stage.add(ground)
+  const floor=new T.GridHelper(100,100,0x9dabb8,0x9dabb8);
+  floor.position.y=-.13;floor.material.transparent=true;floor.material.opacity=.145;stage.add(floor);
+  const line=new T.Group();stage.add(line);
+  const shade=document.createElement('canvas');shade.width=256;shade.height=192;
+  const brush=shade.getContext('2d');
+  brush.filter='blur(9px)';brush.fillStyle='#18293992';brush.fillRect(23,23,210,146);
+  const shadowMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,depthWrite:false});
+  const geometry=[];
+  const palette=colors.map(c=>new T.Color(c)),moving=[];
+  const layers=Array.from({length:5},(_,i)=>{
+    const group=new T.Group();line.add(group);
+    const material=new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true,vertexColors:true,
+      metalness:.21,roughness:.58,transparent:i===1||i===4,depthWrite:i!==1&&i!==4,
+      opacity:i===1?.25:i===4?.61:1});
+    if(i===1)Object.assign(material,{stencilWrite:true,stencilRef:1,stencilFunc:T.NotEqualStencilFunc,stencilZPass:T.ReplaceStencilOp});
+    material.forceSinglePass=true;
+    return {group,material};
+  });
+  function shadow(x,z,w,d,parent=line){
+    const o=new T.Mesh(new T.PlaneGeometry(w,d),shadowMaterial);
+    o.userData.x=x
+    o.rotation.x=-Math.PI/2;o.position.set(x,-.121,z);parent.add(o);
+  }
+  shadow(.12,-.11,24.4,3.2);shadow(-8.55,2,3.2,4.7);shadow(-.85,1.65,3.6,1.45);
+  for(const x of [2.9,6.1])shadow(x,2.15,3.48,1.39,layers[2].group);
+  for(const [kind,keys,coords,indices] of batches){
+    const points=new Float32Array(coords.length);
+    for(let j=0;j<coords.length;j++)points[j]=(j<3?0:points[j-3])+coords[j];
+    const n=indices.length/4*9,pos=new Float32Array(n),rgb=new Float32Array(n);
+    let base=0,k=0;
+    for(let i=0;i<indices.length;i+=4){
+      base+=indices[i+1];
+      let v=base;
+      for(let j=1;j<=3;j++){
+        if(j>1)v+=indices[i+j];
+        for(let l=0;l<3;l++)pos[k+l]=points[3*v+l]/grid;
+        palette[indices[i]].toArray(rgb,k);k+=3;
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.BufferAttribute(pos,3));
+    geo.setAttribute('color',new T.BufferAttribute(rgb,3));
+    geo.computeBoundingBox();
+    const pivot=geo.boundingBox.getCenter(V());
+    geo.translate(-pivot.x,-pivot.y,-pivot.z);
+    const obj=new T.Mesh(geo,layers[kind].material);
+    geometry.push({obj,pivot,pos:pos.slice(),fixed:keys.length<=2});
+    obj.receiveShadow=true;obj.castShadow=kind!==1&&kind!==4;
+    obj.position.copy(pivot);layers[kind].group.add(obj);
+    // Rotate around the local visual centre to avoid long sweeps when seeking.
+    obj.userData.measurement=pivot.x>-7.1&&pivot.x<-4.58
+    if(keys.length>2)moving.push([obj,keys.map(([t,x,y,z,...q])=>{
+      if(x==null)return {t};
+      const rot=new T.Quaternion(...q).normalize();
+      return {t,rot,pos:pivot.clone().applyQuaternion(rot).add(V(x,y,z).divideScalar(grid))};
+    })]);
+  }
+  const solid=new T.BoxGeometry(),paints=new Map();
+  function part(parent,color,x,y,z,w,h,d){
+    if(!paints.has(color))paints.set(color,new T.MeshStandardMaterial({color,roughness:.46,metalness:.22}));
+    const obj=new T.Mesh(solid,paints.get(color));obj.castShadow=obj.receiveShadow=true;obj.position.set(x,y,z);obj.scale.set(w,h,d);
+    parent.add(obj);return obj;
+  }
+  const stock=new T.Group(),panel=new T.Group(),frame=new T.Group();
+  line.add(stock,panel);panel.add(frame);panel.name='sheet';frame.name='frame';
+  for(let j=0;j<19;j++)part(stock,0xb5c6d3,0,-.021-.04*j,0,1.63,.036,.99);
+  part(stock,0xf1f2ef,0,-.002,0,1.58,.003,.95);
+  part(panel,0x80c9d4,0,.004,0,1.62,.008,.98);
+  const back=part(panel,0xe9edeb,0,.016,0,1.61,.004,.978);
+  const cells=part(panel,0x265485,0,.011,0,1.61,.005,.978);
+  const box=part(panel,0x132029,.50,.046,0,.17,.057,.135);
+  box.name='junction';back.name='backsheet';cells.name='cells';
+  const rails=[];
+  for(const side of [-1,1])rails.push(part(frame,0xf0ab37,side*.803,.02,0,.024,.04,.99));
+  for(const side of [1,-1])rails.push(part(frame,0xf0ab37,0,.02,side*.488,1.63,.04,.019));
+  function animate(at){
+    for(const [obj,keys] of moving){
+      const transfer=current!=='Premium'&&at>=frames&&at<2*frames
+      if(transfer&&obj.userData.measurement){
+        obj.visible=false
+        continue
+      }
+      let i=0;while(i+1<keys.length&&keys[i+1].t<=at)i++;
+      const a=keys[i],b=keys[i+1];
+      obj.visible=!!a.pos;
+      if(!obj.visible)continue;
+      obj.position.copy(a.pos);obj.quaternion.copy(a.rot);
+      if(b?.pos){
+        const u=(at-a.t)/(b.t-a.t);
+        obj.position.lerp(b.pos,u);obj.quaternion.slerp(b.rot,u);
+      }
+    }
+    const index=Math.floor(at),a=track[index],b=track[index+1]||a;
+    const val=j=>a[j]+((b[j]??a[j])-a[j])*(at-index);
+    panel.position.set(val(0),val(1),val(2)).divideScalar(grid);
+    stock.position.set(val(7),val(8),val(9)).divideScalar(grid);
+    box.visible=val(3)<100||a.length>10;
+    if(a.length>10){
+      box.position.set(val(10),val(11),val(12)).divideScalar(grid).sub(panel.position);
+      box.position.y+=.036;
+    }
+    else box.position.set(.50,.046,0);
+    frame.visible=val(4)<100;
+    rails.forEach((obj,i)=>{
+      const t=clamp(val(4)/25-i,0,1);
+      obj.visible=t<1;
+      if(i<2)obj.position.x=(i?1:-1)*(.803+.21*t);
+      else obj.position.z=(i===2?1:-1)*(.488+.21*t);
+    });
+    for(const [obj,j] of [[back,5],[cells,6]]){
+      const cut=current==='Economic'&&j===6?0:val(j)/100;obj.visible=cut<1;obj.scale.x=1.61*(1-cut);obj.position.x=-.805*cut;
+    }
+  }
+  // The optional unit is a footprint mock-up. It contains no internal components.
+  const option = new T.Group()
+  stage.add(option)
+  part(option,0x343b42,0,.11,0,5.147,.22,1.883)
+  part(option,0xe6eaed,0,1.05,0,5.147,1.7,1.883)
+  part(option,0xffcf09,0,2.01,0,5.147,.22,1.883)
+  for(const x of [-1.65,0,1.65]){
+    part(option,0x25303a,x,1.16,0,1.5,.84,1.89)
+    part(option,0x42515d,x,1.16,0,1.41,.75,1.9)
+  }
+  shadow(0,0,6.3,2.6,option)
+  // Vacant option marker, deliberately separate from the installed line.
+  const outline=new T.Line(new T.BufferGeometry().setFromPoints([
+    V(-1,0,-.67),V(1,0,-.67),V(1,0,.67),V(-1,0,.67),V(-1,0,-.67)
+  ]),new T.LineDashedMaterial({color:0x546977,dashSize:.14,gapSize:.085}))
+  outline.computeLineDistances()
+  stage.add(outline)
+  let current='Premium'
+  function configure(plan){
+    if(plan===current)return
+    current=plan
+    // Collapse the omitted equipment bays in the fused exterior and shift
+    // the remaining batches together. No manufacturing dimensions are inferred.
+    for(const {obj,pivot,pos,fixed} of geometry){
+      const p=obj.geometry.attributes.position
+      if(fixed){
+        for(let n=0;n<pos.length;n+=3)p.array[n]=projectX(pos[n]+pivot.x,plan)-pivot.x
+        p.needsUpdate=true
+        obj.geometry.computeBoundingSphere()
+      }else obj.layers.set((obj.userData.measurement&&plan!=='Premium')||Math.abs(projectX(pivot.x+.01,plan)-projectX(pivot.x,plan))<.001?1:0)
+    }
+    line.traverse(o=>{
+      if(o.material!==shadowMaterial)return
+      if(o.geometry.parameters.width<20){
+        const x=o.userData.x
+        o.position.x=projectX(x,plan)
+        o.visible=plan!=='Economic'||x<4
+        return
+      }
+      const gap=10-projectX(10,plan);o.scale.x=1-gap/20.1;o.position.x=.12-gap/2
+    })
+  }
+  const pointers=new Map()
+  const base={yaw:-.54,pitch:.445,zoom:1,panX:0,panY:0,view:'orbit'}
+  const cam={...base}
+  let dirty=true,tween=true,dist=0,stageW=0,stageH=0
+  function view(name='orbit'){
+    let yaw=-.54,pitch=.445
+    if(name==='top'){yaw=0;pitch=Math.PI/2-.001}
+    if(name==='front'){yaw=0;pitch=.125}
+    if(name==='station'){yaw=-.38;pitch=.46}
+    if(name==='orbit'&&container.clientWidth<720){yaw=-1.03;pitch=.73}
+    Object.assign(cam,base,{yaw,pitch,view:name})
+    dirty=tween=true
+  }
+  view()
+  function zoom(factor){cam.zoom=clamp(cam.zoom*factor,.38,6);dirty=true}
+  const pinch=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
+  canvas.addEventListener('pointerdown',e=>{
+    canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e)
+    if(pointers.size===2)dist=pinch()
+  })
+  canvas.addEventListener('pointermove',e=>{
+    const last=pointers.get(e.pointerId)
+    if(!last)return
+    pointers.set(e.pointerId,e)
+    if(pointers.size===2){
+      const d=pinch();zoom(d/Math.max(1,dist));dist=d
+    }else if(e.shiftKey||e.buttons===2){
+      cam.panX=clamp(cam.panX-(e.x-last.x)/stageW,-1,1)
+      cam.panY=clamp(cam.panY+(e.y-last.y)/stageH,-1,1)
+    }else{
+      cam.yaw-=(e.x-last.x)*.007
+      cam.pitch=clamp(cam.pitch+(e.y-last.y)*.006,.04,1.569)
+      cam.view='custom'
+    }
+    dirty=true
+  })
+  canvas.onlostpointercapture=e=>pointers.delete(e.pointerId)
+  canvas.oncontextmenu=e=>e.preventDefault()
+  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0013))},{passive:false})
+  new ResizeObserver(()=>dirty=true).observe(container)
+  const center=V()
+  let distance=0,yaw=0,pitch=0,offsetX=0,offsetY=0
+  // World span and principal point align pen marks across phone and monitor views.
+  const projection={}
+  function draw({focus,time,shell,plan,plus},dt){
+    const w=container.clientWidth,h=container.clientHeight
+    if(!w||!h)return
+    if(stageW!==w||stageH!==h){
+      stageW=w;stageH=h;render.setSize(w,h,false)
+    }
+    configure(plan)
+    const mobile=w<720 && h>w*.6,close=focus!==-1
+    const x=n=>projectX(n,plan)
+    layers[3].group.visible=layers[4].group.visible=shell
+    layers[1].material.opacity=shell?.9:.63
+    layers[2].group.visible=true
+    option.visible=plus||focus===6
+    option.position.x=x(13.2)
+    outline.visible=!option.visible&&!close
+    outline.position.set(x(9.12),-.1,2.48)
+    animate(Math.min(7,Math.max(0,time))*frames)
+    if(plan!=='Premium'){
+      for(const [obj] of moving)obj.position.x=x(obj.position.x)
+      box.visible=false
+      panel.position.x=x(panel.position.x)
+      // During the reduced line's feed transfer, interpolate across the bypassed bay.
+      if(time>=1&&time<2)panel.position.x=T.MathUtils.lerp(-5.95,x(-.45),time-1)
+    }
+    const coords=[
+      [-8.26,1.9,.64],[-3.15,2.1,-.15],[-.44,2.1,-.1],[2.22,2.2,-.27],[8.83,2.12,-.1],
+      [5.6,1.88,2.24],[plus?13.2:9.12,plus?2.18:.18,plus?0:2.48]
+    ]
+    const dest=close?coords[focus]:[0,0,0]
+    const mid=(x(plus?15.85:10.12)-9.97)*.5
+    const target=close?V(x(focus===6?13.2:dest[0]),1.03,focus===6?0:dest[2]):V(mid,1.1,.53)
+    const extent=close?V(focus===6?2.96:focus===3?2.4:1.84,1.38,focus===0?2.34:1.36):V(x(plus?15.85:10.12)-mid,1.38,1.9)
+    const k=distance===0||matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*9)
+    center.lerp(target,k)
+    yaw+=Math.atan2(Math.sin(cam.yaw-yaw),Math.cos(cam.yaw-yaw))*k
+    pitch+=(cam.pitch-pitch)*k
+    const eye=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
+    const right=V(0,1,0).cross(eye).normalize(),up=eye.clone().cross(right)
+    const half=Math.tan(camera.fov*Math.PI/360)
+    camera.aspect=w/h
+    let fit=1
+    const areaW=close&&!mobile?1-Math.min(375,w*.36)/w:1
+    const areaH=close&&mobile?.47:1
+    for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
+      const v=V(a*extent.x,b*extent.y,c*extent.z)
+      fit=Math.max(fit,v.dot(eye)+Math.max(Math.abs(v.dot(right))/(camera.aspect*areaW),Math.abs(v.dot(up))/areaH)/half)
+    }
+    const wanted=fit*(close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/cam.zoom
+    distance+=(wanted-distance)*k
+    const ox=close&&!mobile?(1-areaW)*.49:mobile?0:.029
+    const oy=close&&mobile?.24:mobile?.025:.056
+    offsetX+=(ox-offsetX)*k;offsetY+=(oy-offsetY)*k
+    Object.assign(projection,{w:distance*2*half*camera.aspect,h:distance*2*half,cx:.5+offsetX-cam.panX,cy:.5-offsetY+cam.panY})
+    const aim=center.clone().addScaledVector(right,cam.panX*distance*2*half*camera.aspect).addScaledVector(up,cam.panY*distance*2*half)
+    camera.position.copy(aim).addScaledVector(eye,distance)
+    camera.lookAt(aim)
+    camera.setViewOffset(w,h,-offsetX*w,offsetY*h,w,h)
+    camera.updateMatrixWorld(true)
+    const placed=[]
+    pins.forEach((pin,i)=>{
+      if(close||!available(i,plan)){pin.hidden=true;return}
+      const [px,py,pz]=coords[i]
+      const p=V(x(px),py,pz).project(camera)
+      let left=(p.x+1)*w/2,top=(1-p.y)*h/2
+      const lower=i===5||i===6
+      let stem=lower?42:mobile?-31:-48
+      const gap=mobile?37:51
+      if(left<12||left>w-12||top<10||top>h-15||p.z>1){pin.hidden=true;return}
+      if(mobile&&cam.view==='orbit'&&!lower)stem=-21
+      if(top+stem<30)stem=35
+      if(top+stem>h-40)stem=-38
+      if(placed.some(([a,b])=>Math.hypot(left-a,top+stem-b)<gap))stem+=Math.sign(stem)*gap
+      pin.hidden=false
+      pin.style.setProperty('--stem',Math.abs(stem)+'px')
+      pin.classList.toggle('down',stem>0)
+      pin.style.transform='translate3d('+left+'px,'+(top+stem)+'px,0) translate(-50%,-50%)'
+      placed.push([left,top+stem])
+    })
+    render.render(stage,camera)
+    tween=center.distanceTo(target)>.002||Math.abs(distance-wanted)>.002||Math.abs(Math.sin((yaw-cam.yaw)/2))>.0005||Math.abs(pitch-cam.pitch)>.001||Math.abs(offsetX-ox)+Math.abs(offsetY-oy)>.001
+    dirty=false
+  }
+  return {projection,draw,view,zoom,dirty:()=>dirty||tween,cam,restore(value){
+    if(value && Object.keys(base).every(key=>typeof value[key]===typeof base[key])){
+      for(const key of Object.keys(base))cam[key]=value[key]
+      dirty=true
+    }
+  }}
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex,nofollow">
+<title>PV Circulator · CES 2027 Digital Showroom</title>
+<link rel="icon" href="/brand.svg">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/Manrope.woff2">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/showroom.js"></script>
+</head>
+<body>
+<header>
+  <button class="wordmark" id="home" aria-label="PV Circulator overview"><img src="/brand.svg" width="50" alt=""><img width="160" src="/wordmark.svg" alt="PV Circulator"></button>
+  <nav id="pages" aria-label="Showroom tools">
+    <button data-page="overview" class="active"><i data-ico="box"></i>3D tour</button>
+    <button data-page="measure"><i data-ico="ruler"></i>Measure</button>
+    <button data-page="configure"><i data-ico="layers"></i>Configure</button>
+    <button data-page="updates"><i data-ico="truck"></i>US updates</button>
+  </nav>
+  <div class="right">
+    <button id="share" hidden title="Company access"><i data-ico="share"></i></button>
+    <button data-page="guide" class="guide" aria-label="Guided tour"><i data-ico="users"></i><span>Guided tour</span></button>
+    <button id="help" title="How to use the showroom" aria-label="Help"><i data-ico="help"></i></button>
+    <button id="menu" title="Open tools" aria-label="Menu"><i data-ico="menu"></i></button>
+  </div>
+</header>
+<main>
+  <div id="stage"></div>
+  <div id="loading" role="status">Preparing the 3D line…</div>
+  <div id="heading">
+    <h1><span class="light">2.2</span> <span id="title">Premium</span></h1>
+    <div id="sub">Solar panel recycling line</div>
+  </div>
+  <div id="active" role="status"></div>
+  <div class="event"><b>CES 2027</b><span>Las Vegas&nbsp; · &nbsp;Jan 6–9</span></div>
+  <div id="pins"></div>
+  <div id="watermark" hidden></div>
+  <div id="tools" class="float">
+    <button id="full" aria-label="Full screen" title="Full screen"><i data-ico="full"></i></button>
+    <button id="in" aria-label="Zoom in" title="Zoom in"><i data-ico="plus"></i></button>
+    <button id="out" aria-label="Zoom out" title="Zoom out"><i data-ico="minus"></i></button>
+    <button id="fit" aria-label="Reset camera" title="Reset camera"><i data-ico="fit"></i></button>
+  </div>
+  <div id="views" class="float">
+    <button data-view="orbit" aria-pressed="true"><i data-ico="orbit"></i>Overview</button>
+    <button data-view="top"><i data-ico="top"></i>Top</button>
+    <button data-view="front"><i data-ico="front"></i>Front</button>
+    <button id="inside" aria-pressed="false" title="Toggle enclosure"><i data-ico="inside"></i><span>See inside</span></button>
+  </div>
+  <div id="tourline" hidden></div>
+  <svg id="ink" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div id="tip"><i data-ico="mouse"></i> Drag to rotate <span>·</span> Scroll to zoom</div>
+  <button id="book"><i data-ico="calendar"></i>Book a tour<i data-ico="arrow"></i></button>
+  <article id="card" hidden></article>
+  <div id="message" role="status" hidden></div>
+</main>
+<footer>
+  <section class="transport" aria-label="Virtual PLC">
+    <div class="plc"><i data-ico="plc"></i><strong>Virtual PLC</strong><span id="status"><i></i><span>Ready</span></span></div>
+    <div class="playback">
+      <button id="play" class="primary"><i data-ico="play"></i>Start line</button>
+      <button id="reset" aria-label="Reset line" title="Reset line"><i data-ico="reset"></i></button>
+    </div>
+    <div class="scrub">
+      <span id="elapsed">0:00</span><input id="time" type="range" min="0" max="7000" value="0" step="1" aria-label="Simulation timeline"><span id="duration">1:00</span>
+    </div>
+    <button id="speed" title="Change simulation speed" aria-label="Playback speed">1×</button>
+    <label class="switch"><input id="loop" type="checkbox"><span></span>Continuous feed</label>
+  </section>
+  <nav id="stations" aria-label="Process stops"></nav>
+</footer>
+<dialog aria-labelledby="dialogtitle">
+  <div class="dialoghead"><h2 id="dialogtitle"></h2><button id="close" aria-label="Close"><i data-ico="close"></i></button></div>
+  <div id="body"></div>
+  <div role="status" id="feedback" hidden></div>
+</dialog>
+</body></html>
