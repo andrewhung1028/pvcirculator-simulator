@@ -216,18 +216,20 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       $('visit-compare').onclick=()=>{closeBooking();configure()}
     })
   }
-  async function question(i){
+  async function question(i,material){
     const station=stopsFor(state.plan)[i]
+    const topic=material||station.title
     if(!await access()||grant.tier!=='mou'){
-      show('Ask about '+station.short,`<div class="stack"><p>Station questions and team replies are available through a company link issued after an MOU is signed. Open the link from your sales representative to continue.</p>
-        <a class="button" href="mailto:sales@pvcirconomy.com?subject=${encodeURIComponent('PV Circulator · '+station.title)}">Contact sales ${icon('arrow')}</a></div>`)
+      show('Ask about '+(material||station.short),`<div class="stack"><p>Station questions and team replies are available through a company link issued after an MOU is signed. Open the link from your sales representative to continue.</p>
+        <a class="button" href="mailto:sales@pvcirconomy.com?subject=${encodeURIComponent('PV Circulator · '+topic)}">Contact sales ${icon('arrow')}</a></div>`)
       return
     }
     const items=grant.questions.filter(q=>q.station===i+1)
-    show(station.title,`<form id="question" class="stack"><p>Shared with ${esc(grant.company)} and the sales team. Anyone with this company link can see the discussion.</p>
+    show(topic,`<form id="question" class="stack"><p>Shared with ${esc(grant.company)} and the sales team. Anyone with this company link can see the discussion.</p>
       <label>Your question<textarea name="question" rows="3" maxlength="1200" required></textarea></label>
       <button class="primary">Send to sales</button>${items.map(q=>`<article class="entry"><strong>${esc(q.question)}</strong><p>${esc(q.answer||'Waiting for sales to reply.')}</p></article>`).join('')}</form>`)
-    submit('question',async data=>{await api('ask',{...data,token,station:i+1});await question(i);notify('Question saved.')})
+    if(material)$('question').elements.question.value=material+' — '
+    submit('question',async data=>{await api('ask',{...data,token,station:i+1});await question(i,material);notify('Question saved.')})
   }
   async function share(){
     if(!await access())return

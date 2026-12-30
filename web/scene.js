@@ -7,6 +7,7 @@ import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {createAGV,placeAGV} from './agv.js'
 import {receivers} from './receivers.js'
+import {materialFor} from './recovered.js'
 import {studioReflection,contactPass} from './lighting.js'
 import {finish} from './finish.js'
 import {enclosures30,handling30,exteriorFrame} from './line30.js'
@@ -25,15 +26,15 @@ export function resolution(w,h,dpr,still,maxSide,process=false){
   return Math.min(target,Math.sqrt(budget/(w*h)),maxSide/Math.max(w,h))
 }
 
-export async function createScene(container,pins){
+export async function createScene(container,pins,onMaterial){
   const data = await fetch('/line.gz')
   if(!data.ok)throw Error('surface unavailable')
   const bytes = data.body.pipeThrough(new DecompressionStream('gzip'))
-  return buildPresentation(container,pins,await new Response(bytes).json())
+  return buildPresentation(container,pins,await new Response(bytes).json(),onMaterial)
 }
 // One self-contained viewer. Only the approved, fused colour surface and
 // normalized display keyframes are available here. No engineering loader.
-export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys]){
+export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys],onMaterial){
   const V=(...a)=>new T.Vector3(...a),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const stage=new T.Scene(),camera=new T.PerspectiveCamera(19,1,.05,360);
   const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
@@ -125,6 +126,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     obj.position.copy(pivot);layers[kind].group.add(obj);
     // Rotate around the local visual centre to avoid long sweeps when seeking.
     obj.userData.surfaceIndex=surfaceIndex
+    if(surfaceIndex===132)obj.userData.outlet=6 // empty outfeed lift
     obj.userData.measurement=pivot.x>-7.1&&pivot.x<-4.58
     if(keys.length>2)moving.push([obj,keys.map(([t,x,y,z,...q])=>{
       if(x==null)return {t};
@@ -241,6 +243,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   function moveSheet({panel,frame,box,rails,back,cells,glass},time,yOffset,cartHeight,incoming){
     const at=time*frames,val=sample(at)
+    glass.userData.outlet=time>=6?6:undefined
     panel.position.set(val(0),val(1),val(2)).divideScalar(grid)
     panel.position.y+=yOffset-(at>=300?incoming*glassPitch:0)
     glass.scale.y=T.MathUtils.lerp(.008,glassPitch,T.MathUtils.smoothstep(at,276,288))
@@ -288,6 +291,18 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const handle30=handling30(line,part)
   const arrangeBags=receivers(line)
   const swap=changeover(line,geometry[0].obj,arrangeBags.groups,part,shadow)
+  // Identify the two different streams in the shared Mill II close-up.
+  const bagLabels=arrangeBags.groups.flatMap(group=>{
+    const item=materialFor(group.userData.load.userData.outlet,'Premium')
+    if(item.station!==5)return []
+    const tag=document.createElement('span')
+    tag.className='bag-label'
+    tag.hidden=true
+    tag.textContent=item.name
+    tag.dataset.material=item.key
+    container.append(tag)
+    return [{tag,group}]
+  })
   const showEnds=exteriorFrame(geometry[0].obj)
   const filter=separator(layers[2].group)
   let current='Premium',modern
@@ -323,8 +338,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const pointers=new Map()
   const base={yaw:-.29,pitch:.395,zoom:1,panX:0,panY:0,view:'orbit',detail:false,dx:0,dy:0,dz:0,flowPaused:matchMedia('(prefers-reduced-motion: reduce)').matches}
   const cam={...base}
+  let pickTimer,hoverTimer
   let dirty=true,tween=true,dist=0,stageW=0,stageH=0
   function view(name='orbit',shell=false,focus=-1){
+    cancelPick()
     let yaw=-.29,pitch=.395
     if(name==='top'){yaw=0;pitch=Math.PI/2-.001}
     if(name==='front'){yaw=0;pitch=.125}
@@ -332,7 +349,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     if(name==='orbit'&&container.clientWidth<720){yaw=-1.03;pitch=.73}
     if(name==='filter'){yaw=-.42;pitch=.39}
     if(name==='bags'){yaw=focus===2?.11:-.32;pitch=focus===2?.09:.31}
-    if(shell&&name!=='station'&&name!=='bags'){
+    if(name==='receiver'){yaw=focus===3?-.30:.62;pitch=focus===3?.53:.54}
+    if(shell&&!['station','bags','receiver'].includes(name)){
       const [x,y,z]=({operator:[-.55,.28,1],service:[.36,.21,-1],orbit:[.32,.69,1],top:[0,1,.0001],front:[0,.0001,1]})[name]
       yaw=Math.atan2(x,z)
       pitch=Math.atan2(y,Math.hypot(x,z))
@@ -343,37 +361,74 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   view()
   let processMode=false,previewTime=0
   function zoom(factor){cam.zoom=clamp(cam.zoom*factor,.38,processMode?12:6);dirty=true}
-  // Pivot on the actual surface under the pointer, looking through the
-  // transparent frame. Repeated picks move the focus to the next part.
-  function inspect(e){
-    if(!processMode||document.body.classList.contains('following'))return
+  // Only the nearest visible solid can be picked. The transparent frame
+  // remains see-through, just as it is for Process detail inspection.
+  function surfaceAt(e){
     const r=canvas.getBoundingClientRect(),ray=new T.Raycaster(),targets=[]
     ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera)
     line.traverseVisible(mesh=>{
       if(mesh.isMesh&&!mesh.material.transparent&&mesh.layers.test(camera.layers))targets.push(mesh)
     })
-    const hit=ray.intersectObjects(targets,false)[0]
+    return ray.intersectObjects(targets,false)[0]
+  }
+  function outletAt(e){
+    if(!onMaterial||document.body.classList.contains('following'))return
+    let obj=surfaceAt(e)?.object
+    while(obj){
+      if(obj.userData.outlet!=null)return obj.userData.outlet
+      obj=obj.parent
+    }
+  }
+  function inspect(e){
+    cancelPick()
+    if(!processMode||document.body.classList.contains('following'))return
+    const hit=surfaceAt(e)
     if(!hit)return
     const {x:dx,y:dy,z:dz}=hit.point
     Object.assign(cam,{detail:true,dx,dy,dz,panX:0,panY:0,zoom:cam.detail?Math.min(6,cam.zoom*1.5):1,yaw,pitch})
     dirty=true
   }
   canvas.ondblclick=e=>{if(!e.sourceCapabilities?.firesTouchEvents)inspect(e)}
-  let touchStart,tap
+  let pressStart,tap
+  function cancelPick(){
+    clearTimeout(pickTimer)
+    clearTimeout(hoverTimer)
+    canvas.style.cursor=''
+  }
+  canvas.addEventListener('pointerleave',()=>{canvas.style.cursor=''})
+  canvas.addEventListener('pointercancel',()=>{pressStart=tap=null;cancelPick()})
   canvas.addEventListener('pointerup',e=>{
-    if(e.pointerType!=='touch'||!touchStart||Math.hypot(e.x-touchStart.x,e.y-touchStart.y)>8)return
-    if(tap&&e.timeStamp-tap.timeStamp<350&&Math.hypot(e.x-tap.x,e.y-tap.y)<28){inspect(e);tap=null}
-    else tap=e
+    if(!pressStart||pressStart.pointerId!==e.pointerId||e.button!==0||Math.hypot(e.x-pressStart.x,e.y-pressStart.y)>8)return
+    pressStart=null
+    if(processMode&&e.pointerType==='touch'){
+      if(tap&&e.timeStamp-tap.timeStamp<350&&Math.hypot(e.x-tap.x,e.y-tap.y)<28){inspect(e);tap=null;return}
+      tap=e
+    }
+    const outlet=outletAt(e)
+    if(outlet==null)return
+    // Reserve the double-click / double-tap gesture for Process inspection.
+    if(processMode)pickTimer=setTimeout(()=>onMaterial(outlet),350)
+    else onMaterial(outlet)
   })
   const pinch=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
   canvas.addEventListener('pointerdown',e=>{
+    cancelPick()
     canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e)
-    touchStart=pointers.size===1?e:null
-    if(pointers.size===2)dist=pinch()
+    pressStart=pointers.size===1?e:null
+    if(pointers.size===2){dist=pinch();tap=null}
   })
   canvas.addEventListener('pointermove',e=>{
     const last=pointers.get(e.pointerId)
-    if(!last)return
+    if(!last){
+      if(e.pointerType==='mouse'&&!e.buttons){
+        clearTimeout(hoverTimer)
+        hoverTimer=setTimeout(()=>{
+          if(!pointers.size&&canvas.matches(':hover'))canvas.style.cursor=outletAt(e)!=null?'pointer':''
+        },60)
+      }
+      return
+    }
+    if(pressStart&&Math.hypot(e.x-pressStart.x,e.y-pressStart.y)>8)pressStart=tap=null
     pointers.set(e.pointerId,e)
     if(pointers.size===2){
       const d=pinch();zoom(d/Math.max(1,dist));dist=d
@@ -383,13 +438,13 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }else{
       cam.yaw-=(e.x-last.x)*.007
       cam.pitch=clamp(cam.pitch+(e.y-last.y)*.006,.04,1.569)
-      if(!['bags','filter'].includes(cam.view))cam.view='custom'
+      if(!['bags','filter','receiver'].includes(cam.view))cam.view='custom'
     }
     dirty=true
   })
   canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);dirty=true}
   canvas.oncontextmenu=e=>e.preventDefault()
-  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0013))},{passive:false})
+  canvas.addEventListener('wheel',e=>{cancelPick();e.preventDefault();zoom(Math.exp(-e.deltaY*.0013))},{passive:false})
   new ResizeObserver(()=>dirty=true).observe(container)
   const center=V()
   let distance=0,yaw=0,pitch=0,offsetX=0,offsetY=0
@@ -426,6 +481,16 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===0?1.39:focus===6?-.11:[4,5].includes(focus)?.59:dest[2]):V(mid,1.1,.53)
     const extent=close?V(focus===3?2.12:1.78,1.38,focus===0?2.55:[4,5].includes(focus)?1.91:1.36):V(x(plus?15.85:10.12)-mid,1.38,1.9)
     const bags=cam.view==='bags'&&[2,4,5].includes(focus)
+    const receiver=cam.view==='receiver'&&[3,6].includes(focus)
+    if(receiver){
+      if(focus===3){
+        target.set(x(-.757),.28,1.49)
+        extent.set(1.47,.5,.84)
+      }else{
+        target.set(x(8.96),.48,-.11)
+        extent.set(1.18,.72,.82)
+      }
+    }
     if(bags){
       if(focus===2){
         target.set(x(-3.96),.33,.1385)
@@ -474,9 +539,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     camera.aspect=w/h
     let fit=1
     const consoleOpen=innerWidth<1024&&document.body.matches('.with-plc,.with-booking,.with-measure')
-    const toolsWidth=bags&&!mobile&&!consoleOpen?Math.min(.1,84/w):0
-    const areaW=changing?1:consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
-    const areaH=changing?.77:consoleOpen&&close?.75:close&&mobile?(bags?.32:filtering?.364:.47):1
+    const collecting=bags||receiver
+    const toolsWidth=collecting&&!mobile&&!consoleOpen?Math.min(.1,84/w):0
+    const areaW=changing?1:consoleOpen?1:collecting&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
+    const areaH=changing?.77:consoleOpen&&close?.75:close&&mobile?(collecting?.32:filtering?.364:.47):1
     for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
       const v=V(a*extent.x,b*extent.y,c*extent.z)
       fit=Math.max(fit,v.dot(eye)+Math.max(Math.abs(v.dot(right))/(camera.aspect*areaW),Math.abs(v.dot(up))/areaH)/half)
@@ -484,8 +550,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const wanted=fit*(full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/(changing?1:cam.zoom)
     distance+=(wanted-distance)*k
     camera.far=shell?Math.max(140,distance*3):320
-    const ox=changing?0:consoleOpen&&close?0:bags&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
-    const oy=changing?-.032:consoleOpen&&close?0:bags&&mobile?.255:filtering&&mobile?.286:full?0:close&&mobile?.24:mobile?.025:.038
+    const ox=changing?0:consoleOpen&&close?0:collecting&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
+    const oy=changing?-.032:consoleOpen&&close?0:collecting&&mobile?.255:filtering&&mobile?.286:full?0:close&&mobile?.24:mobile?.025:.038
     offsetX+=(ox-offsetX)*k;offsetY+=(oy-offsetY)*k
     Object.assign(projection,{w:distance*2*half*camera.aspect,h:distance*2*half,cx:.5+offsetX-cam.panX,cy:.5-offsetY+cam.panY})
     const aim=center.clone().addScaledVector(right,(changing?0:cam.panX)*distance*2*half*camera.aspect).addScaledVector(up,(changing?0:cam.panY)*distance*2*half)
@@ -493,6 +559,14 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     camera.lookAt(aim)
     camera.setViewOffset(w,h,-offsetX*w,offsetY*h,w,h)
     camera.updateMatrixWorld(true)
+    for(const {tag,group} of bagLabels){
+      tag.hidden=!bags||focus!==5||detail||!!changing||Math.cos(yaw)<.75||cam.zoom<.82
+      if(tag.hidden)continue
+      const p=group.position.clone().add(V(0,.53,.49)).project(camera)
+      const left=(p.x+1)*w/2,top=(1-p.y)*h/2
+      tag.hidden=left<48||left>w-48||top<20||top>h-20||p.z>1||p.z< -1
+      tag.style.transform='translate('+left+'px,'+top+'px) translate(-50%,-50%)'
+    }
     // Project both callouts from their parts so they follow the orbit.
     for(const [id,xx,yy,zz] of [['mesh-tag',-.177,2.23,.076],['baffle-tag',.012,1.37,.074]]){
       const tag=document.getElementById(id)

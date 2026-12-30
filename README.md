@@ -63,6 +63,12 @@
 - 01、03、04、05、07 暫用[官網運轉影片](https://www.pvcirconomy.com/videos/pvc-operation.mp4) 0、12、25、45、62 秒片段。02 配[辨識畫面](https://www.pvcirconomy.com/videos/pvc-process-02.mp4)，06 配[集料畫面](https://www.pvcirconomy.com/videos/pvc-process-06.mp4)。片段每段約 10 秒，並非已交付的麻豆新片，可在 web/process.js 替換。
 - 面板目錄使用[官網查詢 API](https://www.pvcirconomy.com/api/panel-models/?q=CS6)，單次最多列出 30 筆，可跨搜尋勾選 20 款。本機驗證時上游回報 uploaded-reference，沒有證據確認總數為 456。
 
+## 回收物料卡
+
+單點 3D 收料位置或選擇工站卡 Output 下方的物料名稱。03 太空包顯示接線盒，04 平台車顯示鋁框，05 兩袋共用背板切屑卡，06 過濾桶袋顯示 EVA、旋風桶袋顯示電池粉末，07 出料平台顯示玻璃。Economic 另說明混料和玻璃仍附著電池層的情形。工站編號維持工站介紹，Process 雙擊仍可聚焦。關閉物料卡可返回先前視角。
+
+六張示意圖位於 `web/static/material-*.webp`。更換時將實拍照片放到 `web/static/` 的第一層，再於 `web/recovered.js` 對應項目設定 `photo`（例如 `'/sample-junction.webp'`），卡片和放大圖將改標 Sample photo。批次、檢測、用途和市價欄位留空時顯示 Pending verification。PLC 的重量和估價器的財務假設分開管理。啟動本機排演版後可執行 `node tools/material-test.js` 驗證點選。
+
 ## 配方與換料
 
 - Recipe 從 R740 唯讀的 pv_ces_panel_models 查詢官網公開面板目錄快照，依型號帶入重量。可改用自訂重量。來源有 22,531 筆，其中 83 筆有已驗證重量。尺寸、構造和重量標示來自快照，3D 板型仍是展示模型。此表獨立安裝，排演庫只有兩筆範例。用 `node tools/panels.js verify <本機目錄檔>` 逐筆核對，目錄檔不進 Git。

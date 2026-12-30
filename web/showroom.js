@@ -10,6 +10,8 @@ import {blocked,emptyBins,emptyCart,advanceExchange,outlets,byAGV} from './recov
 import {modelFor} from './models.js'
 import {$,all,bindDivider,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
+import {materialFor,materialList} from './recovered.js'
+import {materialLinks,renderMaterial} from './material-card.js'
 import {stops,stopsFor,phase,available,tickLine,beginBatch,palletSize,panelTimes} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
@@ -120,7 +122,62 @@ function timeline(){
     el.title=stopsFor(state.plan)[i].title+' · '+status
   })
 }
+function cardBar(i,material=false){
+  const label=material?'material':'stop'
+  return `<div class="row"><span class="cardnum">${num(i)} / 07</span>
+    ${[2,4,5].includes(i)?`<button id="bags" aria-label="Collection bag close-up" aria-pressed="false" title="Collection bag close-up">${icon('inside',15)} Bags</button>`:''}
+    <button class="bare" id="prev" aria-label="Previous ${label}">${icon('prev')}</button>
+    <button class="bare" id="next" aria-label="Next ${label}">${icon('next')}</button>
+    <button class="bare" id="back" aria-label="${material?'Close material':'Return to overview'}">${icon('close')}</button></div>`
+}
+function bindCard(step,close){
+  if($('bags'))$('bags').onclick=()=>{
+    camera(scene?.cam.view==='bags'?'station':'bags')
+    refresh()
+  }
+  $('prev').onclick=()=>step(-1)
+  $('next').onclick=()=>step(1)
+  $('back').onclick=close
+  refresh()
+}
+// Opening a material must not seek the timeline or reset a running batch.
+let returnView
+function openMaterial(index){
+  const item=materialFor(index,state.plan)
+  if(!item||state.delivery||state.exchange>=0||dialog.open||document.body.classList.contains('following'))return
+  const keyboard=document.activeElement?.matches('button:focus-visible')
+  if(!returnView){
+    const side=innerWidth<1024?(!$('quick-estimate').hidden?'quick':suspendSide()):null
+    if(side==='quick')setQuick(false)
+    returnView={focus:state.focus,mode:viewMode,shell:state.shell,cam:{...scene?.cam},side,scroll:$('card').scrollTop}
+  }
+  state.focus=item.station
+  camera([2,4,5].includes(item.station)?'bags':'receiver')
+  renderMaterial($('card'),item,cardBar(item.station,true),()=>client.question(item.station,item.title))
+  const choices=materialList(state.plan)
+  const position=choices.findIndex(m=>m.key===item.key)
+  bindCard(d=>openMaterial(choices[(position+d+choices.length)%choices.length].index),closeMaterial)
+  if(keyboard)$('back').focus({preventScroll:true})
+}
+function closeMaterial(){
+  const previous=returnView
+  returnView=null
+  state.focus=previous.focus
+  if(previous.focus<0)overview(previous.mode)
+  else select(previous.focus,true)
+  if(state.shell===previous.shell){
+    camera(previous.mode)
+    scene?.restore(previous.cam)
+  }else camera(previous.focus<0?state.shell?'operator':'orbit':'station')
+  if(!document.querySelector('#exhibit aside:not([hidden])')){
+    if(previous.side==='quick')setQuick(true)
+    else restoreSide(previous.side)
+  }
+  refresh()
+  $('card').scrollTop=previous.scroll
+}
 function overview(mode=state.shell?'operator':'orbit'){
+  returnView=null
   state.focus=-1
   $('card').querySelector('video')?.pause()
   $('card').replaceChildren();$('card').hidden=true
@@ -130,6 +187,7 @@ function overview(mode=state.shell?'operator':'orbit'){
 function select(i,preserve=false){
   if((state.exchange>=0||state.delivery)&&!preserve)return
   if(!available(i,state.plan))return
+  returnView=null
   if(!preserve){
     track('station',state,i+1)
     state.focus=i
@@ -147,11 +205,7 @@ function select(i,preserve=false){
   card.querySelector('video')?.pause()
   card.hidden=false
   const url=official+'/videos/'+s.video+'.mp4'
-  card.innerHTML=`<div class="row"><span class="cardnum">${num(i)} / 07</span>
-    ${[2,4,5].includes(i)?`<button id="bags" aria-label="Collection bag close-up" aria-pressed="false" title="Collection bag close-up">${icon('inside',15)} Bags</button>`:''}
-    <button class="bare" id="prev" aria-label="Previous stop">${icon('prev')}</button>
-    <button class="bare" id="next" aria-label="Next stop">${icon('next')}</button>
-    <button class="bare" id="back" aria-label="Return to overview">${icon('close')}</button></div>
+  card.innerHTML=cardBar(i)+`
     <h2>${title}</h2><p>${description}</p>
     ${hasClip?`<div class="footage"><video playsinline muted preload="metadata" aria-label="${s.caption} footage" src="${url}#t=${s.clip},${s.clip+10}"></video><figcaption>${s.caption} · 10 s</figcaption><button id="expand-clip" aria-label="Enlarge clip" title="Enlarge clip">${icon('full',16)}</button><button id="watch">${icon('play',14)} Watch clip</button></div>`:''}
     ${[4,5].includes(i)?`<button id="filter" class="question" aria-pressed="false" hidden></button>
@@ -165,6 +219,7 @@ function select(i,preserve=false){
         <button id="flow-toggle"></button><small id="flow-linked">Flow follows the milling cycle</small>
       </div>`:''}
     <div class="out"><b>Output</b> · ${output}</div>
+    ${materialLinks(i,state.plan)}
     <button id="ask" class="question">${icon('message')} Ask about this stop</button>
     ${i===6?'<button id="compare" class="question">Compare lines &amp; PLUS</button>':''}`
   card.scrollTop=0
@@ -213,13 +268,8 @@ function select(i,preserve=false){
     camera(scene?.cam.view==='filter'?'station':'filter')
     refresh()
   }
-  if($('bags'))$('bags').onclick=()=>{
-    camera(scene?.cam.view==='bags'?'station':'bags')
-    refresh()
-  }
-  $('prev').onclick=()=>step(-1)
-  $('next').onclick=()=>step(1)
-  $('back').onclick=()=>overview()
+  bindCard(step,()=>overview())
+  for(const button of card.querySelectorAll('[data-outlet]'))button.onclick=()=>openMaterial(Number(button.dataset.outlet))
   $('ask').onclick=()=>client.question(i)
   if(i===6)$('compare').onclick=()=>client.configure()
 }
@@ -276,13 +326,13 @@ $('time').oninput=e=>{
 function display(shell){
   if(state.shell===shell)return
   state.shell=shell
-  if(shell&&(scene?.cam.view==='filter'||scene?.cam.detail))camera('station')
+  if(shell&&(scene?.cam.view==='filter'||scene?.cam.detail))camera(scene.cam.view==='receiver'?'receiver':'station')
   if(state.focus<0)camera(shell?'operator':'orbit')
   refresh()
 }
 $('process').onclick=()=>display(false)
 $('rendered').onclick=()=>display(true)
-$('detail-back').onclick=()=>{camera(state.focus<0?'orbit':scene.cam.view==='filter'?'filter':scene.cam.view==='bags'?'bags':'station');refresh()}
+$('detail-back').onclick=()=>{camera(state.focus<0?'orbit':['filter','bags','receiver'].includes(scene.cam.view)?scene.cam.view:'station');refresh()}
 $('fit').onclick=()=>overview()
 $('in').onclick=()=>scene?.zoom(1.2)
 $('out').onclick=()=>scene?.zoom(1/1.2)
@@ -295,6 +345,7 @@ function help(){
   show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. Double-click or double-tap a part in Process to inspect it. Drag to orbit the part. Enlarge a station clip to slow it down or inspect a single frame.</p>
   <p><strong>Start line</strong> runs the batch with automatic feed. Each pallet holds up to 20 panels. Turn off continuous feed before starting to preview one panel on the timeline.</p>
+  <p>Select a collection bag, frame cart or outfeed platform to see the recovered material. You can also choose a material below the station’s output. Select the station number to return to its introduction.</p>
   <p>AGVs deliver each infeed pallet and exchange full frame carts and glass pallets automatically. Enable <strong>Auto Resume</strong> in PLC Monitor to simulate changeovers and continue the batch automatically. Otherwise press <strong>Resume</strong> after service. For a full bag, choose <strong>Recovery → Change</strong>.</p>
   <p>Open <strong>PLC Monitor</strong> to the right of Quick Estimate. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
   <p>The PLC Monitor runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
@@ -430,6 +481,7 @@ $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
   if(e.defaultPrevented||dialog.open||$('languages').matches(':popover-open'))return
+  if(e.key==='Escape'&&returnView&&!e.target.closest('aside'))return closeMaterial()
   if(e.key==='Escape'&&!$('measure').hidden){closeMeasure();return}
   if(e.key==='Escape'&&!$('quick-estimate').hidden){closeQuick();return}
   if(e.key==='Escape'&&!$('booking').hidden){
@@ -532,7 +584,7 @@ plc=consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen
 track('showroom',state)
 plc.init()
 requestAnimationFrame(frame)
-createScene($('stage'),pins).then(s=>{
+createScene($('stage'),pins,openMaterial).then(s=>{
   scene=s;camera(viewMode);dirty=true;$('loading').hidden=true
 }).catch(e=>{
   console.warn('3D unavailable',e.message)

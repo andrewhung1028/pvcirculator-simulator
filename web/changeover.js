@@ -21,6 +21,8 @@ export function motion(t){
 }
 export function changeover(line,frameSurface,bags,part,shadow){
   const cart=new T.Group(),glass=new T.Group()
+  cart.userData.outlet=1
+  glass.userData.outlet=6
   line.add(cart,glass)
   const cartBody=detach(frameSurface,(x,y,z)=>x>=-2.1&&x<=.59&&z>=.74&&y<=.87&&!(y>.47&&z<.97))
   cart.add(cartBody)
@@ -67,6 +69,7 @@ export function changeover(line,frameSurface,bags,part,shadow){
   for(const [i,group] of slots.entries()){
     if(!group)continue
     const load=new T.Group()
+    load.userData.outlet=i
     for(const mesh of [...group.children]){
       if(['hooks','cap','stand'].includes(mesh.name)&&![2,4].includes(i))continue
       load.add(mesh)

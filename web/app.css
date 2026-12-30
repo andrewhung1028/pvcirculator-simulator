@@ -865,3 +865,41 @@ body:has(#languages:popover-open) #language{background:var(--soft)}
   .qe-content{gap:12px;padding-top:10px}
   .qe-input input[type=range]{margin:0}
 }
+
+/* Recovered material details share the station card and its responsive layout. */
+.material-links{display:flex;gap:6px;flex-wrap:wrap}
+.material-links button{flex:1;gap:5px;padding:7px 8px}
+.material-links button:hover{border-color:var(--ink)}
+.material-links button svg:last-child{margin-left:auto}
+#card .footage.sample{background:#eaf0f6}
+#card .sample img{object-fit:contain;padding:10px 14px 22px}
+#card #expand-sample{inset:7px 7px auto auto;min-height:32px;width:32px;background:#13191fe6;color:white;border:none;padding:0}
+#card #expand-sample:hover{background:var(--gold);color:var(--ink)}
+.sample-full{margin:0;text-align:center;color:var(--grey);font-size:13px}
+.sample-full img{display:block;width:100%;max-height:65dvh;object-fit:contain;margin-bottom:8px;border-radius:8px}
+.material-data{margin:0;font-size:13px}
+.material-data div{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;min-height:30px;padding:4px 0}
+.material-data:not(.out) div+div{border-top:1px solid #e9edf0}
+.material-data dt{font-weight:650}
+.material-data dd{margin:0 0 0 auto;text-align:right;color:var(--grey);overflow-wrap:anywhere}
+.material-data.out div:first-child dt{font-weight:800}
+#card:has(.material-data)>.row{position:sticky;top:0;background:white;z-index:1;box-shadow:0 -16px 0 6px white,0 4px 0 white}
+#card:has(.material-data) h2{font-size:20px}
+@media(min-width:720px){
+  #card:has(.material-data){gap:10px}
+}
+@media(min-width:720px) and (max-height:960px){
+  #card:has(.material-data){padding:14px;gap:7px}
+  #card:has(.material-data) p{font-size:13px}
+  #card .footage.sample{aspect-ratio:auto;height:clamp(116px,calc(100dvh - 730px),164px)}
+  .material-data div{min-height:24px;padding:2px 0}
+  #card .material-data.out{padding-block:6px}
+}
+@media(max-width:719px){
+  #card:has(.material-data) h2{font-size:18px}
+  #card .footage.sample{aspect-ratio:2.65}
+}
+.bag-label{position:absolute;top:0;left:0;pointer-events:none;white-space:nowrap;font-size:13px;font-weight:800;padding:5px 10px;border-radius:6px;background:#fff;color:var(--ink);box-shadow:var(--shade)}
+main:has(.sample[data-material=eva]) .bag-label[data-material=eva],
+main:has(.sample[data-material=powder]) .bag-label[data-material=powder]{background:var(--gold)}
+@media(max-width:719px){.bag-label{padding:4px 7px;font-size:11px}}
