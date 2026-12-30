@@ -1,15 +1,57 @@
 import {modelFor,modelName} from './models.js'
+import {available} from './process.js'
 
-// Reference dimensions in metres, electrical loads in kW.
+// Legacy 2.2 and the optional inline PLUS reference, in metres and kW.
 // https://www.pvcirconomy.com/pv-circulator/?market=US#specification
-export const plans = {
+const plans = {
   Premium:  {length: 20.1,   power: 103.66, avg: 46.07},
-  Basic:    {length: 17.34,  power: 62.20,  avg: 27.64},
-  Economic: {length: 14.175, power: 55.29,  avg: 25.34},
   PLUS:     {length: 5.147,  power: 35,     avg: 28}
 }
 
-const width = 1.883, clearance = 1.5, foot = 0.3048
+// EP23 r1 STEP longitudinal station boundaries, in mm from the infeed edge.
+// S02 is installed on every line. The rear platform is part of the outfeed.
+const bays = [2080,2700,2760,3100,3165,3165,2990]
+// The 2.2 collection assembly and the shared milling axis use the same datum.
+// STEP service edge -846, conveyor centre -111.5 in the collection frame.
+const rear = -846 - 111.5
+const front = Math.max(2595, 2220 + 1025/2) // CX-505 and outer edge of the bag stand
+export function equipmentSize(config = {}) {
+  const {version,plan,plus}=options(config)
+  const modern=version==='3.0'
+  const installed=bays.filter((_,i)=>available(i,plan))
+  const base=modern ? installed.reduce((a,b)=>a+b,0)/1000 : plans.Premium.length
+  const sections=modern ? installed.map(n=>n/1000) : Array(7).fill(base/7)
+  const length=Number((base+(plus?plans.PLUS.length:0)).toFixed(3))
+  const width=modern ? (front-rear)/1000 : 1.883
+  return {base,length,width,sections,area:length*width}
+}
+
+// EP23-UL-DB Rev A §4 and EP23-UL-001. P1 excludes separate building circuits and PLUS.
+const mainPanel = {
+  Premium:  {kVA:169, fullLoadA:256.2},
+  Basic:    {kVA:160, fullLoadA:243.3},
+  Economic: {kVA:99,  fullLoadA:150.3}
+}
+
+export function electricalSpec(config) {
+  const {version,plan,plus}=options(config)
+  if(version==='2.2'){
+    const kw=key=>(plans[plan][key]+(plus?plans.PLUS[key]:0)).toFixed(2)+' kW'
+    return {metrics:[['Installed power',kw('power')],['Average power',kw('avg')]],notes:[]}
+  }
+  const {kVA,fullLoadA}=mainPanel[plan]
+  return {
+    metrics:[['Connected load',kVA+' kVA'],['Full-load current',fullLoadA.toFixed(1)+' A']],
+    notes:[
+      'The main panel uses 380Y/220 V, 3-phase, 4-wire + ground, 60 Hz.',
+      'The IPC cabinet and dry cold-air unit each use a separate 220 V, 15 A circuit.',
+      'Design values under review. Installed and average power (kW) are pending confirmation.',
+      ...(plus?['Electrical values exclude PLUS. The combined load is pending confirmation.']:[])
+    ]
+  }
+}
+
+const clearance = 1.5, foot = 0.3048
 const containers = {
   // https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/40-standard-high-cube.html
   container: {label: '40′ high cube', length: 12.032, width: 2.350, height: 2.700},
@@ -24,14 +66,14 @@ function options(config = {}) {
 
 // Each line keeps its own operating space. The aisle is extra space, separate
 // from the operating areas. PLUS is drawn in-line for a length comparison.
-export function measureLayout({plan, plus, lines, aisle, length, roomWidth, mode = 'room'}) {
+export function measureLayout(config) {
+  const {lines, aisle, length, roomWidth, mode = 'room'}=config
   if (mode !== 'room' && !Object.hasOwn(containers, mode)) throw new Error('Unknown comparison')
   if (mode === 'room' && (![1, 2].includes(lines) ||
     ![length, roomWidth, aisle].every(n => Number.isFinite(n) && n > 0 && n <= 500))) {
     throw new RangeError('Use positive dimensions up to 500 m.')
   }
-  const base = plans[options({plan}).plan].length
-  const machine = base + (plus ? plans.PLUS.length : 0)
+  const {base,length:machine,width,sections,area}=equipmentSize(config)
   const freight = mode !== 'room'
   const envelope = freight ? containers[mode] : {length, width: roomWidth}
   const bay = width + 2 * clearance
@@ -41,7 +83,7 @@ export function measureLayout({plan, plus, lines, aisle, length, roomWidth, mode
     length: envelope.length - required.length,
     width: envelope.width - required.width
   }
-  return {base, machine, bay, required, envelope, spare, fits: Math.min(spare.length, spare.width) >= -1e-9}
+  return {base, machine, width, sections, area, bay, required, envelope, spare, fits: Math.min(spare.length, spare.width) >= -1e-9}
 }
 
 function format(metres, unit, digits = 3) {
@@ -118,13 +160,15 @@ export function layoutHTML(config = {}) {
   </section>`
 }
 
-function result(state, {envelope, fits, spare, required}) {
+function result(state, {envelope, fits, spare, required, machine, width, area}) {
   const display = n => format(n, state.unit) + ' ' + state.unit
   const dimensions = ({length, width}) => `<span class="fit-size">${format(length, state.unit)} × ${display(width)}</span>`
   const room = state.mode === 'room'
   const over = ['length','width'].filter(k => spare[k] < -1e-9)
     .map(k => `${display(-spare[k])} short on ${k}`).join(' · ')
   const name = modelName(state)
+  const modern = state.version==='3.0'
+  const floorArea = state.unit==='ft' ? (area/foot**2).toFixed(1)+' ft²' : area.toFixed(1)+' m²'
   const headline = fits ? (room ? 'Inside your factory footprint' : 'Inside the example envelope') : over
   const comparison = room ?
     `Required for ${state.lines} × ${name} and aisle · ${dimensions(required)}` :
@@ -133,14 +177,15 @@ function result(state, {envelope, fits, spare, required}) {
     `Includes ${display(clearance)} around each line, plus a separate aisle. Check turning space, access and local requirements with your site team.` :
     'Plan view only. Confirm module breakdown, packaging, doors, height and payload with your carrier.'
   return `<strong class="${fits ? '' : 'fit-over'}">${headline}</strong>
+    ${modern&&room?`<span>Equipment per line · ${dimensions({length:machine,width})} · ${floorArea}</span>`:''}
     <span>${comparison}</span>
-    <small>${state.version==='3.0'?'Illustrative dimensions based on the 2.2 display model. ':''}${note}${state.plus ? ' PLUS is shown end to end for scale.' : ''}</small>`
+    <small>${modern?'Includes the 2.2 filter, dust collector and bag stand layout shown in blue. Confirm placement before installation. ':''}${note}${state.plus ? ' PLUS is shown end to end for scale.' : ''}</small>`
 }
 
 // All drawing coordinates are proportional to metres in both axes. Labels
 // and touch targets retain their legibility as the factory size changes.
 function diagram(state, model) {
-  const {base, machine, bay, required, envelope, fits} = model
+  const {base, machine, width, sections, bay, required, envelope, fits} = model
   const room = state.mode === 'room'
   const length = Math.max(envelope.length, required.length)
   const breadth = Math.max(envelope.width, required.width)
@@ -160,18 +205,27 @@ function diagram(state, model) {
     <g stroke="#eff3f6" stroke-width="6" paint-order="stroke">${text(rot ? pixels/2 : Math.max(6 * label.length - dx, pixels/2), 0, label)}</g>
   </g>`
   function line(top) {
-    // Segments indicate process groups only. Their lengths are illustrative.
-    const count = {Economic: 4, Basic: 5, Premium: 6}[state.plan]
-    const step = base * scale / count, depth = width * scale
-    let html = ''
-    for (let i = 0; i < count; i++) {
-      const sx = left + step * i
+    const modern=state.version==='3.0'
+    const depth = (modern ? 1.902 : width) * scale
+    let html = '', sx=left
+    if(modern){
+      html+=rect(left,top,machine*scale,width*scale,'fill="#f8fafc" stroke="#62788a" stroke-dasharray="3 2"')
+    }
+    for (const [i,section] of sections.entries()) {
+      const step=section*scale
       html += rect(sx, top, step, depth, `fill="${i ? '#34495c' : '#ffda18'}" stroke="#fff" stroke-width=".9" rx="2"`)
       if (step > 7 && depth > 6) html += rect(sx + 3, top + 3, step - 6, depth - 6,
         `fill="none" stroke="${i ? '#688090' : '#d4aa00'}" rx="1"`)
       if (i === 0 && step >= 15 && depth >= 12) {
         html += `<path d="M${sx + step/2 - 3} ${top + depth/2 - 4}l6 4-6 4Z" fill="${ink}"/>`
       }
+      if(modern && section===3.165){
+        const aux=(dx,z,w,d)=>rect(sx+dx*scale,top+(z-rear/1000)*scale,w*scale,d*scale,
+          'fill="#1376b2" stroke="white" stroke-width=".7" rx="1"')
+        html+='<g data-collection><title>Filter, dust collector and bag stands</title>'+
+          aux(.6725,1.5025,1.075,1.075)+aux(1.7485,1.7075,1.025,1.025)+aux(2.775,1.845,.97,.75)+'</g>'
+      }
+      sx+=step
     }
     if (state.plus) {
       const size = plans.PLUS.length * scale
@@ -204,7 +258,7 @@ function diagram(state, model) {
       drawing += line(top + clearance * scale)
     }
   } else {
-    drawing += line(y + (h - width * scale) / 2)
+    drawing += line(y + Math.max(0,(h - width * scale) / 2))
   }
   drawing += rect(x,y,w,h,`fill="none" stroke="${edge}" stroke-width="2"`)
   drawing += dimension(left, y + breadth * scale + 24, machine * scale,

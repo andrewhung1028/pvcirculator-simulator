@@ -66,9 +66,13 @@ const actions=[
   ]),
   [[0,'Receive the sheet on the raised pallet'],[.19,'Align the sheet with the stack'],[.25,'Lower the lift by one sheet'],[.45,'Weigh the stack and inspect the surface'],[.78,'Record the sheet and check pallet capacity']]
 ]
-export function actionAt(station,t,plan){
-  if(station===0&&plan!=='Premium'&&t>=.65)return 'Feed a prepared panel to frame removal'
-  if(station===4&&plan==='Economic'&&t>=4.89)return 'Transfer the bonded sheet to outfeed'
+export function actionAt(station,t,plan,version){
+  if(station===0&&(version==='3.0'||plan!=='Premium')&&t>=.65&&t<.92)return 'Feed one panel to measurement with the vacuum carriage and rollers'
+  if(station===1&&plan!=='Premium')return t<1.65?'Center the panel and measure length and width':'Transfer the panel to frame removal'
+  if(station===4&&plan==='Economic'){
+    if(t>=4.89)return 'Transfer the panel to outfeed'
+    if(t>=4.3&&t<4.72)return 'Mill backsheet and EVA together on intact panels, backsheet only on broken panels'
+  }
   const u=t-station
   return actions[station].findLast(([at])=>u+1e-8>=at)?.[1]||''
 }

@@ -2,6 +2,7 @@ import {palletSize,advanceInfeed,liftClear} from './infeed.js'
 export {palletSize,palletView} from './infeed.js'
 import {timing,refillTicks,pickupTicks,deliveryTicks,stageTicks,stagePosition,panelTiming,newTimingSeed,recordExit,clockState,elapsedAt} from './timing.js'
 import {blocked,collect,checkFrameDrop} from './recovery.js'
+import {economicProcess} from './models.js'
 // One station index drives camera targets, PLC phases, cards and tour navigation.
 export const stops = [
   ['Infeed','Feed','Panel infeed','A fork-type AGV delivers a pallet to the lift, which feeds one panel at a time, backsheet up. External leads are cut before loading.','Single solar module',0,[-8.5,1.36,.18]],
@@ -14,8 +15,22 @@ export const stops = [
 ].map(([short,compact,title,description,output,clip,pin,video='pvc-operation',caption='PV Circonomy'],at)=>
   ({short,compact,title,description,output,clip,pin,video,caption,at}))
 
-export const available=(i,plan)=>!(plan!=='Premium'&&[1,2].includes(i)||plan==='Economic'&&i===5)
-export const cuts=plan=>plan==='Premium'?[]:plan==='Basic'?[[-4.91,-2.15]]:[[-4.91,-2.15],[3.805,6.97]]
+// Retain the station IDs for the timing and camera tracks, including skipped bays.
+const standard=stops.slice()
+standard[0]={...stops[0],description:'The AGV delivers panels with the junction boxes already removed. The vacuum carriage feeds one panel at a time to the measuring station.'}
+standard[1]={...stops[1],description:'Ultrasonic sensors measure the length and width of the centered panel to position the frame removal station. The mill uses cutting resistance to control depth.',video:null}
+const economic=standard.slice()
+economic[4]={...stops[4],title:'Milling I · Backsheet and EVA',description:economicProcess.intact+' '+economicProcess.broken+' The simulation shows an intact panel.',
+  output:'Backsheet and EVA for intact panels, backsheet alone for broken panels',video:null}
+economic[6]={...stops[6],short:'Panel outfeed',compact:'Outfeed',title:'Panel outfeed',
+  description:'Intact sheets reach the outfeed after the backsheet and EVA are collected together. Broken panels go to a shredder after backsheet removal only.',
+  output:'Intact sheets or broken panels',video:null}
+export const stopsFor=plan=>plan==='Economic'?economic:plan==='Basic'?standard:stops
+
+// S02 measures length and width on every line. S03 and the second mill are optional bays.
+export const available=(i,plan)=>!(plan!=='Premium'&&i===2||plan==='Economic'&&i===5)
+const junctionBay=[-5.22,-2.46],secondMill=[3.805,6.97]
+export const cuts=plan=>plan==='Premium'?[]:plan==='Basic'?[junctionBay]:[junctionBay,secondMill]
 export function projectX(x,plan){
   return x-cuts(plan).reduce((s,[a,b])=>s+Math.max(0,Math.min(x,b)-a),0)
 }

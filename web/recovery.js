@@ -22,7 +22,12 @@ export function present(i,plan){
 export function yieldKg(i,plan,mass){
   if(!present(i,plan))return 0
   let weight=outlets[i].weight
-  if(i===6&&plan==='Economic')weight+=outlets[4].weight+outlets[5].weight
+  // The demonstration follows an intact panel. Both polymers leave via
+  // Mill I on Economic, using the same illustrative cyclone/filter split.
+  if(plan==='Economic'){
+    if(i===2||i===3)weight=polymer*weight/backsheet
+    if(i===6)weight+=outlets[4].weight+outlets[5].weight-(polymer-backsheet)
+  }
   // The incoming mass on pre-stripped lines excludes the junction box.
   const input=1611.66+11.36-(plan==='Premium'?0:outlets[0].weight)
   return mass*weight/input

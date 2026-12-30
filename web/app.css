@@ -184,6 +184,7 @@ body{grid-template-columns:minmax(0,1fr)}
 #options svg{visibility:hidden}
 #options button[aria-pressed=true] svg{visibility:visible;color:var(--gold)}
 #options button[aria-pressed=true] small{color:#e1e5ea}
+#line-preview{width:100%;height:clamp(95px,17vh,160px);object-fit:contain}
 @media(max-width:460px){
   #options button{padding:11px 8px;gap:4px 1px}
   #options strong{font-size:13px}

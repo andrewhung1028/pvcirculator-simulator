@@ -2,9 +2,9 @@ import {market,marketReady} from './preferences.js'
 import {calculator} from './business.js'
 import {track,context} from './marketing.js'
 import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
-import {stops,available} from './process.js'
-import {models,modelFor,modelName} from './models.js'
-import {plans} from './layout.js'
+import {stops,stopsFor,available} from './process.js'
+import {models,modelFor,modelName,economicProcess} from './models.js'
+import {equipmentSize,electricalSpec} from './layout.js'
 
 const website='https://www.pvcirconomy.com'
 const companyFields=`<label>Company<input name="company" autocomplete="organization" maxlength="160" required></label>
@@ -51,7 +51,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     const name=modelName(config)
     show('Get my configuration',`<form id="sheet" class="stack">
       <p><strong>PV Circulator ${name}</strong></p>
-      <p>Download a one-page PDF with your station list, footprint, power estimates and a link to request a trial.</p>
+      <p>Download a one-page PDF with your station list, footprint, electrical requirements and a link to request a trial.</p>
       ${grant?'':companyFields+privacy}
       <button class="primary">Download PDF ${icon('right')}</button>
     </form>`)
@@ -89,8 +89,8 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     const [unlocked]=await Promise.all([access(),marketReady()])
     const notes={
       Premium:'Includes panel measurement, junction box and frame removal, both milling stages and glass outfeed.',
-      Basic:'Remove junction boxes before feeding. Includes frame removal, both milling stages and glass cleaning.',
-      Economic:'Remove junction boxes before feeding. Includes frame and backsheet removal. Glass leaves with the cell layer attached.'
+      Basic:'Remove junction boxes before loading. The line measures length and width, removes the frame and mills the backsheet and cell layer in two passes. A rear platform connects the second mill to glass outfeed.',
+      Economic:[economicProcess.preparation,economicProcess.intact,economicProcess.broken].join(' ')
     }
     const stations=plan=>stops.filter((_,i)=>available(i,plan)).length
     let selected=models.includes(pending)?pending:modelFor(state)
@@ -100,12 +100,13 @@ export function customer({state,reset,select,openBooking,closeBooking}){
         <button aria-label="${modelName(m)}"><strong>${modelName(m)}</strong>
           <small>${stations(m.plan)} stations</small>${icon('check',16)}</button>`).join('')}
       </div>
+      <img id="line-preview" alt="" hidden>
       <div class="stack" aria-live="polite"><p id="features"></p><p id="model-note" class="note"></p></div>
-      ${unlocked?`${choice('extra','Add PLUS for damaged and dual-glass panels',plus)}
-        <div id="specs"></div>
+      ${unlocked?choice('extra','Add PLUS for damaged and dual-glass panels',plus):''}
+      <button id="apply" class="primary">View line in 3D ${icon('right')}</button>
+      ${unlocked?`<div id="specs"></div>
         <div class="row links"><button id="business-link">Business Case ${icon('calculator',16)}</button>
         <a class="button" id="quote" target="_blank" rel="noreferrer">Request a quote ${icon('arrow',16)}</a></div>`:''}
-      <button id="apply" class="primary">View line in 3D ${icon('right')}</button>
       <button id="get-sheet">Get my configuration <small>PDF</small></button>
       ${unlocked?'':`<button id="details">${icon('lock',16)} Compare specifications &amp; PLUS</button>`}
     </div>`)
@@ -113,20 +114,27 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       selected=model
       const {plan,version}=model
       all('#options button').forEach((b,i)=>b.setAttribute('aria-pressed',String(models[i]===selected)))
+      const preview=$('line-preview')
+      preview.hidden=version!=='3.0'
+      if(!preview.hidden){
+        preview.alt='PV Circulator '+modelName(model)+' · Operator view of the base line'
+        preview.src='/line-30-'+model.label.toLowerCase()+'.png'
+      }
       $('features').textContent=notes[plan]
-      $('model-note').textContent=(version==='3.0'?'Illustrative 3.0 layout based on the 2.2 display model. ':'')+
-        (plus?'PLUS is shown in line. ':'')+(unlocked?'Dimensions and power are reference estimates.':'')
+      $('model-note').textContent=(version==='3.0'?'Illustrative base model. ':'')+
+        (plus?'The 3D view adds PLUS in line. ':'')+(unlocked?(version==='3.0'?'The footprint includes filters, dust collectors and bag stands in the 2.2 layout. Confirm placement before installation.':'Dimensions and power are reference estimates.'):'')
       $('model-note').hidden=!$('model-note').textContent
       if(!unlocked)return
-      const total=key=>plans[plan][key]+(plus?plans.PLUS[key]:0)
+      const {length,width,area}=equipmentSize({...model,plus})
+      const electrical=electricalSpec({...model,plus})
       $('business-link').onclick=()=>calculator({...selected,plus})
       $('quote').href=website+'/pv-circulator/?'+(market?'market='+market+'&':'')+'model='+plan.toLowerCase()+(plus?'&plus=1':'')+'&inquiry=1#specification'
       $('specs').innerHTML=[
-        ['Length × width',Number(total('length').toFixed(3))+' × 1.883 m'],
-        ['Equipment footprint',(total('length')*1.883).toFixed(1)+' m²'],
-        ['Installed power',total('power').toFixed(2)+' kW'],
-        ['Average power',total('avg').toFixed(2)+' kW']
-      ].map(([key,v])=>`<div class="spec"><span>${key}</span><b>${v}</b></div>`).join('')
+        ['Length × width',length+' × '+width+' m'],
+        ['Equipment footprint',area.toFixed(1)+' m²'],
+        ...electrical.metrics
+      ].map(([key,v])=>`<div class="spec"><span>${key}</span><b>${v}</b></div>`).join('')+
+        electrical.notes.map(note=>`<p class="note">${esc(note)}</p>`).join('')
     }
     function apply(){
       if(selected===modelFor(state)&&plus===state.plus)return
@@ -209,13 +217,14 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     })
   }
   async function question(i){
+    const station=stopsFor(state.plan)[i]
     if(!await access()||grant.tier!=='mou'){
-      show('Ask about '+stops[i].short,`<div class="stack"><p>Station questions and team replies are available through a company link issued after an MOU is signed. Open the link from your sales representative to continue.</p>
-        <a class="button" href="mailto:sales@pvcirconomy.com?subject=${encodeURIComponent('PV Circulator · '+stops[i].title)}">Contact sales ${icon('arrow')}</a></div>`)
+      show('Ask about '+station.short,`<div class="stack"><p>Station questions and team replies are available through a company link issued after an MOU is signed. Open the link from your sales representative to continue.</p>
+        <a class="button" href="mailto:sales@pvcirconomy.com?subject=${encodeURIComponent('PV Circulator · '+station.title)}">Contact sales ${icon('arrow')}</a></div>`)
       return
     }
     const items=grant.questions.filter(q=>q.station===i+1)
-    show(stops[i].title,`<form id="question" class="stack"><p>Shared with ${esc(grant.company)} and the sales team. Anyone with this company link can see the discussion.</p>
+    show(station.title,`<form id="question" class="stack"><p>Shared with ${esc(grant.company)} and the sales team. Anyone with this company link can see the discussion.</p>
       <label>Your question<textarea name="question" rows="3" maxlength="1200" required></textarea></label>
       <button class="primary">Send to sales</button>${items.map(q=>`<article class="entry"><strong>${esc(q.question)}</strong><p>${esc(q.answer||'Waiting for sales to reply.')}</p></article>`).join('')}</form>`)
     submit('question',async data=>{await api('ask',{...data,token,station:i+1});await question(i);notify('Question saved.')})
@@ -258,7 +267,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     all('[data-clip]').forEach(b=>b.onclick=()=>{
       dialog.close()
       const i=Number(b.dataset.clip)
-      if(!available(i,state.plan)||(state.plan==='Economic'&&i===6)){
+      if(!available(i,state.plan)||(state.plan!=='Premium'&&i===1)||(state.plan==='Economic'&&i===6)){
         state.plan='Premium'
         reset()
       }

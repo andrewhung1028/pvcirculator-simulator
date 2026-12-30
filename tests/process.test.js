@@ -1,17 +1,66 @@
 import {dispatch,deliver,canPlay} from '../web/transfers.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {phase,available,advance,tickLine,stops,displayPosition,seek,projectX} from '../web/process.js'
-import {plans} from '../web/layout.js'
+import {phase,available,advance,tickLine,stops,stopsFor,displayPosition,seek,projectX} from '../web/process.js'
+import {equipmentSize} from '../web/layout.js'
 import {models,modelFor,modelName} from '../web/models.js'
 
 test('version labels match the station sets and preserve the Standard layout',()=>{
   assert.deepEqual(models.map(modelName),['2.2 Premium','3.0 Premium','3.0 Standard','3.0 Economic'])
-  assert.deepEqual(models.map(m=>stops.filter((_,i)=>available(i,m.plan)).length),[7,7,5,4])
+  assert.deepEqual(models.map(m=>stops.filter((_,i)=>available(i,m.plan)).length),[7,7,6,5])
   assert.equal(modelFor({plan:'Basic'}),models[2])
   assert.equal(modelName({plan:'Basic',plus:true}),'3.0 Standard + PLUS')
   assert.equal(modelName({plan:'Premium'}),'2.2 Premium')
   assert.equal(modelName({plan:'Premium',version:'3.0'}),'3.0 Premium')
+  assert.deepEqual(stops.filter(s=>available(s.at,'Basic')).map(s=>s.at+1),[1,2,4,5,6,7])
+  assert.deepEqual(stops.filter(s=>available(s.at,'Economic')).map(s=>s.at+1),[1,2,4,5,7])
+  assert.match(stopsFor('Basic')[1].description,/length and width/)
+  assert.match(stopsFor('Economic')[4].description,/backsheet and EVA together.*only the backsheet.*shredder/)
+  assert.equal(stopsFor('Economic')[6].title,'Panel outfeed')
+  assert.equal(stopsFor('Basic')[6].title,'Glass outfeed')
+})
+
+test('3.0 exterior panels stay aligned when stations are removed and the 2.2 case is restored',async()=>{
+  const {Group,Box3,MeshStandardMaterial}=await import('three')
+  const {enclosures30}=await import('../web/line30.js')
+  const line=new Group()
+  const select=enclosures30(line,new MeshStandardMaterial(),()=>{})
+  const [cover]=line.children
+  const measurement=cover.children[0]
+  const pane=measurement.getObjectByName('S02 operator window')
+  assert.equal(pane.geometry.parameters.width,1.75)
+  assert.equal(pane.geometry.parameters.height,.15)
+  assert.equal(pane.position.z,.723)
+  assert.ok(pane.material.transparent)
+  for(const name of ['operator panel','operator window']){
+    const bounds=key=>new Box3().setFromObject(cover.getObjectByName(key+' '+name))
+    const a=bounds('S02'),b=bounds('S03')
+    assert.equal(a.min.y,b.min.y)
+    assert.equal(a.max.y,b.max.y)
+    assert.equal(a.max.z,b.max.z)
+  }
+  for(const [plan,ids] of [['Premium',[2,3,4,5,6,7]],['Basic',[2,4,5,6,7]],['Economic',[2,4,5,7]],['Premium',[2,3,4,5,6,7]]]){
+    select(true,plan)
+    const bays=cover.children.filter(b=>b.visible)
+    assert.deepEqual(bays.map(b=>cover.children.indexOf(b)+2),ids)
+    let edge=-7.922
+    for(const bay of bays){
+      const bounds=new Box3().setFromObject(bay)
+      assert.ok(Math.abs(bounds.min.x-edge)<.005)
+      edge=bounds.max.x
+    }
+    assert.ok(Math.abs(edge-projectX(7.922,plan))<.001)
+  }
+  select(false,'Premium')
+  assert.equal(cover.visible,false)
+})
+
+test('Economic sends mixed polymers through its first mill and conserves the reference mass',()=>{
+  const yieldAt=(plan,i)=>yieldKg(i,plan,19)
+  const total=plan=>emptyBins().reduce((n,_,i)=>n+yieldAt(plan,i),0)
+  assert.ok(Math.abs(total('Basic')-total('Economic'))<1e-8)
+  for(const i of [2,3])assert.ok(yieldAt('Economic',i)>yieldAt('Basic',i))
+  for(const i of [4,5])assert.equal(yieldAt('Economic',i),0)
 })
 
 test('All seven Premium stations align with camera targets and playback',()=>{
@@ -22,12 +71,13 @@ test('All seven Premium stations align with camera targets and playback',()=>{
     if(i>0)assert.ok(s.pin[0]>stops[i-1].pin[0])
   })
   assert.equal(phase(7),6)
-  assert.equal(phase(1.5,'Basic'),0)
+  assert.equal(phase(1.5,'Basic'),1)
+  assert.equal(phase(1.5,'Economic'),1)
 })
 test('The displayed footprint and animation use the same removed lengths and timing',()=>{
   for(const plan of ['Premium','Basic','Economic']){
-    const length=projectX(10.1,plan)-projectX(-10,plan)
-    assert.ok(Math.abs(length-plans[plan].length)<.001)
+    const length=projectX(9.96,plan)-projectX(-10,plan)
+    assert.ok(Math.abs(length-equipmentSize({version:'3.0',plan}).length)<.001)
     for(let pos=0;pos<=displayPosition(7,plan);pos+=.25){
       assert.equal(displayPosition(seek(pos,plan),plan),pos)
     }
@@ -91,7 +141,8 @@ test('Rendered preserves the enclosure finish and uses stainless collectors with
   const {gunzipSync}=await import('node:zlib')
   const batches=JSON.parse(gunzipSync(readFileSync(new URL('../web/static/line.gz',import.meta.url))))[5]
   const parent=new Group(),geometry=[]
-  finish(parent,batches,geometry)
+  const process=new Group()
+  const {select}=finish(parent,batches,geometry,process)
   const surface=color=>geometry[1+batches.findIndex(([style])=>style[2]===color)].obj
   const paint=surface(0xfcfcfb).material
   assert.equal(paint.color.getHex(),0xfcfcfb)
@@ -110,6 +161,18 @@ test('Rendered preserves the enclosure finish and uses stainless collectors with
   const hose=surface(0x789eb1).geometry
   assert.equal(hose.attributes.color.count,hose.attributes.position.count)
   assert.ok(hose.attributes.position.array.every(Number.isFinite))
+  const original=hose.index
+  select(true,'Economic')
+  assert.equal(hose.index.count,original.count/2)
+  assert.equal(surface(0xfcfcfb).visible,false)
+  for(const {geometry:g} of process.children){
+    for(const i of g.index.array)assert.ok(g.attributes.position.getX(i)<4.43)
+  }
+  select(true,'Basic')
+  assert.equal(hose.index,original)
+  select(false,'Premium')
+  assert.equal(surface(0xfcfcfb).visible,true)
+  assert.equal(hose.index,original)
 })
 
 test('Step holds on the next installed station and stops after one panel with continuous feed enabled',()=>{

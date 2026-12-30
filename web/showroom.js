@@ -10,7 +10,7 @@ import {blocked,emptyBins,emptyCart,advanceExchange,outlets,byAGV} from './recov
 import {modelFor} from './models.js'
 import {$,all,bindDivider,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
-import {stops,phase,available,tickLine,beginBatch,palletSize,panelTimes} from './process.js'
+import {stops,stopsFor,phase,available,tickLine,beginBatch,palletSize,panelTimes} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
 import {customer} from './customer.js'
 import {consolePanel} from './plc.js'
@@ -72,7 +72,16 @@ function refresh(){
   $('status').lastElementChild.textContent=(state.delivery?'AGV':state.exchange>=0?'Changing':state.resumeRequired?'Paused':run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&state.count?' · '+state.count:'')
   $('play').disabled=!canPlay(state)
   $('status').classList.toggle('paused',!run&&time>0&&time<7)
-  all('#stations button').forEach((b,i)=>{b.hidden=!available(i,plan)})
+  stopsFor(plan).forEach(({short,compact,title},i)=>{
+    const button=stations[i],pin=pins[i]
+    button.hidden=!available(i,plan)
+    if(pin.getAttribute('aria-label')===title)return
+    pin.setAttribute('aria-label',title)
+    pin.querySelector('span').textContent=title
+    button.setAttribute('aria-label',num(i)+' '+short)
+    button.children[1].textContent=short
+    button.children[2].textContent=compact
+  })
   timeline()
 }
 function timeline(){
@@ -98,7 +107,7 @@ function timeline(){
   if(blocked(state))$('status').lastElementChild.textContent=state.frameHeld?'Change cart':'Danger'
   const activeStations=state.batch?panelTimes(state).map(t=>phase(t,state.plan)):[]
   const selected=state.frameHeld?3:focus>=0?focus:run||time>0&&time<7?phase(time,state.plan):-1
-  const label=selected<0?'':stops[selected].short
+  const label=selected<0?'':stopsFor(state.plan)[selected].short
   if($('active').textContent!==label){
     $('active').textContent=label
     if(selected>=0 && innerWidth<900)stations[selected].scrollIntoView({block:'nearest',inline:'center',behavior:'instant'})
@@ -108,7 +117,7 @@ function timeline(){
     el.classList.toggle('selected',i===selected||activeStations.includes(i))
     el.classList.toggle('done',time>0&&(i<phase(state.tail.at(-1)??time,state.plan)||time===7))
     const status=i===selected?(run?'Active':'Selected'):el.classList.contains('done')?'Complete':'Idle'
-    el.title=stops[i].title+' · '+status
+    el.title=stopsFor(state.plan)[i].title+' · '+status
   })
 }
 function overview(mode=state.shell?'operator':'orbit'){
@@ -131,12 +140,9 @@ function select(i,preserve=false){
     camera('station')
   }
   refresh()
-  const s=stops[i]
-  let description=s.description
-  if(state.plan!=='Premium'&&i===0)description='The AGV delivers panels with the junction boxes already removed. The model illustrates the transfer to the frame removal bay.'
-  const bonded=state.plan==='Economic'&&i===6
-  if(bonded)description='Glass leaves with the cell layer attached. Standard and Premium include cell separation and glass cleaning.'
-  const hasClip=!bonded
+  const s=stopsFor(state.plan)[i]
+  const {title,description,output}=s
+  const hasClip=Boolean(s.video)
   const card=$('card')
   card.querySelector('video')?.pause()
   card.hidden=false
@@ -146,7 +152,7 @@ function select(i,preserve=false){
     <button class="bare" id="prev" aria-label="Previous stop">${icon('prev')}</button>
     <button class="bare" id="next" aria-label="Next stop">${icon('next')}</button>
     <button class="bare" id="back" aria-label="Return to overview">${icon('close')}</button></div>
-    <h2>${s.title}</h2><p>${description}</p>
+    <h2>${title}</h2><p>${description}</p>
     ${hasClip?`<div class="footage"><video playsinline muted preload="metadata" aria-label="${s.caption} footage" src="${url}#t=${s.clip},${s.clip+10}"></video><figcaption>${s.caption} · 10 s</figcaption><button id="expand-clip" aria-label="Enlarge clip" title="Enlarge clip">${icon('full',16)}</button><button id="watch">${icon('play',14)} Watch clip</button></div>`:''}
     ${[4,5].includes(i)?`<button id="filter" class="question" aria-pressed="false" hidden></button>
       <div id="flow-key" hidden>
@@ -158,7 +164,7 @@ function select(i,preserve=false){
         <small>Illustrative sizes and flow</small>
         <button id="flow-toggle"></button><small id="flow-linked">Flow follows the milling cycle</small>
       </div>`:''}
-    <div class="out"><b>Output</b> · ${bonded?'Glass with cell layer':s.output}</div>
+    <div class="out"><b>Output</b> · ${output}</div>
     <button id="ask" class="question">${icon('message')} Ask about this stop</button>
     ${i===6?'<button id="compare" class="question">Compare lines &amp; PLUS</button>':''}`
   card.scrollTop=0

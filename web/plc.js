@@ -7,7 +7,7 @@ import {modelName} from './models.js'
 import {$,icon,show as openDialog,dialog} from './ui.js'
 import {materials} from './materials.js'
 import {outlets,lights,blocked,frameCart,yieldKg} from './recovery.js'
-import {available,phase,stops,panelTimes,waitingFor,beginBatch,palletSize} from './process.js'
+import {available,phase,stops,stopsFor,panelTimes,waitingFor,beginBatch,palletSize} from './process.js'
 
 const number=i=>String(i+1).padStart(2,'0')
 
@@ -47,14 +47,12 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     const table=document.createElement('table')
     table.innerHTML='<caption>Simulated work, excluding waits</caption><thead><tr><th>Station</th><th>Work</th><th>vs. std.</th></tr></thead>'
     const body=table.createTBody()
-    stops.forEach(({short},i)=>{
+    stopsFor(state.plan).forEach(({short},i)=>{
       if(!available(i,state.plan))return
-      // On pre-stripped layouts the direct transfer is part of infeed.
-      const transfer=i===0&&!available(1,state.plan)?work[1]:0
       const diff=work[i]-base[i]
       const row=body.insertRow()
       row.insertCell().textContent=short
-      row.insertCell().textContent=((work[i]+transfer)/100).toFixed(2)+' s'
+      row.insertCell().textContent=(work[i]/100).toFixed(2)+' s'
       row.insertCell().textContent=(diff>0?'+':'')+(diff/100).toFixed(2)+' s'
     })
     details.append(table)
@@ -94,7 +92,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   }
   let selectedModel=null
   function recipe(start){
-    const stations=stops.filter((_,i)=>available(i,state.plan))
+    const stations=stopsFor(state.plan).filter((_,i)=>available(i,state.plan))
     const ready=stations.length>0&&!state.run&&!state.draining&&!state.batch
     openDialog(start?'Automatic mode check':'Panel recipe',`
       <form class="stack" id="feed-settings">
@@ -282,19 +280,19 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       event(state.timingSeed?panelReport(label,count-1):label)
     }
     if(status!==previous||current!==previousPhase||count!==lastCount){
-      if(status!=='Complete')event(status+' · '+number(current)+' '+stops[current].short)
+      if(status!=='Complete')event(status+' · '+number(current)+' '+stopsFor(plan)[current].short)
     }
     lastSpeed=speed;lastLoop=loop;lastMode=mode
     previousPhase=current;previous=status;lastCount=count
     if(panel.hidden){lastDisplay=null;return}
     const descriptions=times.map((t,k)=>{
       const receiver=waitingFor(state,times,k)
-      return receiver<0?actionAt(active[k],t,plan):'Waiting for '+stops[receiver].short
+      return receiver<0?actionAt(active[k],t,plan,state.version):'Waiting for '+stopsFor(plan)[receiver].short
     })
     const selected=focus>=0?active.indexOf(focus):-1
     const follow=selected<0?0:selected
     const seconds=Math.floor(state.elapsed/100)
-    const display=[seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,state.autoResume,batch,mass,state.recipeSize,state.pallet,feed.remaining,...descriptions,state.resumeRequired,fed,task,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
+    const display=[plan,state.version,seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,state.autoResume,batch,mass,state.recipeSize,state.pallet,feed.remaining,...descriptions,state.resumeRequired,fed,task,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
     if(display===lastDisplay&&visiblePhase!==-1)return
     lastDisplay=display
     const badge=$('hmi-status'),start=$('hmi-run')
@@ -327,7 +325,9 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const slot=changing?-1:times.findIndex(t=>phase(t,plan)===i&&t<7)
       const done=times.at(-1)>=i+1,active=slot>=0
       row.dataset.level=colors[i]
-      row.title=lights[colors[i]]+' · View '+stops[i].title
+      const station=stopsFor(plan)[i]
+      row.title=lights[colors[i]]+' · View '+station.title
+      if(row.children[1].textContent!==station.short)row.children[1].textContent=station.short
       // Only the affected receiver carries the alarm. Other stations are on hold.
       const localStatus=changing||status==='Danger'||status==='Held'?'Held':status
       const text=changing&&outlets[state.exchange].station===i?'Changing':colors[i]?lights[colors[i]]:done?'Done':active?(run?state.pallet?'P'+number(count+slot):'Running':localStatus):'Idle'

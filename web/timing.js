@@ -24,7 +24,7 @@ export function timing(plan,length){
   const i=Math.max(1,timings.findIndex(v=>v[0]>=mm))
   const a=timings[i-1],b=timings[i]
   const [,box,frame,mill1,mill2,glass,overlap]=a.map((v,j)=>Math.round(v+(b[j]-v)*(mm-a[0])/(b[0]-a[0])))
-  // Reduced layouts retain a direct feed transfer, omitting the unused bays.
+  // Keep the existing illustrative interval for length/width measurement and transfer.
   const durations=[10668,plan==='Premium'?1789:404,plan==='Premium'?box:0,frame,mill1,plan==='Economic'?0:mill2,glass]
   const millExit=Math.round(419-(mm-referenceLength)*.4)
   const gates=[456,404,615,854,millExit,65,0]

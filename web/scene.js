@@ -9,6 +9,7 @@ import {createAGV,placeAGV} from './agv.js'
 import {receivers} from './receivers.js'
 import {studioReflection,contactPass} from './lighting.js'
 import {finish} from './finish.js'
+import {enclosures30,handling30,exteriorFrame} from './line30.js'
 import {projectX,available,stops,panelTimes,palletView,palletLift,palletSize} from './process.js'
 
 // Raise the sampling rate for stills without reallocating on each animation tick.
@@ -195,19 +196,17 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const receiving=liftTime(height)
     // Match each animated component to the sheet nearest its work interval.
     // The carrier, lift table and scissor assembly always follow S01.
+    const pick=sample(Math.min(frames,atFeed))
+    handle30(modern,current,atFeed,pick(0)/grid,pick(1)/grid+.022+lift-offset)
     for(const [obj,keys] of moving){
       const id=obj.userData.surfaceIndex
+      if(modern&&(id===2||id===4)){obj.visible=false;continue}
       const inlet=id<=5||id>=133&&id<=136
       const middle=(keys[1].t+keys.at(-2).t)/2
       let at=inlet?atFeed:times.reduce((best,t)=>Math.abs(t*frames-middle)<Math.abs(best-middle)?t*frames:best,times[0]*frames)
       if(id===5&&removed){obj.visible=false;continue}
       if(id===5&&(staging||returning))at=palletFrame
       if(id===132||id>=137&&id<=143)at=receiving
-      const transfer=current!=='Premium'&&at>=frames&&at<2*frames
-      if(transfer&&obj.userData.measurement){
-        obj.visible=false
-        continue
-      }
       let i=0
       while(i+1<keys.length&&keys[i+1].t<=at)i++
       const a=keys[i],b=keys[i+1]
@@ -254,7 +253,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }else box.position.set(.50,.046,0)
     if(current!=='Premium'){
       panel.position.x=projectX(panel.position.x,current)
-      if(time>=1&&time<2)panel.position.x=T.MathUtils.lerp(-5.95,projectX(-.45,current),time-1)
+      if(time>=1&&time<2)panel.position.x=T.MathUtils.lerp(track[frames][0]/grid,projectX(track[3*frames][0]/grid,current),T.MathUtils.smoothstep(time,1.65,2))
     }
     // The head returns before the junction box drops into its own bag.
     if(current==='Premium'&&at>=127&&at<144){
@@ -284,27 +283,34 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     part(option,0x42515d,x,1.16,0,1.41,.75,1.9)
   }
   shadow(0,0,6.3,2.6,option)
-  finish(layers[3].group,surfaces,geometry,layers[2].group)
+  const exterior=finish(layers[3].group,surfaces,geometry,layers[2].group)
+  const cover30=enclosures30(layers[3].group,exterior.paint,part)
+  const handle30=handling30(line,part)
   const arrangeBags=receivers(line)
   const swap=changeover(line,geometry[0].obj,arrangeBags.groups,part,shadow)
+  const showEnds=exteriorFrame(geometry[0].obj)
   const filter=separator(layers[2].group)
-  let current='Premium'
-  function configure(plan){
-    if(plan===current)return
+  let current='Premium',modern
+  function configure(plan,version){
+    if(plan===current&&modern===(version==='3.0'))return
+    modern=version==='3.0'
     current=plan
+    exterior.select(modern,plan)
+    cover30(modern,plan)
     arrangeBags(plan)
+    const collectorOffset=projectX(0,plan)
     // Collapse the omitted equipment bays in the fused exterior and shift
     // the remaining batches together. No manufacturing dimensions are inferred.
-    for(const {obj,pivot,pos,fixed} of geometry){
+    for(const {obj,pivot,pos,fixed,collector} of geometry){
       const p=obj.geometry.attributes.position
       if(fixed){
-        for(let n=0;n<pos.length;n+=3)p.array[n]=projectX(pos[n]+pivot.x,plan)-pivot.x
+        for(let n=0;n<pos.length;n+=3)p.array[n]=collector?pos[n]+collectorOffset:projectX(pos[n]+pivot.x,plan)-pivot.x
         p.needsUpdate=true
         obj.geometry.computeBoundingSphere()
       }else obj.layers.set((obj.userData.measurement&&plan!=='Premium')||Math.abs(projectX(pivot.x+.01,plan)-projectX(pivot.x,plan))<.001?1:0)
     }
     line.traverse(o=>{
-      if(o.material!==shadowMaterial)return
+      if(o.material!==shadowMaterial||o.parent===stockShade)return
       if(o.geometry.parameters.width<20){
         const x=o.userData.x
         o.position.x=projectX(x,plan)
@@ -407,7 +413,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       material.metalness=shell?.24:.36
       material.roughness=shell?.58:.44
     }
-    configure(plan)
+    configure(plan,state.version)
+    layers[1].group.visible=!(modern&&shell)
+    showEnds(modern&&shell)
     const mobile=innerWidth<720 && h>w*.6,close=focus!==-1
     const x=n=>projectX(n,plan)
     option.visible=plus

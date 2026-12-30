@@ -116,12 +116,32 @@ function coat(surface,material,grain){
 // folded sheet edges and glazing instead of smoothing across adjacent panels.
 export function finish(parent,batches,geometry,process){
   const grain=powderCoat()
+  const covers=[],collectors=new Map()
+  function collectorSurface(mesh){
+    const g=mesh.geometry
+    if(collectors.has(g))return
+    // The two original 2.2 dust trains are disjoint at x=4.43 m. Keep whole
+    // triangles of the first train for Economic, including the hose ends.
+    const indices=g.index,first=[]
+    for(let j=0;j<indices.count;j+=3){
+      if(g.attributes.position.getX(indices.getX(j))<4.43)
+        first.push(indices.getX(j),indices.getX(j+1),indices.getX(j+2))
+    }
+    collectors.set(g,[indices,new T.Uint32BufferAttribute(first,1)])
+  }
   const steel=new T.MeshStandardMaterial({color:0xb4bcc2,metalness:.93,roughness:.216,map:brushed()})
   const trim=new T.MeshStandardMaterial({color:0x919ba3,metalness:.93,roughness:.165})
   // One shared powder coat for the cabinet, cyclone, cone and lower receiver.
   const enamel=new T.MeshStandardMaterial({color:0xeff1f0,metalness:.22,roughness:.36})
   function mount(obj,layer=1,color){
-    if(process&&layer===1)processPart(process,obj,color)
+    if(layer===1){
+      collectorSurface(obj)
+      if(process)collectorSurface(processPart(process,obj,color))
+    }else{
+      obj.geometry.computeBoundingBox()
+      const {min,max}=obj.geometry.boundingBox
+      covers.push({mesh:obj,screen:min.x>-7.55&&max.x<-7.1&&min.z>.76,wordmark:obj.material.color.getHex()===0x150704})
+    }
     if(obj.material===steel){
       const pos=obj.geometry.attributes.position,uv=[]
       for(let j=0;j<pos.count;j++)uv.push(2*(pos.getX(j)+pos.getZ(j)),pos.getY(j)/3)
@@ -129,7 +149,7 @@ export function finish(parent,batches,geometry,process){
     }
     obj.castShadow=obj.receiveShadow=!obj.material.transparent
     parent.add(obj)
-    geometry.push({obj,pos:obj.geometry.attributes.position.array.slice(),pivot:new T.Vector3(),fixed:true})
+    geometry.push({obj,pos:obj.geometry.attributes.position.array.slice(),pivot:new T.Vector3(),fixed:true,collector:layer===1})
   }
   mount(clamps(trim))
   for(const [style,data,indices] of batches){
@@ -171,6 +191,15 @@ export function finish(parent,batches,geometry,process){
     }
     mount(new T.Mesh(surface,material),layer,color)
   }
+  return {paint:covers[0].mesh.material,select(modern,plan){
+    for(const [g,indices] of collectors)g.setIndex(indices[plan==='Economic'?1:0])
+    for(const {mesh,screen,wordmark} of covers){
+      mesh.visible=!modern||screen||wordmark
+      if(!modern)mesh.position.set(0,0,0)
+      else if(screen)mesh.position.set(-.26,0,-.042)
+      else if(wordmark)mesh.position.set(-.26,.034,-.042)
+    }
+  }}
 }
 
 // Reuse the precise public geometry and smooth normals for Process, including
@@ -195,4 +224,5 @@ function processPart(parent,mesh,color){
     copy.geometry=g
   }
   parent.add(copy)
+  return copy
 }
