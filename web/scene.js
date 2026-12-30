@@ -465,7 +465,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const half=Math.tan(camera.fov*Math.PI/360)
     camera.aspect=w/h
     let fit=1
-    const consoleOpen=innerWidth<1024&&document.body.matches('.with-plc,.with-booking')
+    const consoleOpen=innerWidth<1024&&document.body.matches('.with-plc,.with-booking,.with-measure')
     const toolsWidth=bags&&!mobile&&!consoleOpen?Math.min(.1,84/w):0
     const areaW=changing?1:consoleOpen?1:bags&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
     const areaH=changing?.77:consoleOpen&&close?.75:close&&mobile?(bags?.32:filtering?.364:.47):1

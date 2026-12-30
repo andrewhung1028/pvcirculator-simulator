@@ -54,6 +54,31 @@ export const all=sel=>Array.from(document.querySelectorAll(sel))
 export const esc=s=>String(s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]))
 export const icon=(name,size=19)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(['play','pause'].includes(name)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name].map(([tag,props])=>'<'+tag+' '+Object.entries(props).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 all('[data-ico]').forEach(i=>i.outerHTML=icon(i.dataset.ico))
+// Keep each tool's preferred split independent, including across viewport changes.
+export function bindDivider(id,minWidth){
+  const divider=$(id+'-divider')
+  let preferred=25
+  function width(percent){
+    const min=innerWidth>=1024?Math.max(20,100*minWidth/innerWidth):20
+    preferred=Math.max(20,Math.min(45,percent))
+    const size=Math.max(min,preferred)
+    $('exhibit').style.setProperty('--'+id+'-width',size+'vw')
+    divider.setAttribute('aria-valuenow',Math.round(size))
+    divider.setAttribute('aria-valuemin',Math.round(min))
+  }
+  divider.onpointerdown=e=>divider.setPointerCapture(e.pointerId)
+  divider.onpointermove=e=>{
+    if(divider.hasPointerCapture(e.pointerId))width(100*(1-e.clientX/innerWidth))
+  }
+  divider.ondblclick=()=>width(25)
+  divider.onkeydown=e=>{
+    const size=Number(divider.getAttribute('aria-valuenow'))
+    const next={ArrowLeft:size+1,ArrowRight:size-1,Home:25}[e.key]
+    if(next!==undefined){e.preventDefault();width(next)}
+  }
+  addEventListener('resize',()=>width(preferred))
+  width(preferred)
+}
 export const dialog=document.querySelector('dialog')
 export function show(title,html){
   $('dialogtitle').textContent=title

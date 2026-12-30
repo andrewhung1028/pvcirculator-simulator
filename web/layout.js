@@ -58,6 +58,10 @@ const styles = `
 .fit-plan .fit-sheet {background:#eff3f6;border-radius:10px;overflow:hidden;border:1px solid #dce2e7}
 .fit-plan svg.fit-svg {display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation;outline-offset:-3px}
 .fit-plan svg.fit-svg:focus:not(:focus-visible) {outline:none}
+.fit-plan .fit-svg .fit-dim text {font-size:clamp(15px,32px - 4cqw,21px)}
+@container (max-width:420px) {
+  .fit-plan .fit-svg .fit-aisle text {font-size:16px}
+}
 .fit-plan .fit-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 12px;background:#e8edf2;font-size:13px}
 .fit-plan .fit-tools svg {flex:0 0 18px;width:18px;height:18px}
 .fit-plan .fit-tools output {flex:auto;text-align:left;font-size:inherit;color:inherit}
@@ -76,6 +80,7 @@ const styles = `
 .fit-plan .fit-readout {margin-top:16px;padding-top:14px;border-top:1px solid #dce2e7;display:grid;gap:4px;line-height:1.45}
 .fit-plan .fit-readout strong {font-size:15px;color:#17634d}
 .fit-plan .fit-readout strong.fit-over {color:#ae3b1c}
+.fit-plan .fit-readout .fit-size {white-space:nowrap}
 .fit-plan .fit-readout small {font-size:12px;color:#536271;margin-top:4px}
 `
 
@@ -115,7 +120,7 @@ export function layoutHTML(config = {}) {
 
 function result(state, {envelope, fits, spare, required}) {
   const display = n => format(n, state.unit) + ' ' + state.unit
-  const dimensions = ({length, width}) => format(length, state.unit) + ' × ' + display(width)
+  const dimensions = ({length, width}) => `<span class="fit-size">${format(length, state.unit)} × ${display(width)}</span>`
   const room = state.mode === 'room'
   const over = ['length','width'].filter(k => spare[k] < -1e-9)
     .map(k => `${display(-spare[k])} short on ${k}`).join(' · ')
@@ -150,9 +155,9 @@ function diagram(state, model) {
   const text = (tx, ty, label, size = 15, fill = ink) =>
     `<text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="650" fill="${fill}">${label}</text>`
   const rect = (rx, ry, rw, rh, props) => `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" ${props}/>`
-  const dimension = (dx, dy, pixels, label, rot = 0) => `<g transform="translate(${dx} ${dy}) rotate(${rot})">
+  const dimension = (dx, dy, pixels, label, rot = 0) => `<g class="fit-dim" transform="translate(${dx} ${dy}) rotate(${rot})">
     <path d="M0 -5v10 M0 0h${pixels} m0 -5v10" fill="none" stroke="#708598" stroke-width="1.4"/>
-    <g stroke="#eff3f6" stroke-width="6" paint-order="stroke">${text(rot ? pixels/2 : Math.max(5 * label.length - dx, pixels/2), 0, label)}</g>
+    <g stroke="#eff3f6" stroke-width="6" paint-order="stroke">${text(rot ? pixels/2 : Math.max(6 * label.length - dx, pixels/2), 0, label)}</g>
   </g>`
   function line(top) {
     // Segments indicate process groups only. Their lengths are illustrative.
@@ -189,7 +194,7 @@ function diagram(state, model) {
     const aisleSize = state.aisle * scale
     drawing += rect(x, aisleTop, required.length * scale, aisleSize, 'fill="url(#fit-hatch)"')
     if (aisleSize >= 16 && required.length * scale > 132) {
-      drawing += `<g stroke="white" stroke-width="5" paint-order="stroke">${text(x + required.length * scale/2,
+      drawing += `<g class="fit-aisle" stroke="white" stroke-width="5" paint-order="stroke">${text(x + required.length * scale/2,
         aisleTop + aisleSize/2, '←   Aisle  ' + dim(state.aisle) + '   →', 13)}</g>`
     }
     for (let i = 0; i < state.lines; i++) {
@@ -291,14 +296,27 @@ export function bindLayout(container, config = {}) {
     }
   }
   get('[data-lines]').onchange = event => {state.lines = Number(event.target.value); render()}
-  get('[data-units]').onchange = event => {
-    state.unit = event.target.value
+  function setUnit(unit) {
+    state.unit = unit
+    get('[data-units]').value = unit
     for (const el of root.querySelectorAll('[data-unit]')) el.textContent = state.unit
     for (const input of sizes) {
       input.max = String(format(500, state.unit))
       input.value = String(format(state[input.dataset.size], state.unit))
     }
-    render(true)
   }
+  get('[data-units]').onchange = event => {setUnit(event.target.value); render(true)}
   render()
+
+  // The adjacent 3D view can change configuration without closing Measure.
+  let lastMarket = config.market
+  return (line, market) => {
+    const next = options(line)
+    const changed = next.plan !== state.plan || next.version !== state.version || next.plus !== state.plus
+    if (!changed && lastMarket === market) return
+    if (lastMarket !== market) setUnit(market === 'US' ? 'ft' : 'm')
+    lastMarket = market
+    Object.assign(state, next)
+    render(!changed)
+  }
 }

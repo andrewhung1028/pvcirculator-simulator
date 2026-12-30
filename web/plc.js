@@ -15,7 +15,6 @@ const number=i=>String(i+1).padStart(2,'0')
 // engineering or network interface is needed for any of the controls.
 export function consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen}){
   const panel=$('hmi'),toggle=$('plc-toggle'),divider=$('hmi-divider')
-  const wide=matchMedia('(min-width:1024px)')
   const log=$('hmi-events')
   const rows=stops.map((s,i)=>{
     const button=document.createElement('button')
@@ -78,24 +77,6 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     toggle.setAttribute('aria-expanded',String(open))
     refresh()
   }
-  function width(percent){
-    const min=wide.matches?Math.max(20,25600/innerWidth):20
-    const size=Math.max(min,Math.min(45,percent))
-    $('exhibit').style.setProperty('--console-width',size+'vw')
-    divider.setAttribute('aria-valuenow',Math.round(size))
-    divider.setAttribute('aria-valuemin',Math.round(min))
-  }
-  divider.onpointerdown=e=>divider.setPointerCapture(e.pointerId)
-  divider.onpointermove=e=>{
-    if(divider.hasPointerCapture(e.pointerId))width(100*(1-e.clientX/innerWidth))
-  }
-  divider.ondblclick=()=>width(25)
-  divider.onkeydown=e=>{
-    const size=Number(divider.getAttribute('aria-valuenow'))
-    const next={ArrowLeft:size+1,ArrowRight:size-1,Home:25}[e.key]
-    if(next!==undefined){e.preventDefault();width(next)}
-  }
-  wide.onchange=()=>width(25)
   toggle.onclick=()=>show(panel.hidden)
   $('plc-open').onclick=()=>show(true)
   $('hmi-close').onclick=()=>{show(false);toggle.focus()}
@@ -380,7 +361,6 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     }
   }
   return {update,event,show,recovery,init(){
-    width(25)
     show(new URLSearchParams(location.search).get('plc')==='1')
   }}
 }

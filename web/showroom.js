@@ -8,7 +8,7 @@ import {dispatch,deliver,canPlay,automaticService,resumeService} from './transfe
 import {expandClip} from './clip.js'
 import {blocked,emptyBins,emptyCart,advanceExchange,outlets,byAGV} from './recovery.js'
 import {modelFor} from './models.js'
-import {$,all,dialog,icon,notify,show} from './ui.js'
+import {$,all,bindDivider,dialog,icon,notify,show} from './ui.js'
 import {createScene} from './scene.js'
 import {stops,phase,available,tickLine,beginBatch,palletSize,panelTimes} from './process.js'
 import {layoutHTML,bindLayout} from './layout.js'
@@ -33,7 +33,8 @@ function refresh(){
   const {plan,plus,focus,shell,run,loop,speed,time}=state
   document.body.classList.toggle('focused',focus>=0)
   $('heading').hidden=focus>=0
-  $('views').hidden=focus>=0 && (innerWidth>=1024||$('hmi').hidden&&$('booking').hidden&&$('quick-estimate').hidden&&innerWidth>=720)
+  $('views').hidden=focus>=0 && (innerWidth>=1024||innerWidth>=720&&!document.querySelector('#exhibit aside:not([hidden])'))
+  if(!$('measure').hidden && market!==undefined)syncMeasure?.(state,market)
   $('bags')?.setAttribute('aria-pressed',String(scene?.cam.view==='bags'))
   if($('filter')){
     const active=!shell&&scene?.cam.view==='filter'
@@ -303,8 +304,54 @@ function help(){
   $('join-guided').onclick=()=>tours.guide()
   $('again').onclick=()=>{dialog.close();reset()}
 }
-// Booking, Quick Estimate and the PLC share a single side column. Swapping panels leaves
-// the current camera, playback and unsent form fields intact.
+// Measure and the PLC share the side column. Booking and Quick Estimate can
+// temporarily take it over without discarding measurements or form fields.
+bindDivider('hmi',256)
+bindDivider('measure',320)
+const measureToggle=document.querySelector('#pages [data-page=measure]')
+let syncMeasure
+async function prepareMeasure(){
+  await marketReady()
+  if($('measure').hidden)return
+  if(syncMeasure)return syncMeasure(state,market)
+  const config={...state,market}
+  $('measure-body').innerHTML=layoutHTML(config)
+  syncMeasure=bindLayout($('measure-body'),config)
+}
+function setMeasure(open){
+  $('measure').hidden=$('measure-divider').hidden=!open
+  measureToggle.setAttribute('aria-expanded',String(open))
+  measureToggle.classList.toggle('active',open)
+  document.querySelector('#pages [data-page=overview]').classList.toggle('active',!open)
+  document.body.classList.toggle('with-measure',open)
+  if(open)prepareMeasure()
+  refresh()
+}
+function closeMeasure(){
+  setMeasure(false)
+  const trigger=measureToggle.offsetWidth?measureToggle:$('menu')
+  trigger.focus({preventScroll:true})
+}
+function openMeasure(){
+  if(dialog.open)dialog.close()
+  if(!$('measure').hidden)return closeMeasure()
+  closeQuick(false)
+  if(!$('booking').hidden)setBooking(false)
+  if(!$('hmi').hidden)plc.show(false)
+  setMeasure(true)
+  $('measure-title').focus({preventScroll:true})
+}
+$('measure-close').onclick=closeMeasure
+function suspendSide(){
+  if(!$('measure').hidden){setMeasure(false);return 'measure'}
+  if(!$('hmi').hidden){plc.show(false);return 'plc'}
+  if(!$('booking').hidden){setBooking(false);return 'booking'}
+}
+function restoreSide(side){
+  if(side==='measure')setMeasure(true)
+  if(side==='plc')plc.show(true,true)
+  if(side==='booking')setBooking(true)
+}
 const quick=quickEstimate(state)
 let previousSide
 function setQuick(open){
@@ -318,8 +365,7 @@ function closeQuick(restore=true){
   quick.close()
   setQuick(false)
   if(restore){
-    if(previousSide==='booking')setBooking(true)
-    if(previousSide==='plc')plc.show(true,true)
+    restoreSide(previousSide)
     $('quick-toggle').focus({preventScroll:true})
   }
   previousSide=null
@@ -327,15 +373,13 @@ function closeQuick(restore=true){
 function openQuick(){
   if(!$('quick-estimate').hidden)return closeQuick()
   if(dialog.open)dialog.close()
-  previousSide=!$('booking').hidden?'booking':!$('hmi').hidden?'plc':null
-  if(previousSide==='plc')plc.show(false)
-  if(previousSide==='booking')setBooking(false)
+  previousSide=suspendSide()
   setQuick(true)
   quick.open()
 }
 $('quick-toggle').onclick=openQuick
 $('qe-close').onclick=()=>closeQuick()
-let restorePLC=false
+let beforeBooking
 function setBooking(open){
   $('booking').hidden=!open
   $('book').setAttribute('aria-expanded',String(open))
@@ -346,8 +390,7 @@ function openBooking(){
   closeQuick()
   if(dialog.open)dialog.close()
   if($('booking').hidden){
-    restorePLC=!$('hmi').hidden
-    if(restorePLC)plc.show(false)
+    beforeBooking=suspendSide()
     setBooking(true)
   }
   $('booking-title').focus({preventScroll:true})
@@ -355,21 +398,16 @@ function openBooking(){
 function closeBooking(){
   setBooking(false)
   $('booking-body').replaceChildren()
-  if(restorePLC)plc.show(true,true)
+  restoreSide(beforeBooking)
   $('book').focus({preventScroll:true})
 }
 $('booking-close').onclick=closeBooking
 const client=customer({state,reset,select,openBooking,closeBooking})
 const tours=guided({state,getScene:()=>scene,select,overview,refresh})
-async function page(name){
+function page(name){
   if(document.body.classList.contains('following')&&!['guide','help'].includes(name)){notify('Leave the guided tour to explore independently.');return}
-  if(name==='overview'){dialog.close();overview()}
-  if(name==='measure'){
-    await marketReady()
-    const config={...state,market}
-    show('Measure your space',layoutHTML(config))
-    bindLayout($('body'),config)
-  }
+  if(name==='overview'){dialog.close();if(!$('measure').hidden)setMeasure(false);overview()}
+  if(name==='measure')openMeasure()
   if(name==='quick')openQuick()
   if(name==='configure')client.configure()
   if(name==='updates')client.updates()
@@ -385,7 +423,8 @@ $('menu').onclick=()=>{
 $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
-  if(dialog.open||$('languages').matches(':popover-open'))return
+  if(e.defaultPrevented||dialog.open||$('languages').matches(':popover-open'))return
+  if(e.key==='Escape'&&!$('measure').hidden){closeMeasure();return}
   if(e.key==='Escape'&&!$('quick-estimate').hidden){closeQuick();return}
   if(e.key==='Escape'&&!$('booking').hidden){
     closeBooking()
@@ -482,6 +521,7 @@ function frame(now){
 plc=consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen(){
   closeQuick(false)
   if(!$('booking').hidden)setBooking(false)
+  if(!$('measure').hidden)setMeasure(false)
 }})
 track('showroom',state)
 plc.init()
@@ -506,7 +546,11 @@ if(new URLSearchParams(location.search).has('kiosk')&&!sessionStorage.getItem('d
     }
   },5000)
 }
-bindPreferences(()=>{setScenario(null);quick.marketChanged()})
+bindPreferences(()=>{
+  setScenario(null)
+  quick.marketChanged()
+  if(!$('measure').hidden)prepareMeasure()
+})
 client.init()
 accounts(state,client)
 tours.init()
