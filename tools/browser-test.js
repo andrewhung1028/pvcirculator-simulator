@@ -330,8 +330,13 @@ try{
   await p.click('#reset')
   console.log('PASS public 3D, playback, pause, loop switch, reset')
   await p.click('[data-page=measure]');await p.selectOption('[data-lines]','2');await snap(p,'measure')
-  await p.click('[data-mode=container]');assert.match(await text(p,'.fit-readout'),/short on length/)
-  await p.click('[data-mode=trailer]');await p.click('[data-mode=room]')
+  assert.equal(await p.locator('#measure [data-mode]').count(),0)
+  const lengthField=p.locator('#measure [data-size=length]')
+  const factoryLength=await lengthField.inputValue()
+  await lengthField.fill('10')
+  assert.match(await text(p,'.fit-readout'),/short on length/)
+  await lengthField.fill(factoryLength)
+  assert.match(await text(p,'.fit-readout'),/Inside your factory footprint/)
   const versions=['2.2 Premium','3.0 Premium','3.0 Standard','3.0 Economic']
   for(const i of [1,2,3,0]){
     await p.click('[data-page=configure]')

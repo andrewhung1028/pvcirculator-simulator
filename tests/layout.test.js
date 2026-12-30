@@ -54,7 +54,6 @@ test('r1 STEP spans include the same 2.2 collection and bag support envelope for
       near(two.required.width,16.88)
       assert.equal(two.fits,false)
       assert.equal(measureLayout({...config,plus,lines:2,roomWidth:16.88}).fits,true)
-      for(const mode of ['container','trailer'])assert.equal(measureLayout({...config,mode,plus}).fits,false)
     }
   }
 })
@@ -68,20 +67,14 @@ test('optional PLUS is inline on each line without doubling length for parallel 
   }
 })
 
-test('a transport comparison uses one bare assembled line and internal vehicle dimensions', () => {
-  const container = measureLayout({...room, mode: 'container', lines: 2})
-  near(container.envelope.length, 12.032)
-  near(container.envelope.width, 2.35)
-  near(container.required.width, 1.883)
-  near(container.spare.length, -8.068)
-  assert.equal(container.fits, false)
-  const trailer = measureLayout({plan: 'Economic', mode: 'trailer'})
-  near(trailer.envelope.length, 16.002)
-  near(trailer.envelope.width, 2.5146)
-  assert.equal(trailer.fits, false)
-  near(trailer.spare.width,2.5146-3.69)
-  assert.ok(trailer.spare.length>0)
-  assert.equal(measureLayout({plan: 'Economic', mode: 'trailer', plus: true}).fits, false)
+test('Measure exposes only the factory plan and its unit selector', () => {
+  const html = layoutHTML(room)
+  assert.doesNotMatch(html, /data-mode=|Compare with|40′ HC|53′ trailer/)
+  assert.match(html, /data-units/)
+  assert.match(html, /data-size="aisle"/)
+  for (const mode of ['container','trailer']) {
+    assert.throws(() => measureLayout({...room,mode}), /factory layouts/)
+  }
 })
 
 test('impossible inputs and unsupported comparisons cannot produce a positive result', () => {

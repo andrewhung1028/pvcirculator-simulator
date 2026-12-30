@@ -52,12 +52,6 @@ export function electricalSpec(config) {
 }
 
 const clearance = 1.5, foot = 0.3048
-const containers = {
-  // https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/40-standard-high-cube.html
-  container: {label: '40′ high cube', length: 12.032, width: 2.350, height: 2.700},
-  // Swing-door dry van, 52′6″ × 99″ × 110″. https://storagetrailersllc.com/files-static/VanSpecs.pdf
-  trailer: {label: '53′ dry van', length: 52.5 * foot, width: 99 * foot / 12, height: 110 * foot / 12}
-}
 
 function options(config = {}) {
   const {plan,version}=modelFor(config)
@@ -68,17 +62,15 @@ function options(config = {}) {
 // from the operating areas. PLUS is drawn in-line for a length comparison.
 export function measureLayout(config) {
   const {lines, aisle, length, roomWidth, mode = 'room'}=config
-  if (mode !== 'room' && !Object.hasOwn(containers, mode)) throw new Error('Unknown comparison')
-  if (mode === 'room' && (![1, 2].includes(lines) ||
-    ![length, roomWidth, aisle].every(n => Number.isFinite(n) && n > 0 && n <= 500))) {
+  if (mode !== 'room') throw new Error('Only factory layouts are supported.')
+  if (![1, 2].includes(lines) ||
+    ![length, roomWidth, aisle].every(n => Number.isFinite(n) && n > 0 && n <= 500)) {
     throw new RangeError('Use positive dimensions up to 500 m.')
   }
   const {base,length:machine,width,sections,area}=equipmentSize(config)
-  const freight = mode !== 'room'
-  const envelope = freight ? containers[mode] : {length, width: roomWidth}
+  const envelope = {length, width: roomWidth}
   const bay = width + 2 * clearance
-  const required = freight ? {length: machine, width} :
-    {length: machine + 2 * clearance, width: lines * bay + aisle}
+  const required = {length: machine + 2 * clearance, width: lines * bay + aisle}
   const spare = {
     length: envelope.length - required.length,
     width: envelope.width - required.width
@@ -91,12 +83,11 @@ function format(metres, unit, digits = 3) {
 }
 
 function defaults(config) {
-  return {...options(config), mode: 'room', unit: config.market === 'US' ? 'ft' : 'm', length: 30, roomWidth: 14, lines: 1, aisle: 3.5}
+  return {...options(config), unit: config.market === 'US' ? 'ft' : 'm', length: 30, roomWidth: 14, lines: 1, aisle: 3.5}
 }
 
 const styles = `
 .fit-plan {color:#161c23;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
-.fit-plan [hidden] {display:none!important}
 .fit-plan .fit-sheet {background:#eff3f6;border-radius:10px;overflow:hidden;border:1px solid #dce2e7}
 .fit-plan svg.fit-svg {display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation;outline-offset:-3px}
 .fit-plan svg.fit-svg:focus:not(:focus-visible) {outline:none}
@@ -109,16 +100,14 @@ const styles = `
 .fit-plan .fit-tools output {flex:auto;text-align:left;font-size:inherit;color:inherit}
 .fit-plan .fit-tools button {min-height:34px;padding:3px 2px;color:inherit;background:transparent;border:0;font-size:13px;font-weight:600}
 .fit-plan .fit-tools button:disabled {opacity:.45}
-.fit-plan .fit-switch {display:flex;gap:8px;margin:16px 0}
-.fit-plan .fit-modes {display:flex;flex:1;gap:2px;background:#edf1f4;border-radius:9px;padding:3px}
-.fit-plan .fit-modes button {flex:1;min-width:0;border-radius:7px;padding:7px 2px;white-space:nowrap;line-height:1.2;min-height:36px;font-size:clamp(11px,3vw,13px);font-weight:600;background:transparent;color:#414f5e;border:0}
-.fit-plan .fit-modes button[aria-pressed="true"] {background:#161c23;color:white}
-.fit-plan .fit-modes button:hover:not([aria-pressed="true"]) {background:#fff}
-.fit-plan .fit-switch select {width:auto;padding:6px 8px;border-radius:8px;min-height:42px;margin:0}
-.fit-plan .fit-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fit-plan .fit-tools select {width:auto;padding:4px 6px;min-height:34px;margin:0;font-weight:600}
+@container (max-width:360px) {
+  .fit-plan .fit-tools {padding-inline:8px;gap:6px}
+  .fit-plan .fit-tools svg {display:none}
+}
+.fit-plan .fit-fields {margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .fit-plan .fit-fields label {display:flex;flex-direction:column;gap:5px;margin:0;min-width:0;font-size:13px;font-weight:600;line-height:1.35}
-.fit-plan .fit-fields input,.fit-plan .fit-fields select,.fit-plan .fit-switch select {box-sizing:border-box;font:inherit;font-size:14px;color:#161c23;border:1px solid #ccd4dc;background:white}
-.fit-plan .fit-fields input,.fit-plan .fit-fields select {min-width:0;width:100%;margin:0;border-radius:8px;padding:8px 10px;height:40px;font-weight:500}
+.fit-plan .fit-fields input,.fit-plan .fit-fields select {box-sizing:border-box;font:inherit;font-size:14px;color:#161c23;border:1px solid #ccd4dc;background:white;min-width:0;width:100%;margin:0;border-radius:8px;padding:8px 10px;height:40px;font-weight:500}
 .fit-plan .fit-readout {margin-top:16px;padding-top:14px;border-top:1px solid #dce2e7;display:grid;gap:4px;line-height:1.45}
 .fit-plan .fit-readout strong {font-size:15px;color:#17634d}
 .fit-plan .fit-readout strong.fit-over {color:#ae3b1c}
@@ -141,15 +130,8 @@ export function layoutHTML(config = {}) {
         </svg>
         <output aria-live="polite">Tap two points to measure.</output>
         <button type="button" data-clear disabled>Clear</button>
+        <select aria-label="Units" data-units><option value="m">m</option><option value="ft"${state.unit === 'ft' ? ' selected' : ''}>ft</option></select>
       </div>
-    </div>
-    <div class="fit-switch">
-      <div class="fit-modes" role="group" aria-label="Compare with">
-        <button type="button" data-mode="room" aria-pressed="true">Factory</button>
-        <button type="button" data-mode="container" aria-pressed="false" title="40-foot high cube container">40′ HC</button>
-        <button type="button" data-mode="trailer" aria-pressed="false">53′ trailer</button>
-      </div>
-      <select aria-label="Units" data-units><option value="m">m</option><option value="ft"${state.unit === 'ft' ? ' selected' : ''}>ft</option></select>
     </div>
     <div class="fit-fields">
       ${field('length', 'Factory length')}${field('roomWidth', 'Factory width')}
@@ -160,24 +142,19 @@ export function layoutHTML(config = {}) {
   </section>`
 }
 
-function result(state, {envelope, fits, spare, required, machine, width, area}) {
+function result(state, {fits, spare, required, machine, width, area}) {
   const display = n => format(n, state.unit) + ' ' + state.unit
   const dimensions = ({length, width}) => `<span class="fit-size">${format(length, state.unit)} × ${display(width)}</span>`
-  const room = state.mode === 'room'
   const over = ['length','width'].filter(k => spare[k] < -1e-9)
     .map(k => `${display(-spare[k])} short on ${k}`).join(' · ')
   const name = modelName(state)
   const modern = state.version==='3.0'
   const floorArea = state.unit==='ft' ? (area/foot**2).toFixed(1)+' ft²' : area.toFixed(1)+' m²'
-  const headline = fits ? (room ? 'Inside your factory footprint' : 'Inside the example envelope') : over
-  const comparison = room ?
-    `Required for ${state.lines} × ${name} and aisle · ${dimensions(required)}` :
-    `${envelope.label} interior · ${dimensions(envelope)}<br>One assembled ${name} line · ${dimensions(required)}`
-  const note = room ?
-    `Includes ${display(clearance)} around each line, plus a separate aisle. Check turning space, access and local requirements with your site team.` :
-    'Plan view only. Confirm module breakdown, packaging, doors, height and payload with your carrier.'
+  const headline = fits ? 'Inside your factory footprint' : over
+  const comparison = `Required for ${state.lines} × ${name} and aisle · ${dimensions(required)}`
+  const note = `Includes ${display(clearance)} around each line, plus a separate aisle. Check turning space, access and local requirements with your site team.`
   return `<strong class="${fits ? '' : 'fit-over'}">${headline}</strong>
-    ${modern&&room?`<span>Equipment per line · ${dimensions({length:machine,width})} · ${floorArea}</span>`:''}
+    ${modern?`<span>Equipment per line · ${dimensions({length:machine,width})} · ${floorArea}</span>`:''}
     <span>${comparison}</span>
     <small>${modern?'Includes the 2.2 filter, dust collector and bag stand layout shown in blue. Confirm placement before installation. ':''}${note}${state.plus ? ' PLUS is shown end to end for scale.' : ''}</small>`
 }
@@ -186,14 +163,13 @@ function result(state, {envelope, fits, spare, required, machine, width, area}) 
 // and touch targets retain their legibility as the factory size changes.
 function diagram(state, model) {
   const {base, machine, width, sections, bay, required, envelope, fits} = model
-  const room = state.mode === 'room'
   const length = Math.max(envelope.length, required.length)
   const breadth = Math.max(envelope.width, required.width)
   const scale = Math.min(406 / length, 174 / breadth)
   const x = 250 - length * scale / 2
   const y = 129 - breadth * scale / 2
   const w = envelope.length * scale, h = envelope.width * scale
-  const left = x + (room ? clearance * scale : 0)
+  const left = x + clearance * scale
   const edge = fits ? '#4b6071' : '#c64424'
   const dim = n => format(n, state.unit) + ' ' + state.unit
   const ink = '#293d50'
@@ -243,22 +219,18 @@ function diagram(state, model) {
     ${rect(x,y,w,h,'fill="white"')}
     ${dimension(x, y-20, w, dim(envelope.length))}
     ${dimension(x-20, y+h, h, dim(envelope.width), -90)}`
-  if (room) {
-    const aisleTop = y + bay * scale
-    const aisleSize = state.aisle * scale
-    drawing += rect(x, aisleTop, required.length * scale, aisleSize, 'fill="url(#fit-hatch)"')
-    if (aisleSize >= 16 && required.length * scale > 132) {
-      drawing += `<g class="fit-aisle" stroke="white" stroke-width="5" paint-order="stroke">${text(x + required.length * scale/2,
-        aisleTop + aisleSize/2, '←   Aisle  ' + dim(state.aisle) + '   →', 13)}</g>`
-    }
-    for (let i = 0; i < state.lines; i++) {
-      const top = y + i * (bay + state.aisle) * scale
-      drawing += rect(x, top, required.length * scale, bay * scale,
-        'fill="#d6e4ec" fill-opacity=".65" stroke="#6d8397" stroke-dasharray="5 3"')
-      drawing += line(top + clearance * scale)
-    }
-  } else {
-    drawing += line(y + Math.max(0,(h - width * scale) / 2))
+  const aisleTop = y + bay * scale
+  const aisleSize = state.aisle * scale
+  drawing += rect(x, aisleTop, required.length * scale, aisleSize, 'fill="url(#fit-hatch)"')
+  if (aisleSize >= 16 && required.length * scale > 132) {
+    drawing += `<g class="fit-aisle" stroke="white" stroke-width="5" paint-order="stroke">${text(x + required.length * scale/2,
+      aisleTop + aisleSize/2, '←   Aisle  ' + dim(state.aisle) + '   →', 13)}</g>`
+  }
+  for (let i = 0; i < state.lines; i++) {
+    const top = y + i * (bay + state.aisle) * scale
+    drawing += rect(x, top, required.length * scale, bay * scale,
+      'fill="#d6e4ec" fill-opacity=".65" stroke="#6d8397" stroke-dasharray="5 3"')
+    drawing += line(top + clearance * scale)
   }
   drawing += rect(x,y,w,h,`fill="none" stroke="${edge}" stroke-width="2"`)
   drawing += dimension(left, y + breadth * scale + 24, machine * scale,
@@ -318,12 +290,7 @@ export function bindLayout(container, config = {}) {
   get('[data-clear]').onclick = clearTape
 
   function render(keepTape = false) {
-    const room = state.mode === 'room'
-    get('.fit-fields').hidden = !room
-    for (const button of root.querySelectorAll('[data-mode]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode))
-    }
-    if (room && sizes.some(input => !input.value || !input.validity.valid)) {
+    if (sizes.some(input => !input.value || !input.validity.valid)) {
       scale = null
       svg.innerHTML = ''
       readout.textContent = 'Enter positive dimensions up to ' + format(500,state.unit) + ' ' + state.unit + '.'
@@ -337,9 +304,6 @@ export function bindLayout(container, config = {}) {
     readout.innerHTML = result(state, model)
     if (keepTape) paintTape()
     else clearTape()
-  }
-  for (const button of root.querySelectorAll('[data-mode]')) {
-    button.onclick = () => {state.mode = button.dataset.mode; render()}
   }
   for (const input of sizes) {
     input.oninput = () => {
