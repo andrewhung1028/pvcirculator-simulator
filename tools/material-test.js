@@ -24,7 +24,11 @@ async function material(p,key){
 }
 try{
   const p=await open(1440,1000)
-  // Pixel centers of the frontal collection surfaces in the default Operator view.
+  // These seven collection targets belong to the 2.2 Premium Operator view.
+  await p.click('[data-page=configure]')
+  await p.getByRole('button',{name:'2.2 Premium',exact:true}).click()
+  await p.click('#apply')
+  await p.waitForSelector('#pins .pin:nth-child(3):visible')
   for(const [x,y,key] of [[455,535,'junction'],[643,541,'frames'],[813,509,'backsheet'],
     [874,505,'backsheet'],[969,487,'eva'],[1021,489,'powder'],[1097,453,'glass']]){
     await p.mouse.click(x,y)

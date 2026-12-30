@@ -25,7 +25,7 @@ try{
  await click('#account');await click('#register');await click('#save-line')
  await wait('#restore-line')
  await click('#logout');await click('#account');await click('#login');await wait('#restore-line')
- assert.match(await p.innerText('#profile'),/2.2 Premium/)
+ assert.match(await p.innerText('#profile'),/Saved line\s*3\.0 Standard/)
  await click('#logout')
  console.log('PASS passkey registration, save, logout, sign in and restore')
  for(const source of ['qr','linkedin','apollo']){

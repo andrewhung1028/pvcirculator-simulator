@@ -19,7 +19,8 @@ import {consolePanel} from './plc.js'
 import {quickEstimate} from './quick.js'
 import {guided} from './guided.js'
 
-const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,autoResume:false,shell:true,version:'2.2',plan:'Premium',plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
+const {version,plan}=modelFor()
+const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,autoResume:false,shell:true,version,plan,plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
 let scene,plc,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>t>=3600?runTime(t):Math.floor(t/60)+':'+String(t%60).padStart(2,'0')

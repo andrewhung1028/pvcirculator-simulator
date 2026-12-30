@@ -100,7 +100,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
         <button aria-label="${modelName(m)}"><strong>${modelName(m)}</strong>
           <small>${stations(m.plan)} stations</small>${icon('check',16)}</button>`).join('')}
       </div>
-      <img id="line-preview" alt="" hidden>
+      <img id="line-preview" alt="">
       <div class="stack" aria-live="polite"><p id="features"></p><p id="model-note" class="note"></p></div>
       ${unlocked?choice('extra','Add PLUS for damaged and dual-glass panels',plus):''}
       <button id="apply" class="primary">View line in 3D ${icon('right')}</button>
@@ -115,14 +115,10 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       const {plan,version}=model
       all('#options button').forEach((b,i)=>b.setAttribute('aria-pressed',String(models[i]===selected)))
       const preview=$('line-preview')
-      preview.hidden=version!=='3.0'
-      if(!preview.hidden){
-        preview.alt='PV Circulator '+modelName(model)+' · Operator view of the base line'
-        preview.src='/line-30-'+model.label.toLowerCase()+'.png'
-      }
+      preview.alt='PV Circulator '+modelName(model)+' · Operator view of the base line'
+      preview.src='/line-'+version.replace('.','')+'-'+model.label.toLowerCase()+'.png'
       $('features').textContent=notes[plan]
-      $('model-note').textContent=(version==='3.0'?'Illustrative base model. ':'')+
-        (plus?'The 3D view adds PLUS in line. ':'')+(unlocked?(version==='3.0'?'The footprint includes filters, dust collectors and bag stands in the 2.2 layout. Confirm placement before installation.':'Dimensions and power are reference estimates.'):'')
+      $('model-note').textContent=(plus?'The 3D view adds PLUS in line. ':'')+(unlocked?(version==='3.0'?'The footprint includes filters, dust collectors and bag stands in the 2.2 layout. Confirm placement before installation.':'Dimensions and power are reference estimates.'):'')
       $('model-note').hidden=!$('model-note').textContent
       if(!unlocked)return
       const {length,width,area}=equipmentSize({...model,plus})

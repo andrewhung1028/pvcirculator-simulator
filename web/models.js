@@ -13,9 +13,11 @@ export const economicProcess={
   broken:'For broken panels, the mill removes only the backsheet. The panels then go to a shredder.'
 }
 
-export function modelFor({plan,version}){
+const defaultModel=models.find(m=>m.version==='3.0'&&m.plan==='Basic')
+
+export function modelFor({plan,version}={}){
   return models.find(m=>m.plan===plan&&m.version===version)
-    ??models.find(m=>m.plan===plan)??models[0]
+    ??models.find(m=>m.plan===plan)??defaultModel
 }
 
 export function modelName(config){
