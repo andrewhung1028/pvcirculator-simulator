@@ -94,7 +94,8 @@ function format(metres, unit, digits = 3) {
 }
 
 function defaults(config) {
-  return {...options(config), unit: config.market === 'US' ? 'ft' : 'm', length: 30, roomWidth: 14, lines: 1, aisle: 3.5}
+  const side = 100 * foot
+  return {...options(config), unit: config.market === 'US' ? 'ft' : 'm', length: side, roomWidth: side, lines: 1, aisle: 3.5}
 }
 
 const styles = `

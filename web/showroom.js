@@ -27,10 +27,15 @@ const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>t>=3600?runTime(t):Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 const profile=()=>timing(state.plan,state.lengthMm,state.version)
 const official='https://www.pvcirconomy.com'
+function defaultView(){
+  if(!$('measure').hidden)return 'layout'
+  return state.shell?'operator':'orbit'
+}
 function camera(mode){
   viewMode=mode
   scene?.view(mode,state.shell,state.focus,!$('measure').hidden)
-  all('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===mode))
+  const button=mode==='layout'?'top':mode
+  all('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===button))
 }
 function refresh(){
   dirty=true
@@ -182,7 +187,7 @@ function closeMaterial(){
   refresh()
   $('card').scrollTop=previous.scroll
 }
-function overview(mode=state.shell&&$('measure').hidden?'operator':'orbit'){
+function overview(mode=defaultView()){
   returnView=null
   state.focus=-1
   $('card').querySelector('video')?.pause()
@@ -333,7 +338,7 @@ function display(shell){
   if(state.shell===shell)return
   state.shell=shell
   if(shell&&(scene?.cam.view==='filter'||scene?.cam.detail))camera(scene.cam.view==='receiver'?'receiver':'station')
-  if(state.focus<0)camera(shell&&$('measure').hidden?'operator':'orbit')
+  if(state.focus<0)camera(defaultView())
   refresh()
 }
 $('process').onclick=()=>display(false)
@@ -382,7 +387,7 @@ async function prepareMeasure(){
   $('measure-body').innerHTML=layoutHTML(config)
   syncMeasure=bindLayout($('measure-body'),config,plan=>{factoryPlan=plan;dirty=true})
   $('measure-body').addEventListener('input',()=>{
-    if(state.focus>=0||scene?.cam.detail)overview('orbit')
+    if(state.focus>=0||scene?.cam.detail)overview()
   })
 }
 function setMeasure(open){
@@ -394,7 +399,7 @@ function setMeasure(open){
   if(open){
     beforeMeasure=state.focus<0&&!scene?.cam.detail?{mode:viewMode,shell:state.shell,cam:{...scene?.cam}}:null
     prepareMeasure()
-    return overview('orbit')
+    return overview()
   }
   if(state.focus<0&&!scene?.cam.detail){
     if(beforeMeasure?.shell===state.shell){

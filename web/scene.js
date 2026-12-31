@@ -588,7 +588,12 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     if(name==='filter'){yaw=-.42;pitch=.39}
     if(name==='bags'){yaw=focus===2?.11:-.32;pitch=focus===2?.09:.31}
     if(name==='receiver'){yaw=focus===3?-.30:.62;pitch=focus===3?.53:.54}
-    if(shell&&!['station','bags','receiver'].includes(name)){
+    // Keep the floor's length horizontal while showing the height of the line.
+    // The explicit Top button still gives a perpendicular plan view.
+    if(name==='layout'){
+      yaw=0
+      pitch=Math.PI/4
+    }else if(shell&&!['station','bags','receiver'].includes(name)){
       const [x,y,z]=({operator:[-.55,.28,1],service:[.36,.21,-1],orbit:[.32,.69,1],top:[0,1,.0001],front:[0,.0001,1]})[name]
       yaw=Math.atan2(x,z)
       pitch=Math.atan2(y,Math.hypot(x,z))
