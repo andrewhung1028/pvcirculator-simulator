@@ -67,7 +67,13 @@ try{
   await p.click('#compare-models')
   assert.equal(await text(p,'#comparison-grid .chosen small'),'Coming soon')
   assert.deepEqual(await p.locator('#comparison-grid tbody td.chosen').allTextContents(),
-    ['7','','External lift, pusher','Remove before loading','','','Two','Collected separately',''])
+    ['7','','40 ft processing + 20 ft support','Station 06 · Brush and air knife','External lift, pusher','Remove before loading','','','Two','Collected separately',''])
+  const rowValues=title=>p.locator('#comparison-grid tr').filter({hasText:title}).locator('td').allTextContents()
+  assert.deepEqual(await rowValues('Container layout'),[
+    'Fixed line, no containers','40 ft processing + 20 ft support',...Array(3).fill('Fixed line, no containers')])
+  assert.deepEqual(await rowValues('Adhesive removal unit'),[
+    '','Station 06 · Brush and air knife','Rear platform brush','Rear platform brush','Rear platform brush for intact panels'])
+  assert.match(await text(p,'#comparison-grid'),/second mill and glass outfeed.*?\s+The 20 ft container houses the dust collectors for both mills/)
   await p.click('#compare-back')
   assert.equal(await p.getAttribute('#mobile-concept','aria-pressed'),'true')
   await p.click('#apply')
@@ -536,6 +542,8 @@ try{
   const selectors=mobile.locator('#comparison-grid select')
   await selectors.last().selectOption({label:'2.0 Mobile'})
   assert.equal(await text(mobile,'#comparison-grid small'),'Coming soon')
+  assert.match(await text(mobile,'#comparison-grid'),/40 ft processing \+ 20 ft support/)
+  assert.match(await text(mobile,'#comparison-grid'),/Station 06 · Brush and air knife/)
   await selectors.first().selectOption({label:'2.0 Mobile'})
   assert.deepEqual(await mobile.locator('#comparison-grid option:checked').allTextContents(),['2.0 Mobile','3.0 Standard'])
   await click(mobile,'Preview 2.0 Mobile')

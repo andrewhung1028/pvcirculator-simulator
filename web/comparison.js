@@ -31,6 +31,9 @@ const nameOf=m=>m===mobilePreview?m.name:modelName(m)
 const rows=[
   ['Stations',stationCount,mobileStationCount],
   ['Panels per load',batch],
+  ['Container layout',()=>'Fixed line, no containers','40 ft processing + 20 ft support'],
+  ['Adhesive removal unit',m=>m.version==='2.2'?'':m.plan==='Economic'?'Rear platform brush for intact panels':'Rear platform brush',
+    'Station 06 · Brush and air knife'],
   ['Panel feeding',m=>m.version==='2.2'?'Single lift, pusher':'Dual lifts, vacuum pickup','External lift, pusher'],
   ['Junction box',m=>m.plan==='Premium'?'Removed in line':'Remove before loading','Remove before loading'],
   ['Panel checks',m=>m.plan==='Premium'?'Dimensions and layer thickness':'Weight and length'],
@@ -58,7 +61,11 @@ function comparisonTable(columns,selected,compact){
     <thead><tr><th scope="col">Base models</th>${columns.map(column).join('')}</tr></thead>
     <tbody>${rows.map(([title,value,mobileValue=''])=>`<tr><th scope="row">${title}</th>${columns.map(m=>
       `<td${highlight(m)}>${m===mobilePreview?mobileValue:value(m)}</td>`).join('')}</tr>`).join('')}</tbody>
-  </table>${columns.includes(mobilePreview)?'<p class="mobile-note">2.0 Mobile shows the planned seven-station layout. Blank cells indicate specifications awaiting confirmation.</p>':''}`
+  </table>
+  ${columns.includes(mobilePreview)?`<p class="mobile-note"><strong>2.0 Mobile · Planned layout</strong>
+    The 40 ft container houses the seven-station line, with a dedicated adhesive removal station between the second mill and glass outfeed.
+    The 20 ft container houses the dust collectors for both mills and the air compressor.</p>`:''}
+  ${columns.some(m=>m===mobilePreview||m.version==='2.2')?'<p class="mobile-note">Blank cells indicate specifications awaiting confirmation.</p>':''}`
 }
 
 // Keep the original form, draft choice, PLUS and scroll position while inspecting a model.
