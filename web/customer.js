@@ -3,7 +3,8 @@ import {calculator} from './business.js'
 import {track,context} from './marketing.js'
 import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
 import {stops,stopsFor,available} from './process.js'
-import {models,modelFor,modelName,economicProcess} from './models.js'
+import {models,modelFor,modelName} from './models.js'
+import {compareModels,mobileConcept,modelSummary,previewPath,stationCount} from './comparison.js'
 import {equipmentSize,electricalSpec} from './layout.js'
 
 const website='https://www.pvcirconomy.com'
@@ -87,23 +88,21 @@ export function customer({state,reset,select,openBooking,closeBooking}){
   async function configure(pending,savedPlus=state.plus){
     if(!pending)track('configure',state)
     const [unlocked]=await Promise.all([access(),marketReady()])
-    const notes={
-      Premium:'Includes panel measurement, junction box and frame removal, both milling stages and glass outfeed.',
-      Basic:'Remove junction boxes before loading. The line checks panel weight and length, removes the frame and uses cutting resistance to control two milling passes. A rear platform connects the second mill to glass outfeed.',
-      Economic:[economicProcess.preparation,economicProcess.intact,economicProcess.broken].join(' ')
-    }
-    const stations=plan=>stops.filter((_,i)=>available(i,plan)).length
     let selected=models.includes(pending)?pending:modelFor(state)
     let plus=unlocked&&savedPlus
-    show('Choose a PV Circulator',`<div class="stack">
+    show('Choose a PV Circulator',`<div id="configurator" class="stack">
       <div id="options" role="group" aria-label="Line version">${models.map(m=>`
         <button aria-label="${modelName(m)}"><strong>${modelName(m)}</strong>
-          <small>${stations(m.plan)} stations</small>${icon('check',16)}</button>`).join('')}
+          <small>${stationCount(m)} stations</small>${icon('check',16)}</button>`).join('')}
       </div>
+      <button id="mobile-concept">${icon('truck',20)} <strong>2.0 Mobile</strong><small>Coming soon</small>${icon('next',16)}</button>
       <img id="line-preview" alt="">
       <div class="stack" aria-live="polite"><p id="features"></p><p id="model-note" class="note"></p></div>
       ${unlocked?choice('extra','Add PLUS for damaged and dual-glass panels',plus):''}
-      <button id="apply" class="primary">View line in 3D ${icon('right')}</button>
+      <div class="model-actions">
+        <button id="compare-models">${icon('compare',17)} Compare models</button>
+        <button id="apply" class="primary">View line in 3D ${icon('right')}</button>
+      </div>
       ${unlocked?`<div id="specs"></div>
         <div class="row links"><button id="business-link">Business Case ${icon('calculator',16)}</button>
         <a class="button" id="quote" target="_blank" rel="noreferrer">Request a quote ${icon('arrow',16)}</a></div>`:''}
@@ -116,8 +115,8 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       all('#options button').forEach((b,i)=>b.setAttribute('aria-pressed',String(models[i]===selected)))
       const preview=$('line-preview')
       preview.alt='PV Circulator '+modelName(model)+' · Operator view of the base line'
-      preview.src='/line-'+version.replace('.','')+'-'+model.label.toLowerCase()+'.png'
-      $('features').textContent=notes[plan]
+      preview.src=previewPath(model)
+      $('features').innerHTML=modelSummary(model)
       $('model-note').textContent=(plus?'The 3D view adds PLUS in line. ':'')+(unlocked?(version==='3.0'?'The footprint includes filters, dust collectors and bag stands in the 2.2 layout. Confirm placement before installation.':'Dimensions and power are reference estimates.'):'')
       $('model-note').hidden=!$('model-note').textContent
       if(!unlocked)return
@@ -138,6 +137,8 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       reset()
     }
     all('#options button').forEach((b,i)=>b.onclick=()=>update(models[i]))
+    $('mobile-concept').onclick=mobileConcept
+    $('compare-models').onclick=()=>compareModels(selected,update)
     $('get-sheet').onclick=()=>getSheet({...selected,plus})
     $('apply').onclick=()=>{apply();track('selected',state);dialog.close()}
     if(unlocked)$('extra').onchange=e=>{plus=e.target.checked;update(selected)}

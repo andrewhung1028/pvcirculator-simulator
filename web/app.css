@@ -922,3 +922,65 @@ main:has(.sample[data-material=powder]) .bag-label[data-material=powder]{backgro
   #views.inspection select{font-size:12px;padding:5px}
   main:has(#views.inspection) #book{display:none}
 }
+
+/* Configure and the public base model comparison */
+#configurator{grid-template-columns:minmax(0,1fr)}
+#features strong{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+.model-actions{display:grid;grid-template-columns:1fr 1.2fr;gap:10px}
+.model-actions button{padding-inline:6px}
+dialog:has(#model-comparison){max-width:min(980px,95vw)}
+.config-panel{margin-top:-10px}
+#compare-back{border:0;padding:0 6px;margin:0 0 5px -6px;min-height:36px;font-size:13px;color:var(--grey)}
+#model-comparison table{width:100%;border-spacing:0;table-layout:fixed;font-size:13px;line-height:1.35}
+#model-comparison :is(th,td){border-bottom:1px solid var(--line);padding:9px 7px;text-align:center;overflow-wrap:anywhere}
+#model-comparison th:first-child{text-align:left;color:var(--grey);font-weight:650;width:18%}
+#model-comparison thead th{font-size:15px;vertical-align:bottom}
+#model-comparison img{width:100%;height:58px;display:block;object-fit:contain;margin:3px auto 6px;mix-blend-mode:multiply}
+#model-comparison .chosen{background:#fff9db}
+#model-comparison thead .chosen{box-shadow:inset 0 3px var(--gold)}
+#model-comparison thead button{min-height:34px;font-size:13px;width:92%;padding:6px}
+#model-comparison .chosen button{background:var(--ink);color:white;border-color:var(--ink)}
+#model-comparison .chosen svg{color:var(--gold)}
+#model-comparison h3{margin:20px 0 14px}
+.generation-notes{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.generation-notes p{margin-top:3px}
+#model-comparison p{font-size:13px}
+#model-comparison p strong{color:var(--ink);margin-right:5px}
+.panel-range{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.future-range{margin-top:6px}
+@media(max-width:819px){
+  dialog:has(#model-comparison){max-width:min(580px,96vw)}
+  #model-comparison thead th:first-child{display:none}
+  #model-comparison table,#model-comparison thead,#model-comparison tbody{display:block}
+  #model-comparison tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #model-comparison tbody th:first-child{grid-column:1/-1;width:auto;text-align:center;font-size:12px;padding:5px;color:var(--grey);background:var(--soft);border:0}
+  #model-comparison :is(th,td){padding:7px 4px;border:0}
+  #model-comparison select{font-weight:750;font-size:14px;padding:6px 4px}
+  #model-comparison img{height:50px}
+  #model-comparison thead button{width:100%}
+  .generation-notes{grid-template-columns:1fr;gap:12px}
+}
+@media(max-width:460px){
+  .model-actions{grid-template-columns:1.1fr 1fr;gap:7px}
+  .model-actions button{font-size:13px;gap:4px}
+  #configurator{gap:10px}
+}
+@media(max-width:365px){
+  .model-actions button svg{display:none}
+  #model-comparison select{font-size:12px}
+}
+#mobile-concept{display:flex;gap:10px;padding:10px 14px;min-height:46px}
+#mobile-concept strong{font-size:15px;letter-spacing:-.02em}
+#mobile-concept small{margin-left:auto;font-size:12px;font-weight:600;color:var(--grey)}
+#mobile-overview .concept-intro span{font-size:12px;font-weight:750;border-left:4px solid var(--gold);padding-left:8px}
+#mobile-overview h3{margin:8px 0 5px}
+.concept-unit{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.concept-unit svg{display:block;width:100%;max-width:390px}
+.concept-unit h3{font-size:16px}
+#mobile-overview .note{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:460px){
+  #mobile-concept{padding:8px;gap:6px;min-height:42px}
+  #mobile-concept strong{font-size:13px}
+  #mobile-concept small{font-size:11px}
+  #mobile-overview h3{font-size:16px}
+}
