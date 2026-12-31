@@ -2,6 +2,52 @@ import * as T from 'three'
 import panels from './enclosures30.json' with {type:'json'}
 import {available,projectX} from './process.js'
 
+// S01 shares the upstream end of the measurement roof. Each mill uses
+// the downstream corner of its port cover to clear the 2.2 extraction hose.
+function stationLights(line){
+  const mounts=[[-7.857,2.002],[-5.28,2.002],[-2.52,2.002],[.58,1.990],
+    [3.744,2.0035],[6.909,2.0035],[7.86,2.002]]
+  const lights=new T.Group()
+  lights.name='3.0 station lights'
+  line.add(lights)
+  function section(name,radius,bottom,height,color,emissiveIntensity=0){
+    const shape=new T.CylinderGeometry(radius,radius,height,24)
+    shape.translate(0,bottom+height/2,0)
+    const material=new T.MeshStandardMaterial({
+      color,metalness:.08,roughness:.32,emissive:color,emissiveIntensity
+    })
+    const mesh=new T.InstancedMesh(shape,material,mounts.length)
+    mesh.name=name
+    mesh.castShadow=mesh.receiveShadow=true
+    lights.add(mesh)
+  }
+  // 2.2 lens diameter and pitch. Green denotes the illustrative running
+  // state only. The recessed core is visible between the three lenses.
+  section('Foot',.048,0,.028,0x9a9ea0)
+  section('Core',.042,.028,.157,0x34363b)
+  section('Green',.043,.032,.047,0x00f500,.44)
+  section('Amber',.043,.083,.047,0x9c5800)
+  section('Red',.043,.134,.047,0x850c0c)
+  section('Cap',.044,.185,.012,0xfcfcfb)
+  const matrix=new T.Matrix4()
+  return (active,plan)=>{
+    lights.visible=active
+    if(!active)return
+    let count=0
+    mounts.forEach(([x,y],index)=>{
+      if(!available(index,plan))return
+      matrix.makeTranslation(projectX(x,plan),y,.66)
+      for(const mesh of lights.children)mesh.setMatrixAt(count,matrix)
+      count++
+    })
+    for(const mesh of lights.children){
+      mesh.count=count
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.computeBoundingSphere()
+    }
+  }
+}
+
 // Common operator-side panel and 2.2 sightline across S02 and S03.
 // Rear doors and glazing retain their EP23 geometry.
 function operatorWindow(bay,paint,part,key){
@@ -37,6 +83,7 @@ function operatorWindow(bay,paint,part,key){
 export function enclosures30(line,paint,part){
   const cover=new T.Group()
   line.add(cover)
+  const selectLights=stationLights(line)
   const materials=[
     paint.clone(),
     new T.MeshStandardMaterial({color:0x233947,metalness:.48,roughness:.18}),
@@ -96,6 +143,7 @@ export function enclosures30(line,paint,part){
   })
   return (active,plan)=>{
     cover.visible=active
+    selectLights(active,plan)
     if(!active)return
     for(const {bay,center,index} of bays){
       bay.visible=available(index,plan)

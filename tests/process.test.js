@@ -20,6 +20,44 @@ test('version labels match the station sets and preserve the Standard layout',()
   assert.equal(stopsFor('Basic')[6].title,'Glass outfeed')
 })
 
+test('3.0 has one tricolor light seated on the roof for each installed station',async()=>{
+  const {BoxGeometry,Group,Matrix4,Mesh,MeshStandardMaterial,Raycaster,Vector3}=await import('three')
+  const {enclosures30}=await import('../web/line30.js')
+  const line=new Group(),paint=new MeshStandardMaterial()
+  const select=enclosures30(line,paint,(bay,color,x,y,z,w,h,d)=>{
+    const part=new Mesh(new BoxGeometry(w,h,d),paint)
+    part.position.set(x,y,z)
+    bay.add(part)
+  })
+  const lights=line.getObjectByName('3.0 station lights')
+  const roof=line.children[0],matrix=new Matrix4(),ray=new Raycaster()
+  const lenses=['Red','Amber','Green'].map(name=>lights.getObjectByName(name))
+  assert.deepEqual(lenses.map(l=>l.material.emissiveIntensity>0),[false,false,true])
+  for(const [plan,count] of [['Premium',7],['Basic',6],['Economic',5],['Premium',7]]){
+    select(true,plan)
+    assert.ok(lights.visible)
+    line.updateMatrixWorld()
+    const panels=roof.children.filter(b=>b.visible).flatMap(b=>b.children.filter(m=>m.isMesh))
+    for(const part of lights.children)assert.equal(part.count,count)
+    let previous=-Infinity
+    for(let i=0;i<count;i++){
+      lights.getObjectByName('Foot').getMatrixAt(i,matrix)
+      const base=new Vector3().setFromMatrixPosition(matrix)
+      assert.ok(base.x>previous+.1)
+      previous=base.x
+      for(const lens of lenses){
+        lens.getMatrixAt(i,matrix)
+        assert.ok(base.equals(new Vector3().setFromMatrixPosition(matrix)))
+      }
+      ray.set(new Vector3(base.x,3,base.z),new Vector3(0,-1,0))
+      const [hit]=ray.intersectObjects(panels,false)
+      assert.ok(hit&&hit.point.distanceTo(base)<.00001)
+    }
+  }
+  select(false,'Premium')
+  assert.equal(lights.visible,false)
+})
+
 test('3.0 exterior panels stay aligned when stations are removed and the 2.2 case is restored',async()=>{
   const {Group,Box3,MeshStandardMaterial}=await import('three')
   const {enclosures30}=await import('../web/line30.js')
