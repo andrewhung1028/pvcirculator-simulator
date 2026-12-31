@@ -28,7 +28,7 @@ const profile=()=>timing(state.plan,state.lengthMm)
 const official='https://www.pvcirconomy.com'
 function camera(mode){
   viewMode=mode
-  scene?.view(mode,state.shell,state.focus)
+  scene?.view(mode,state.shell,state.focus,!$('measure').hidden)
   all('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===mode))
 }
 function refresh(){
@@ -62,7 +62,8 @@ function refresh(){
   const {version,label}=modelFor(state)
   $('version').textContent=version
   $('title').textContent=label+(plus?' + PLUS':'')
-  $('sub').textContent=version==='2.2'&&!plus?'Solar panel recycling line':'Illustrative configuration'
+  $('sub').textContent=!$('measure').hidden?'AGV route · Infeed, frame cart and glass outfeed':
+    version==='2.2'&&!plus?'Solar panel recycling line':'Illustrative configuration'
   $('process').setAttribute('aria-pressed',String(!shell))
   all('[data-view=operator],[data-view=service]').forEach(b=>b.hidden=!shell)
   $('rendered').setAttribute('aria-pressed',String(shell))
@@ -177,7 +178,7 @@ function closeMaterial(){
   refresh()
   $('card').scrollTop=previous.scroll
 }
-function overview(mode=state.shell?'operator':'orbit'){
+function overview(mode=state.shell&&$('measure').hidden?'operator':'orbit'){
   returnView=null
   state.focus=-1
   $('card').querySelector('video')?.pause()
@@ -328,7 +329,7 @@ function display(shell){
   if(state.shell===shell)return
   state.shell=shell
   if(shell&&(scene?.cam.view==='filter'||scene?.cam.detail))camera(scene.cam.view==='receiver'?'receiver':'station')
-  if(state.focus<0)camera(shell?'operator':'orbit')
+  if(state.focus<0)camera(shell&&$('measure').hidden?'operator':'orbit')
   refresh()
 }
 $('process').onclick=()=>display(false)
@@ -367,14 +368,18 @@ function help(){
 bindDivider('hmi',256)
 bindDivider('measure',320)
 const measureToggle=document.querySelector('#pages [data-page=measure]')
-let syncMeasure
+// Room dimensions stay local to Measure, outside shared tour and PLC state.
+let syncMeasure,factoryPlan,beforeMeasure
 async function prepareMeasure(){
   await marketReady()
   if($('measure').hidden)return
   if(syncMeasure)return syncMeasure(state,market)
   const config={...state,market}
   $('measure-body').innerHTML=layoutHTML(config)
-  syncMeasure=bindLayout($('measure-body'),config)
+  syncMeasure=bindLayout($('measure-body'),config,plan=>{factoryPlan=plan;dirty=true})
+  $('measure-body').addEventListener('input',()=>{
+    if(state.focus>=0||scene?.cam.detail)overview('orbit')
+  })
 }
 function setMeasure(open){
   $('measure').hidden=$('measure-divider').hidden=!open
@@ -382,7 +387,17 @@ function setMeasure(open){
   measureToggle.classList.toggle('active',open)
   document.querySelector('#pages [data-page=overview]').classList.toggle('active',!open)
   document.body.classList.toggle('with-measure',open)
-  if(open)prepareMeasure()
+  if(open){
+    beforeMeasure=state.focus<0&&!scene?.cam.detail?{mode:viewMode,shell:state.shell,cam:{...scene?.cam}}:null
+    prepareMeasure()
+    return overview('orbit')
+  }
+  if(state.focus<0&&!scene?.cam.detail){
+    if(beforeMeasure?.shell===state.shell){
+      camera(beforeMeasure.mode)
+      scene?.restore(beforeMeasure.cam)
+    }else camera(state.shell?'operator':'orbit')
+  }
   refresh()
 }
 function closeMeasure(){
@@ -572,7 +587,7 @@ function frame(now){
     else timeline()
   }
   if(scene&&(dirty||state.run||scene.dirty())){
-    scene.draw(state,Math.max(.001,delta));dirty=false;tours.align()
+    scene.draw(state,Math.max(.001,delta),$('measure').hidden?null:factoryPlan);dirty=false;tours.align()
     $('detail-back').hidden=state.shell||!scene.cam.detail
   }
   requestAnimationFrame(frame)

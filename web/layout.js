@@ -1,5 +1,5 @@
 import {modelFor,modelName} from './models.js'
-import {available} from './process.js'
+import {available,projectX} from './process.js'
 
 // Legacy 2.2 and the optional inline PLUS reference, in metres and kW.
 // https://www.pvcirconomy.com/pv-circulator/?market=US#specification
@@ -75,7 +75,18 @@ export function measureLayout(config) {
     length: envelope.length - required.length,
     width: envelope.width - required.width
   }
-  return {base, machine, width, sections, area, bay, required, envelope, spare, fits: Math.min(spare.length, spare.width) >= -1e-9}
+  // The showroom infeed starts at X = -10. Positive Z faces the operator.
+  // Keep the same rear-left anchor in both views, even for undersized rooms.
+  const {version,plan}=options(config)
+  const x=-10-clearance, z=(version==='3.0'?rear/1000:-width/2)-clearance
+  const span={length:Math.max(envelope.length,required.length),width:Math.max(envelope.width,required.width)}
+  // Loading fork, frame cart and glass pallet, using the same station cuts as the 3D line.
+  const stops=[[-8.649,2.941],[-.757,1.49],[8.96,-.11]]
+    .map(([px,pz])=>({x:projectX(px,plan)-x,z:pz-z}))
+  const unit=config.unit==='ft'?'ft':'m'
+  const labels=[length,roomWidth,aisle].map(n=>format(n,unit)+' '+unit)
+  return {base, machine, width, sections, area, bay, required, envelope, spare, fits: Math.min(spare.length, spare.width) >= -1e-9,
+    x,z,span,lines,aisle,stops,labels}
 }
 
 function format(metres, unit, digits = 3) {
@@ -110,6 +121,7 @@ const styles = `
 .fit-plan .fit-fields input,.fit-plan .fit-fields select {box-sizing:border-box;font:inherit;font-size:14px;color:#161c23;border:1px solid #ccd4dc;background:white;min-width:0;width:100%;margin:0;border-radius:8px;padding:8px 10px;height:40px;font-weight:500}
 .fit-plan .fit-readout {margin-top:16px;padding-top:14px;border-top:1px solid #dce2e7;display:grid;gap:4px;line-height:1.45}
 .fit-plan .fit-readout strong {font-size:15px;color:#17634d}
+.fit-plan .fit-readout strong.fit-nominal {color:#85500a}
 .fit-plan .fit-readout strong.fit-over {color:#ae3b1c}
 .fit-plan .fit-readout .fit-size {white-space:nowrap}
 .fit-plan .fit-readout small {font-size:12px;color:#536271;margin-top:4px}
@@ -150,21 +162,20 @@ function result(state, {fits, spare, required, machine, width, area}) {
   const name = modelName(state)
   const modern = state.version==='3.0'
   const floorArea = state.unit==='ft' ? (area/foot**2).toFixed(1)+' ft²' : area.toFixed(1)+' m²'
-  const headline = fits ? 'Inside your factory footprint' : over
+  const headline = !fits ? over : modern ? 'Inside your factory footprint' : 'Nominal footprint fits. Check collector clearance.'
   const comparison = `Required for ${state.lines} × ${name} and aisle · ${dimensions(required)}`
-  const note = `Includes ${display(clearance)} around each line, plus a separate aisle. Check turning space, access and local requirements with your site team.`
-  return `<strong class="${fits ? '' : 'fit-over'}">${headline}</strong>
+  const note = `The plan allows ${display(clearance)} around each line. ${state.lines===2?'Both lines face the shared aisle. ':''}The AGV route is illustrative. Check turns, obstacles and access with your site team.`
+  return `<strong class="${!fits ? 'fit-over' : modern ? '' : 'fit-nominal'}">${headline}</strong>
     ${modern?`<span>Equipment per line · ${dimensions({length:machine,width})} · ${floorArea}</span>`:''}
     <span>${comparison}</span>
-    <small>${modern?'Includes the 2.2 filter, dust collector and bag stand layout shown in blue. Confirm placement before installation. ':''}${note}${state.plus ? ' PLUS is shown end to end for scale.' : ''}</small>`
+    <small>${modern?'The footprint includes the filter, dust collector and bag stands shown in blue. ':'The 2.2 collection equipment can extend beyond the nominal width into the aisle. '}${note}${state.plus ? ' PLUS is shown end to end for scale.' : ''}</small>`
 }
 
 // All drawing coordinates are proportional to metres in both axes. Labels
 // and touch targets retain their legibility as the factory size changes.
 function diagram(state, model) {
-  const {base, machine, width, sections, bay, required, envelope, fits} = model
-  const length = Math.max(envelope.length, required.length)
-  const breadth = Math.max(envelope.width, required.width)
+  const {base, machine, width, sections, bay, required, envelope, fits, span} = model
+  const {length,width:breadth}=span
   const scale = Math.min(406 / length, 174 / breadth)
   const x = 250 - length * scale / 2
   const y = 129 - breadth * scale / 2
@@ -180,7 +191,7 @@ function diagram(state, model) {
     <path d="M0 -5v10 M0 0h${pixels} m0 -5v10" fill="none" stroke="#708598" stroke-width="1.4"/>
     <g stroke="#eff3f6" stroke-width="6" paint-order="stroke">${text(rot ? pixels/2 : Math.max(6 * label.length - dx, pixels/2), 0, label)}</g>
   </g>`
-  function line(top) {
+  function line(top,reverse) {
     const modern=state.version==='3.0'
     const depth = (modern ? 1.902 : width) * scale
     let html = '', sx=left
@@ -206,14 +217,17 @@ function diagram(state, model) {
     if (state.plus) {
       const size = plans.PLUS.length * scale
       html += rect(left + base * scale, top, size, depth, 'fill="#25746c" stroke="#fff" rx="2"')
-      if (size > 43) html += text(left + base * scale + size/2, top + depth/2, 'PLUS', 12, 'white')
+      if (size > 43) {
+        const cx=left+base*scale+size/2,cy=top+depth/2
+        html += `<g transform="rotate(${reverse?180:0} ${cx} ${cy})">${text(cx,cy,'PLUS',12,'white')}</g>`
+      }
     }
     return html
   }
 
   let drawing = `<defs>
     <pattern id="fit-grid" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#bac9d6"/></pattern>
-    <pattern id="fit-hatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9L9 0" stroke="#b7c7d2" stroke-width="2"/></pattern>
+    <pattern id="fit-hatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9L9 0" stroke="#83c7c0" stroke-width="2"/></pattern>
     </defs>
     ${rect(0,0,500,264,'fill="url(#fit-grid)" opacity=".65"')}
     ${rect(x,y,w,h,'fill="white"')}
@@ -230,7 +244,8 @@ function diagram(state, model) {
     const top = y + i * (bay + state.aisle) * scale
     drawing += rect(x, top, required.length * scale, bay * scale,
       'fill="#d6e4ec" fill-opacity=".65" stroke="#6d8397" stroke-dasharray="5 3"')
-    drawing += line(top + clearance * scale)
+    const equipment=line(top+clearance*scale,i===1)
+    drawing += i ? `<g transform="rotate(180 ${x+required.length*scale/2} ${top+bay*scale/2})">${equipment}</g>` : equipment
   }
   drawing += rect(x,y,w,h,`fill="none" stroke="${edge}" stroke-width="2"`)
   drawing += dimension(left, y + breadth * scale + 24, machine * scale,
@@ -238,7 +253,7 @@ function diagram(state, model) {
   return {drawing, scale}
 }
 
-export function bindLayout(container, config = {}) {
+export function bindLayout(container, config = {}, onLayout = () => {}) {
   const root = container.querySelector('.fit-plan')
   const get = selector => root.querySelector(selector)
   const sizes = [...root.querySelectorAll('[data-size]')]
@@ -292,12 +307,14 @@ export function bindLayout(container, config = {}) {
   function render(keepTape = false) {
     if (sizes.some(input => !input.value || !input.validity.valid)) {
       scale = null
+      onLayout(null)
       svg.innerHTML = ''
       readout.textContent = 'Enter positive dimensions up to ' + format(500,state.unit) + ' ' + state.unit + '.'
       clearTape()
       return
     }
     const model = measureLayout(state)
+    onLayout(model)
     const shape = diagram(state, model)
     scale = shape.scale
     svg.innerHTML = shape.drawing + '<g data-tape></g>'

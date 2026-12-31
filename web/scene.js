@@ -6,6 +6,7 @@ import {stackHeight} from './recovery.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {createAGV,placeAGV} from './agv.js'
+import {createFactory} from './factory.js'
 import {receivers} from './receivers.js'
 import {materialFor} from './recovered.js'
 import {studioReflection,contactPass} from './lighting.js'
@@ -340,7 +341,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const cam={...base}
   let pickTimer,hoverTimer
   let dirty=true,tween=true,dist=0,stageW=0,stageH=0
-  function view(name='orbit',shell=false,focus=-1){
+  function view(name='orbit',shell=false,focus=-1,measuring=false){
     cancelPick()
     let yaw=-.29,pitch=.395
     if(name==='top'){yaw=0;pitch=Math.PI/2-.001}
@@ -354,6 +355,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       const [x,y,z]=({operator:[-.55,.28,1],service:[.36,.21,-1],orbit:[.32,.69,1],top:[0,1,.0001],front:[0,.0001,1]})[name]
       yaw=Math.atan2(x,z)
       pitch=Math.atan2(y,Math.hypot(x,z))
+    }
+    if(measuring&&name==='orbit'){
+      yaw=container.clientWidth<720?0:-.19
+      pitch=container.clientWidth<720?1.02:.84
     }
     Object.assign(cam,base,{yaw,pitch,view:name})
     dirty=tween=true
@@ -450,7 +455,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   let distance=0,yaw=0,pitch=0,offsetX=0,offsetY=0
   // World span and principal point align pen marks across phone and monitor views.
   const projection={}
-  function draw(state,dt){
+  let factory
+  function draw(state,dt,model=null){
     const {focus,time,shell,plan,plus,run}=state
     const w=container.clientWidth,h=container.clientHeight
     if(!w||!h)return
@@ -474,8 +480,14 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const mobile=innerWidth<720 && h>w*.6,close=focus!==-1
     const x=n=>projectX(n,plan)
     option.visible=plus
-    option.position.x=x(13.2)
     const changing=animate(state)
+    const layout=!close&&!cam.detail&&!changing?model:null
+    option.position.x=layout?-10+(layout.base+layout.machine)/2:x(13.2)
+    if(layout){
+      floor.visible=false
+      factory??=createFactory(container,stage,line,option)
+    }
+    factory?.update(layout)
     const dest=close?stops[focus].pin:null
     const mid=(x(plus?15.85:10.12)-9.97)*.5
     const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===0?1.39:focus===6?-.11:[4,5].includes(focus)?.59:dest[2]):V(mid,1.1,.53)
@@ -527,7 +539,13 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       target.set(.08+shift,1.44649,2.18375)
       extent.set(9.88+shift,1.56649,3.20475)
     }
-    const k=full||distance===0||matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*9)
+    if(layout){
+      const {length,width}=layout.span
+      target.set(layout.x+length/2,.65,layout.z+width/2)
+      extent.set(length/2,1.85,width/2)
+      camera.fov=32
+    }
+    const k=layout||full||distance===0||matchMedia('(prefers-reduced-motion: reduce)').matches?1:1-Math.exp(-dt*9)
     center.lerp(target,k)
     const targetYaw=changing?(changing.agv?.91:-.76):!detail&&cam.view==='station'&&focus===6?.57:cam.yaw
     yaw+=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw))*k
@@ -541,17 +559,20 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const consoleOpen=innerWidth<1024&&document.body.matches('.with-plc,.with-booking,.with-measure')
     const collecting=bags||receiver
     const toolsWidth=collecting&&!mobile&&!consoleOpen?Math.min(.1,84/w):0
-    const areaW=changing?1:consoleOpen?1:collecting&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
-    const areaH=changing?.77:consoleOpen&&close?.75:close&&mobile?(collecting?.32:filtering?.364:.47):1
+    const areaW=layout?Math.max(.68,1-(consoleOpen?64:154)/w):changing?1:consoleOpen?1:collecting&&mobile?.82:close&&!mobile?1-Math.min(375,w*.36)/w-toolsWidth:1
+    const areaH=layout?Math.max(.45,1-(consoleOpen?146:226)/h):changing?.77:consoleOpen&&close?.75:close&&mobile?(collecting?.32:filtering?.364:.47):1
     for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1]){
       const v=V(a*extent.x,b*extent.y,c*extent.z)
       fit=Math.max(fit,v.dot(eye)+Math.max(Math.abs(v.dot(right))/(camera.aspect*areaW),Math.abs(v.dot(up))/areaH)/half)
     }
-    const wanted=fit*(full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/(changing?1:cam.zoom)
+    const wanted=fit*(layout?1.01:full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/(changing?1:cam.zoom)
     distance+=(wanted-distance)*k
-    camera.far=shell?Math.max(140,distance*3):320
-    const ox=changing?0:consoleOpen&&close?0:collecting&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
-    const oy=changing?-.032:consoleOpen&&close?0:collecting&&mobile?.255:filtering&&mobile?.286:full?0:close&&mobile?.24:mobile?.025:.038
+    if(layout)camera.near=Math.max(.15,distance/250)
+    camera.far=layout||shell?Math.max(140,distance*3):320
+    const ox=layout||changing?0:consoleOpen&&close?0:collecting&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
+    // Leave room for the length annotation, which moves to the far edge on overflow.
+    const layoutY=layout&&consoleOpen?(layout.spare.width< -1e-9?-.012:.018):0
+    const oy=layout?layoutY:changing?-.032:consoleOpen&&close?0:collecting&&mobile?.255:filtering&&mobile?.286:full?0:close&&mobile?.24:mobile?.025:.038
     offsetX+=(ox-offsetX)*k;offsetY+=(oy-offsetY)*k
     Object.assign(projection,{w:distance*2*half*camera.aspect,h:distance*2*half,cx:.5+offsetX-cam.panX,cy:.5-offsetY+cam.panY})
     const aim=center.clone().addScaledVector(right,(changing?0:cam.panX)*distance*2*half*camera.aspect).addScaledVector(up,(changing?0:cam.panY)*distance*2*half)
@@ -559,6 +580,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     camera.lookAt(aim)
     camera.setViewOffset(w,h,-offsetX*w,offsetY*h,w,h)
     camera.updateMatrixWorld(true)
+    if(layout)factory.annotate(camera,w,h)
     for(const {tag,group} of bagLabels){
       tag.hidden=!bags||focus!==5||detail||!!changing||Math.cos(yaw)<.75||cam.zoom<.82
       if(tag.hidden)continue
@@ -582,7 +604,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const mode=document.getElementById('mode')
     const rightEdge=mode.offsetLeft-23,belowMode=mode.offsetTop+mode.offsetHeight+24
     pins.forEach((pin,i)=>{
-      if(close||detail||!available(i,plan)){pin.hidden=true;return}
+      if(layout||close||detail||!available(i,plan)){pin.hidden=true;return}
       const [px,py,pz]=stops[i].pin
       const p=V(x(px),py,pz).project(camera)
       let left=(p.x+1)*w/2,top=(1-p.y)*h/2

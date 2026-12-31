@@ -38,6 +38,37 @@ test('parallel lines keep individual clearances and share one additional aisle',
   assert.equal(measureLayout({...pair, length: 23.099}).fits, false)
 })
 
+test('3D layout keeps the floor datum and station positions when the room or aisle changes', () => {
+  for(const [version,plan,cart,outfeed] of [
+    ['2.2','Premium',-.757,8.96],['3.0','Premium',-.757,8.96],
+    ['3.0','Basic',-3.517,6.2],['3.0','Economic',-3.517,3.035]
+  ]){
+    const config={...room,version,plan}
+    const one=measureLayout(config)
+    const two=measureLayout({...config,lines:2,aisle:4,length:12,roomWidth:7})
+    near(one.x+1.5,-10)
+    near(one.z+1.5,version==='3.0'?-.9575:-.9415)
+    assert.deepEqual(one.span,one.envelope)
+    assert.deepEqual(two.span,two.required)
+    assert.deepEqual(two.stops,one.stops)
+    const positions=[[-8.649,2.941],[cart,1.49],[outfeed,-.11]]
+    two.stops.forEach(({x,z},i)=>{
+      near(x+two.x,positions[i][0])
+      near(z+two.z,positions[i][1])
+    })
+    near(two.required.width-2*two.bay,4)
+    assert.equal(two.fits,false)
+  }
+})
+
+test('factory labels use the current units without scaling the equipment or route', () => {
+  const metric=measureLayout({...room,length:30.48,roomWidth:30.48,unit:'m'})
+  const imperial=measureLayout({...room,length:30.48,roomWidth:30.48,unit:'ft'})
+  assert.deepEqual(metric.labels,['30.48 m','30.48 m','3.5 m'])
+  assert.deepEqual(imperial.labels,['100 ft','100 ft','11.483 ft'])
+  assert.deepEqual({...imperial,labels:metric.labels},metric)
+})
+
 test('r1 STEP spans include the same 2.2 collection and bag support envelope for each 3.0 line', () => {
   for(const [plan,length,area,count] of [['Premium',19.96,73.6524,2],['Basic',17.2,63.468,2],['Economic',14.035,51.78915,1]]){
     const config={...room,version:'3.0',plan}
