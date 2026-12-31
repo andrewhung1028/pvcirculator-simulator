@@ -1,4 +1,4 @@
-// These are the display meshes from the V5 viewer. No STEP or assembly files.
+// Transport skins, hinges and the animated coupling retain their V5 pivots.
 export async function modelData(part){
   const response=await fetch('/mobile-v5-'+part+'.gz')
   if(!response.ok)throw Error('Missing Mobile mesh: '+part)

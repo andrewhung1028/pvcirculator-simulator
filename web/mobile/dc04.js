@@ -1,0 +1,140 @@
+import * as T from 'three'
+import {processColor,extrusionMaterial} from '../processStyle.js'
+import {brushed,coat,powderCoat} from '../finish.js'
+import {textileKit} from './textiles.js'
+
+// One mesh per motion group and finish. Vertices stay in assembly coordinates,
+// including the offsets between the two containers. The second mill is instanced.
+export function unpack(buffer){
+  const bytes=new Uint8Array(buffer)
+  const end=4+new DataView(buffer).getUint32(0,true)
+  const batches=JSON.parse(new TextDecoder().decode(bytes.subarray(4,end)))
+  let offset=end
+  const layers={}
+  for(const {layer,material,center,step,n,m,v,i,parts} of batches){
+    const p=new Float32Array(3*n),normals=new Int8Array(3*n),idx=n<65536?new Uint16Array(m):new Uint32Array(m)
+    for(let a=0;a<3;a++){
+      let x=0
+      for(let j=0;j<n;j++){
+        const b=offset+a*n+j
+        x=(x+bytes[b]+(bytes[b+3*n]<<8))<<16>>16
+        p[3*j+a]=(center[a]+step[a]*x)*.001
+        normals[3*j+a]=bytes[b+6*n]
+      }
+    }
+    offset+=v
+    const next=offset+i
+    let last=0
+    for(let j=0;j<m;j++){
+      let value=0,shift=0,b
+      do{b=bytes[offset++];value|=(b&127)<<shift;shift+=7}while(b&128)
+      last+=(value>>>1)^-(value&1);idx[j]=last
+    }
+    if(offset!==next)throw Error('Bad Mobile geometry batch')
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.BufferAttribute(p,3))
+    g.setAttribute('normal',new T.BufferAttribute(normals,3,true))
+    g.setIndex(new T.BufferAttribute(idx,1))
+    const group=layers[layer]??=new T.Group()
+    group.name=layer
+    const mesh=new T.Mesh(g,null)
+    mesh.name=material;mesh.userData.parts=parts
+    group.add(mesh)
+  }
+  if(offset!==bytes.length)throw Error('Incomplete Mobile geometry')
+  layers.second=layers.Milling.clone()
+  layers.second.position.x=2.462
+  return layers
+}
+
+function displayMap(){
+  const c=document.createElement('canvas');c.width=336;c.height=560
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='#0c1826';ctx.fillRect(0,0,336,560)
+  ctx.fillStyle='#f2f6ff';ctx.font='bold 23px Arial';ctx.fillText('PV Circulator',16,39)
+  ctx.fillStyle='#f8c924';ctx.fillRect(16,54,302,4)
+  for(let j=0;j<7;j++){
+    const y=84+65*j
+    ctx.fillStyle='#213445';ctx.fillRect(14,y,309,54)
+    ctx.fillStyle='#8adbaf';ctx.fillRect(25,y+18,12,16)
+    ctx.fillStyle='#e3eaf1';ctx.font='18px Arial'
+    ctx.fillText(['Infeed','Measurement','Frame removal','Milling I','Milling II','Adhesive removal','Outfeed'][j],52,y+32)
+    ctx.fillStyle='#89bad2';ctx.fillRect(248,y+22,58,8)
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+  return map
+}
+
+export async function loadAssembly(environment){
+  const res=await fetch('/mobile-dc04.gz')
+  if(!res.ok)throw Error('Mobile DC04 unavailable')
+  const buf=await res.arrayBuffer()
+  const layers=unpack(new Uint8Array(buf)[0]===31?
+    await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():buf)
+  const grain=powderCoat(),materials=new Map()
+  const finish=(color,metalness=.28,roughness=.46,extra={})=>new T.MeshStandardMaterial({color,metalness,roughness,side:T.DoubleSide,...extra})
+  const glass=opacity=>({opacity,transparent:true,depthWrite:false,forceSinglePass:true})
+  const paint={
+    cylinder:finish(0xb3bdc8,.5,.33),chrome:finish(0xc1d1d9,.79,.24,{envMap:environment}),
+    fitting:finish(0x314254,.32,.37),fixture:finish(0xe58a26,.23,.38),
+    smoke:finish(0x52636c,.12,.19,glass(.43)),window:finish(0x142938,.13,.19,glass(.82)),
+    barrel:finish(0xb4bcc2,.93,.216,{map:brushed(),envMap:environment,envMapIntensity:.94}),
+    enamel:finish(0xeff1f0,.22,.36),ring:finish(0x919ba3,.93,.165,{envMap:environment,envMapIntensity:1.05}),
+    flex:finish(0x536e7e,.29,.4),extrusion:finish(0xacbac2,.48,.42),hmi:finish(0x142938)
+  }
+  const cutaway={
+    barrel:finish(0x75bbc9,0,.23,{...glass(.145),forceSinglePass:false}),
+    extrusion:extrusionMaterial(paint.extrusion)
+  }
+  for(const key of ['cylinder','chrome','fitting','fixture'])cutaway[key]=finish(processColor.air)
+  const switches=[]
+  for(const group of Object.values(layers)){
+    for(const m of group.children){
+      const key=m.name
+      if(key==='fabric'){m.visible=false;continue} // Replace the STEP bag envelopes with the matching woven bags.
+      if(!materials.has(key))materials.set(key,paint[key]||finish(processColor[key]??parseInt(key,16)))
+      m.material=materials.get(key)
+      m.castShadow=m.receiveShadow=!m.material.transparent
+      if(cutaway[key])switches.push(m)
+      if(key==='f0f2f3'&&group!==layers.air)m.material=finish(0xc3ced6,.18,.5)
+      if(key==='enamel')coat(m.geometry,m.material,grain)
+      if(key==='barrel'){
+        const p=m.geometry.attributes.position,uv=new Float32Array(2*p.count)
+        for(let j=0;j<p.count;j++)uv[j*2+1]=(p.getY(j)-.773)/1.597
+        m.geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
+      }
+    }
+  }
+  const makeBag=textileKit()
+  for(const x of [-2.2345,.1555]){
+    for(const cyclone of [false,true]){
+      const bag=makeBag(x+(cyclone?1:0))
+      bag.position.set(x+(cyclone?1.178:0),.173,cyclone?-5.529:-5.474)
+      layers.dust.add(bag)
+    }
+  }
+  const line=new T.Group(),drive=new T.Group(),shell=new T.Group(),support=new T.Group()
+  drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit)
+  line.add(drive,layers.header,layers.panels)
+  shell.add(layers.mainShell,layers.shortShell,layers.wall,layers.vent)
+  support.add(layers.dust,layers.air)
+  const bridge=new T.Group();bridge.add(layers.ducts,layers.utilities)
+  function decorate(logo){
+    for(const [map,w,h,x,y,z]of [[displayMap(),.264,.452,-9.78,1.456,-.9985],[logo,.87,.095,-9.11,1.231,-.9465]]){
+      const badge=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
+      badge.rotation.y=Math.PI;badge.position.set(x,y,z);layers.panels.add(badge)
+    }
+  }
+  function style(mode){
+    const process=mode==='process'
+    for(const m of switches){
+      m.material=process?cutaway[m.name]:paint[m.name]
+      m.castShadow=m.receiveShadow=!m.material.transparent
+    }
+    layers.panels.visible=!process
+    shell.visible=mode==='rendered'
+    bridge.visible=support.visible=mode!=='deploy'
+    drive.visible=true
+  }
+  return {layers,line,drive,shell,support,bridge,style,decorate}
+}

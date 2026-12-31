@@ -1,9 +1,9 @@
+import {platform} from './platform.js'
 import {modelData} from './assets.js'
 import {loadFine} from './detail4.js'
 import {pusherPhase} from './timing.js'
-import {enclosure} from './enclosure.js'
+import {loadAssembly} from './dc04.js'
 import {access} from './access.js'
-import {processAir} from './independent.js'
 import {loadJoint} from './quick.js'
 import {centre,collectionX,wallZ} from './layout.js'
 import {deployment} from './site.js'
@@ -12,7 +12,7 @@ import {panelData,finish} from './skin.js'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
-const $=s=>document.querySelector(s),S=$('#mobile-stage'),R=new T.WebGLRenderer({canvas:S.querySelector('canvas'),alpha:true,antialias:true}),W=new T.Scene(),C=new T.OrthographicCamera(-10,10,6,-6,.1,140),O=new OrbitControls(C,R.domElement),V=(...args)=>new T.Vector3(...args);
+const $=s=>document.querySelector(s),S=$('#mobile-stage'),R=new T.WebGLRenderer({canvas:S.querySelector('canvas'),alpha:true,antialias:true,stencil:true}),W=new T.Scene(),C=new T.OrthographicCamera(-10,10,6,-6,.1,140),O=new OrbitControls(C,R.domElement),V=(...args)=>new T.Vector3(...args);
 const envGen=new T.PMREMGenerator(R),env=new RoomEnvironment()
 W.environment=envGen.fromScene(env,.04).texture
 W.environmentIntensity=.345
@@ -26,36 +26,12 @@ const navy=0x253b50,steel=0x858f99,blue=0x2e6898,yellow=0xf5bd13,pale=0xd0d6db,g
 const cube=new T.BoxGeometry(),group=()=>{const g=new T.Group;W.add(g);return g},mats=new Map;
 function mesh(g,geo,c){if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,roughness:.66,metalness:.22,side:T.DoubleSide}));const m=new T.Mesh(geo,mats.get(c));m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
 function box(g,c,x,y,z,a,b,d){const m=mesh(g,cube,c);m.position.set(x,y,z);m.scale.set(a,b,d);return m}
-const internal=group(),outside=group(),area=group(),roll=new T.CylinderGeometry(.047,.047,1.8,12)
-const workingParts=new T.Group()
-internal.add(workingParts)
+let internal,assembly,feedLift,exitLift
+const outside=group(),area=group()
 const fill=new T.DirectionalLight(0xfafcff,.98)
 fill.position.set(5,7,-12);fill.visible=false;W.add(fill)
-let panels,view='orbit',station=-1,manual=false,cachedW=0,cachedH=0,busy=false
+let view='orbit',station=-1,manual=false,cachedW=0,cachedH=0,busy=false
 const phone=matchMedia('(max-width:780px)')
-function unit(x0,w,c){
- const X=x0+w/2
- box(workingParts,steel,X,.95,0,w-.03,.25,1.88)
- for(let side of [-1,1]){
-  for(let x of [x0+.07,X,x0+w-.07])box(workingParts,c,x,1.3,side*.93,.07,2.25,.07)
-  for(let y of [.27,1.1,2.34]){
-   // Clearance for the two mill outlets and the lower brush connection.
-   const rail=side<0&&y>2&&x0>-4.5?(x0<-2?2.2:2.01):y
-   box(workingParts,c,X,rail,side*.93,w,.078,.065)
-  }
-  for(let x of [x0+.07,x0+w-.07])box(workingParts,c,x,2.34,0,.08,.08,1.94)
- }
- for(let x=x0+.11;x<x0+w-.06;x+=.2){const m=mesh(workingParts,roll,pale);m.position.set(x,1.12,0);m.rotation.x=Math.PI/2}
-}
-unit(-9.97,2.76,green);unit(-7.2,2.79,0xb5954a);unit(-4.4,3.21,steel);unit(-1.18,3.2,steel)
-for(let x of [-2.55,-.12]){box(workingParts,blue,x,1.32,0,.58,2.26,1.99);for(let side of [-1,1]){box(workingParts,navy,x,1.41,side*1.004,.42,1.12,.04);box(workingParts,0xa3cbda,x,1.56,side*1.032,.31,.41,.02);box(workingParts,yellow,x,2.25,side*1.006,.58,.06,.03)}}
-for(let x of [-8.86,-8.51,-6.55,-5.05]){box(workingParts,steel,x,2.05,0,.12,.12,1.83);for(let z of [-.58,.58])box(workingParts,navy,x,1.81,z,.08,.45,.08)}
-for(let x of [-5.85])box(workingParts,0xaeb6bb,x,.56,0,1.35,.66,1.72)
-box(workingParts,yellow,1.06,1.38,0,.5,.44,1.9)
-workingParts.scale.set(.994,.912,.856)
-workingParts.position.set(-.022,.022,0)
-processAir(internal)
-for(let x of [-11.15,3.2]){box(outside,navy,x,.04,0,2,.08,1.2);box(outside,steel,x,.59,0,2,.095,1.2);for(let s of [-1,1])for(let z of [-.48,.48])box(outside,steel,x,.313,z,1.66,.06,.07).rotation.z=s*.31}
 for(let [x,z,w,d] of [[-3.972,3.951,17.8,.034],[-3.972,-centre-3.951,17.8,.034],[-12.872,-centre/2,.034,13.1],[4.928,-centre/2,.034,13.1]])box(area,navy,x,.001,z,w,.012,d)
 const accessMarks=access(T);W.add(accessMarks);accessMarks.visible=false
 const tailLine=new T.LineDashedMaterial({color:0xb1800a,dashSize:.21,gapSize:.135})
@@ -64,7 +40,7 @@ alignment.computeLineDistances();area.add(alignment)
 let cad=[],mode='deploy',ready=false,film,labels=[],sceneTime=0
 function decode(t){return Uint8Array.from(atob(t),c=>c.charCodeAt(0))}
 export async function init(onOrbit,onSelect){
- const [raw]=await Promise.all([modelData('shell'),loadJoint(),loadFine(W)])
+ const [raw,model]=await Promise.all([modelData('shell'),loadAssembly(W.environment),loadJoint(),loadFine(W)])
  cad=raw.map((gs,i)=>{const g=group();gs.forEach((enc,j)=>{
  const a=new Int16Array(decode(enc).buffer),p=new Float32Array(a.length);for(let k=0;k<p.length;k++)p[k]=a[k]*.0005;
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(panelData(p,i,j),3));geo.computeVertexNormals();
@@ -76,9 +52,14 @@ export async function init(onOrbit,onSelect){
  const img=$('#home img:last-child');await img.decode();const cn=document.createElement('canvas');cn.width=968;cn.height=106;cn.getContext('2d').drawImage(img,9,2,950,102);const logo=new T.CanvasTexture(cn);logo.colorSpace=T.SRGBColorSpace;
  logo.anisotropy=Math.min(8,R.capabilities.getMaxAnisotropy())
  for (let i=0;i<4;i++)finish(cad[i],i,logo)
- panels=enclosure(logo)
- internal.add(panels)
- film=deployment(W,cad,internal)
+ assembly=model
+ assembly.decorate(logo)
+ internal=model.line
+ W.add(model.shell,model.support,model.bridge)
+ outside.add(model.layers.lift0,model.layers.lift1)
+ film=deployment(W,cad,model)
+ feedLift=platform(model.layers.lift0,xs[0],true)
+ exitLift=platform(model.layers.lift1,xs[6],false)
 
  O.addEventListener('start',()=>{if(!busy){manual=true;onOrbit()}})
  O.addEventListener('change',paint)
@@ -88,14 +69,14 @@ export async function init(onOrbit,onSelect){
    const rect=S.getBoundingClientRect(),ray=new T.Raycaster()
    ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},C)
    const hits=[]
-   for(const root of [internal,outside,cad[0],cad[2]])root.traverseVisible(m=>{if(m.isMesh)hits.push(m)})
+   for(const root of [internal,outside,assembly.support,assembly.bridge])root.traverseVisible(m=>{if(m.isMesh)hits.push(m)})
    const hit=ray.intersectObjects(hits,false)[0]
    if(hit)onSelect(hit.point.z < -2.5?7:nearest(hit.point.x))
  })
  ready=true
 }
 
-const xs=[-11.15,-8.59,-5.82,-2.55,-.12,1.06,3.2]
+const xs=[-11.1105,-8.5905,-5.8155,-1.778,.684,1.061,3.1675]
 const nearest=x=>xs.reduce((j,v,i)=>Math.abs(x-v)<Math.abs(x-xs[j])?i:j,0)
 const tagLayer=$('#mobile-labels')
 function mark(text,x,y,z,i){
@@ -120,21 +101,16 @@ export function display(next,onSelect){
  if(deploy)cad[3].add(internal)
  else {W.add(internal);film.setArms(61)}
  internal.visible=outside.visible=fill.visible=!deploy
- panels.visible=mode!=='process'
+ assembly.style(mode)
  area.visible=grid.visible=accessMarks.visible=false
- for(const n of [0,2,4]){
-   const g=cad[n]
-   g.visible=!deploy&&n!==4
-   g.children.forEach(m=>m.visible=![2,3,4,5,6].includes(m.userData.idx))
- }
- cad[0].children[0].visible=mode==='rendered'
+ for(const n of [0,2,4])cad[n].visible=false
  labels=[];tagLayer.replaceChildren()
  if(deploy){
    mark('17.8 m',-3.97,.01,3.95);mark('13.1 m',-12.86,.01,-5.23)
    mark('40 ft · Processing',-5.19,3,.12);mark('20 ft · Collection',collectionX,3,-centre)
    mark('2.74 m',-2.76,.01,-centre/2)
  }else{
-   xs.forEach((x,i)=>mark(document.querySelectorAll('#stations button')[i].getAttribute('aria-label'),x,i===0||i===6?.75:i===5?1.8:2.48,0,i))
+   xs.forEach((x,i)=>mark(document.querySelectorAll('#stations button')[i].getAttribute('aria-label'),x,i===5?(mode==='rendered'?2.18:1.68):mode==='rendered'?3.12:i===0||i===6?.65:2.48,0,i))
  }
 }
 export function camera(name,index=-1){
@@ -158,7 +134,7 @@ const shots=[
  [25.1,.46,1.60,-6.298,43,22,17.45,9.35],
  [28,.47,1.52,-6.298,42,19,17.35,8.38],
  [30.4,-3.71,1.43,-2.73,29,22,18.92,10.26],
- [35.52,-3.52,1.23,-1.55,28,11,21.1,9.1],
+ [35.52,-3.97,1.38,-2.19,8,5,21.1,9.1],
  [37.2,-3.42,1.23,-2.18,24,12,30.35,11.05],
  [39.8,3.75,1.11,0,27,9,7.5,4.15],
  [42.12,3.36,1.12,0,35,7,6.14,3.56],
@@ -182,11 +158,11 @@ function cameraShot(t){
  C.far=fastener?50.49:close?50.84:140
  C.near=fastener?49.55:close?49.39:lines?48.87:.1
  const [,x,y,z,az,el,w,h]=armShot?
-  [0,-12.28+1.64*track+.30*zoom,1.10+.28*zoom-.021*trial,0,-49+19*zoom-7*trial,8+5*zoom+3*trial,5.08-2.79*zoom-1.01*trial,2.94-1.62*zoom-.39*trial]:
+  [0,-13.18+2.34*track+.51*zoom,1.11+.42*zoom-.083*trial,0,-54+18*zoom-7*trial,9+5*zoom+3*trial,5.16-2.65*zoom-.89*trial,3.02-1.49*zoom-.57*trial]:
   fastener?[0,1.3195,2.622,wallZ+.050,74,12,.665,.419]:close?[0,.1655,2.409,wallZ+.168-.051*phase,79-11*phase,2,.70-.124*phase,.42-.055*phase]:
   lines?[0,-3.262,.521,wallZ+.101,15+11*ease(51.7,55.55,t),13,.975,.621]:
-  bagAccess?[0,-.91,1.44,-centre-.76,177-8*ease(57.7,59.34,t),2.2,6.92,3.62]:
-  compressor?[0,-3.14,1.14,-centre+.081,-134+11*ease(55.55,57.7,t),17,2.46,2.62]:
+  bagAccess?[0,-.91,1.48,-centre-.76,176-7*ease(57.7,59.34,t),2.2,7.81,4.24]:
+  compressor?[0,-3.14,1.01,-centre+.081,-134+11*ease(55.55,57.7,t),14,3.75,3.19]:
   t>=42.04&&t<44.26?[0,mix(1.31,.04,ease(42.04,44.26,t)),1.31,-2.93,55,5.6,mix(8.35,6.21,ease(42.04,44.26,t)),mix(4.43,3.84,ease(42.04,44.26,t))]:
   l.map((v,j)=>j<6?mix(v,r[j],k):v*Math.pow(r[j]/v,k))
  const yaw=az*Math.PI/180,pitch=el*Math.PI/180
@@ -209,18 +185,21 @@ function fit(){
  if(mode==='deploy'&&!manual){cameraShot(sceneTime);busy=false;paint();return}
  C.near=.1;C.far=140
  if(mode!=='deploy'){
-   cad[0].visible=station===7||station<0&&['top','orbit'].includes(view)
-   internal.visible=outside.visible=cad[2].visible=station!==7
+   const all=station<0,dust=station===7
+   assembly.shell.visible=mode==='rendered'&&all
+   assembly.support.visible=all||dust
+   assembly.bridge.visible=all
+   internal.visible=outside.visible=!dust
  }
  const ratio=cachedW/cachedH
- const dir={operator:V(.18,.20,-1),service:V(-.18,.20,1),top:V(0,1,.016),front:V(0,.015,1),orbit:V(-.34,.62,1)}[view]||V(-.34,.62,1)
+ const dir={operator:V(-.42,.135,-1),service:V(-.18,.20,1),top:V(0,1,.016),front:V(0,.015,1),orbit:V(-.34,.62,1)}[view]||V(-.34,.62,1)
  const site=mode==='deploy'
  const dust=station===7
- const target=station>=0?(dust?V(collectionX,1.35,-centre):V(xs[station],1.2,0)):V(-3.97,1.23,site||view==='orbit'||view==='top'?-centre/2:0)
+ const target=station>=0?(dust?V(collectionX,1.35,-centre):V(xs[station],1.2,0)):V(-3.97,1.23,site||station<0&&mode==='rendered'||view==='orbit'||view==='top'?-centre/2:0)
  if(station>=0&&view!=='service')dir.set(.18,.17,-1)
- if(dust)dir.set(.22,.22,-1)
- const wide=site?23:station<0?(view==='orbit'?21.1:19.4):dust?9.7:5.3
- const high=site?19:station>=0?5.3:view==='top'?14.5:view==='orbit'?11.4:5.6
+ if(dust)dir.set(.24,.24,-1)
+ const wide=site?23:station<0?(view==='orbit'||mode==='rendered'?22.4:19.4):dust?9.7:5.3
+ const high=site?19:station>=0?5.3:view==='top'?15.8:view==='orbit'?12.6:mode==='rendered'?7.2:5.6
  const size=Math.max(wide/ratio,high)
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
@@ -237,6 +216,20 @@ function paint(){
    el.style.left=(v.x+1)*cachedW/2+'px';el.style.top=(1-v.y)*cachedH/2+'px'
    el.hidden=Math.abs(v.x)>.98||Math.abs(v.y)>.98
  }
+ if(mode!=='deploy'&&station<0){
+   const placed=[]
+   const gap=cachedW<=720?30:40
+   for(const [el] of labels){
+     if(el.hidden)continue
+     const x=parseFloat(el.style.left),y=parseFloat(el.style.top)
+     let stem=42
+     while(placed.some(([a,b])=>Math.abs(a-x)<gap&&Math.abs(b-y+stem)<gap))stem+=gap
+     el.style.setProperty('--stem',stem+'px')
+     // Keep the longer leader behind the numbered targets it crosses.
+     el.style.zIndex=String(labels.length-(stem-42)/gap)
+     placed.push([x,y-stem])
+   }
+ }
 }
 export function deploy(t){
  busy=true
@@ -246,14 +239,14 @@ export function deploy(t){
  area.visible=grid.visible=accessMarks.visible=done
  grid.material.opacity=.15
  const support=t>=57.7&&t<59.34
- fill.visible=t>=55.55&&t<59.34
+ fill.visible=t>=30.5&&t<59.34
  if(support&&cad[1].parent!==W)W.add(cad[1])
  if(!support&&cad[1].parent!==film.site)film.site.add(cad[1])
  film.seek(t)
  const airView=t>=55.55&&t<57.7
  film.site.visible=!airView&&!support
- cad[0].visible=airView
- if(airView)cad[0].children[0].visible=false
+ cad[0].visible=false
+ assembly.support.visible=airView
  resize()
  if(!manual)cameraShot(t)
  busy=false;paint()
@@ -275,9 +268,14 @@ export function processAt(progress){
  const i=Math.min(6,Math.floor(progress)),f=progress-i
  sheet.visible=mode!=='deploy'&&progress>0&&station!==7
  const x=mix(xs[i],xs[i+1]??xs[i],ease(.25,1,f))
- sheet.position.set(x,1.095-.43*(1-ease(0,.25,progress)+ease(6.25,7,progress)),0)
+ const start=feedLift(progress),end=exitLift(progress)
+ const bed=progress<1?start:progress>=6?end:1.289
+ sheet.position.set(x,bed+(progress<2.25?.025:.009),0)
+ film.trial(ease(.22,.26,progress)-ease(.41,.46,progress),ease(.26,.41,progress)-ease(.46,.54,progress))
  frame.visible=progress<2.25;layer.visible=progress<4.25
  tagLayer.hidden=station>=0
  for(let j=0;j<labels.length;j++)labels[j][0].classList.toggle('current',progress>0&&i===j)
  paint()
 }
+
+export const manualCamera=()=>manual

@@ -1,10 +1,10 @@
-import {applyHinges,dustEquipment} from './detail4.js'
+import {applyHinges} from './detail4.js'
 import {installPusher} from './infeed.js'
 import {pusherPhase} from './timing.js'
 import {wingCatches} from './catches.js'
 import {serviceKit} from './services.js'
 import {collectionX,centre,dx,dz,wallZ,sockets,outlets} from './layout.js'
-import {plumbing,flexible,brushBranch} from './hose.js'
+import {plumbing,flexible} from './hose.js'
 import * as T from 'three'
 import {ease,mix,delivery,ramp} from './lift.js'
 import {technician} from './crew.js'
@@ -135,23 +135,6 @@ function wheels(g,width,depth){
    box(g,silver,X,.139,Z,.044,.057,.055)
  }
 }
-function liftPlatform(frame,side){
- wheels(frame,.79,.47)
- box(frame,navy,0,.172,0,2,.066,1.2)
- box(frame,silver,0,.622,0,2,.072,1.2)
- for(const k of [-1,1]){
-   for(const r of [-1,1]){
-     box(frame,blue,0,.39,k*(.49+.035*r),1.68,.066,.05).rotation.z=r*.237
-   }
-   solid(frame,cyl,chrome,0,.39,k*.49,.055,.147,.055).rotation.x=pi/2
-   box(frame,yellow,0,.624,k*.604,2,.048,.012)
-   for(let j=0;j<7;j++)box(frame,night,side*(.924-j*.103),.624,k*.612,.048,.048,.009).rotation.z=.3
- }
- for(let i=-6;i<=6;i++)solid(frame,cyl,chrome,.143*i,.655,0,.042,1.124,.042).rotation.x=pi/2
- pushBar(frame,side*.981)
- batch(frame)
-}
-const night=0x1b2d43
 function pipeCart(frame){
  wheels(frame,.34,.405)
  box(frame,navy,0,.179,0,.87,.07,.94)
@@ -182,17 +165,27 @@ function travel(a,b,t){
  const u=ramp(a,b,t),f=.12
  return (u<f?u*u/(2*f):u>1-f?1-f-(1-u)*(1-u)/(2*f):u-.5*f)/(1-f)
 }
-function install(scene) {
+function install(scene,layers) {
  const crew=group(scene)
  const jobs=[]
  for(const s of [-1,1]){
-   const x=s<0?-11.15:3.2,platform=group(crew)
-   liftPlatform(platform,s)
+   const x=s<0?-11.1105:3.1675,platform=group(crew)
+   const deck=(s<0?layers.lift0:layers.lift1).clone()
+   deck.position.x=-x;platform.add(deck)
+   // Removable placement trolley lowers away from the base plate.
+   const trolley=group(platform)
+   wheels(trolley,.79,.47);pushBar(trolley,s*.981)
+   box(trolley,navy,0,.167,0,1.96,.04,1.15)
+   batch(trolley)
    const tech=technician(s<0?1:0);crew.add(tech.root);tech.root.rotation.y=-s*pi/2
    jobs.push(t=>{
      const a=35.6,b=40.53,dist=6.19*travel(a,b,t)
      platform.visible=tech.root.visible=t>=a
      platform.position.x=x+s*(6.19-dist)
+     const dock=ease(40.55,41.45,t)
+     deck.position.y=.187*(1-dock)
+     trolley.visible=t<41.45
+     trolley.scale.y=Math.max(.001,1-dock)
      const w=ease(40.77,41.28,t)-ease(43.16,43.85,t)
      const retreat=ease(43.76,45.4,t)
      const walk=ease(a,a+.34,t)-ease(b-.45,b,t)
@@ -200,7 +193,6 @@ function install(scene) {
      tech.pose(dist-.63*retreat,walk+.58*Math.sin(pi*retreat),w,t,1-ease(40.62,41.15,t))
    })
  }
- const branch=brushBranch(crew)
  for(let j=0;j<2;j++){
    const hose=flexible(crew,j)
    const x=hose.x,z=hose.z,unit=group(crew),jack=pipeCart(unit)
@@ -208,7 +200,6 @@ function install(scene) {
    const a=36.3+.27*j,b=43.68+.28*j
    jobs.push(t=>{
       unit.visible=hose.root.visible=tech.root.visible=t>=a
-      if(!j)branch(t)
       if(!unit.visible)return
       const dist=8.25*travel(a,b,t)
       const walk=ease(a,a+.35,t)-ease(b-.44,b,t)
@@ -226,28 +217,32 @@ function install(scene) {
  }
  return t=>{crew.visible=t>=37.2;if(crew.visible)for(const f of jobs)f(t)}
 }
-export function deployment(world,cad,internal){
+export function deployment(world,cad,assembly){
+ const {line:internal,layers}=assembly
  const site=group(world)
  site.name='Deployment'
  site.add(cad[1],cad[3])
  cad[3].add(internal)
- const mount=group(internal),placeArms=installPusher(mount)
- let previousPhase=-1
+ const mount=group(internal),arms=installPusher(mount,layers)
+
  function setArms(t){
     mount.visible=t>=37.16
     if(!mount.visible)return
-    const u=pusherPhase(t)
-    if(u!==previousPhase){placeArms(u);previousPhase=u}
+    arms.place(pusherPhase(t))
  }
  const overlap=plumbing(cad[1])
- cad[0].add(cad[1].getObjectByName('Fixed inboard wall · two hose inlets').clone())
+
  const links=serviceKit(site,cad,internal)
  cad[0].position.set(dx,0,dz)
- const dust=dustEquipment(cad)
- const update=[setArms,t=>{dust.visible=t>=31.4},links,wingCatches(site),overlap,delivery(site,cad[3],false),delivery(site,cad[1],true),
-   hinges(cad[3],cad[2],true),hinges(cad[1],cad[0],false),siteMarks(site),install(site)]
+ const dust=group(cad[1])
+ dust.position.set(-dx,0,-dz)
+ dust.add(layers.dust.clone(),layers.air.clone())
+ const hood=layers.vent.clone()
+ hood.position.copy(dust.position);cad[1].add(hood)
+ const update=[setArms,t=>{dust.visible=t>=30.5;hood.visible=t>=35.5},links,wingCatches(site),overlap,delivery(site,cad[3],false),delivery(site,cad[1],true),
+   hinges(cad[3],cad[2],true),hinges(cad[1],cad[0],false),siteMarks(site),install(site,layers)]
  return {
-   site, setArms,
+   site, setArms, trial:arms.trial,
    seek(t){
      for(const f of update)f(t)
      internal.visible=t>30.4

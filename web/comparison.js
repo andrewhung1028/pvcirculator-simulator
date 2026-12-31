@@ -22,7 +22,7 @@ export function modelSummary(m){
 }
 
 // The preview can be compared without becoming a fixed line for pricing or PLUS.
-export const mobilePreview={name:'2.0 Mobile',image:'/mobile-v5-poster.jpg'}
+export const mobilePreview={name:'2.0 Mobile',image:'/mobile-dc04-poster.jpg'}
 const choices=[models[0],mobilePreview,...models.slice(1)]
 const nameOf=m=>m===mobilePreview?m.name:modelName(m)
 

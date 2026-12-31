@@ -33,8 +33,8 @@ const captions=[
  [50.55,'Engage the retaining tab','The yellow tab blocks reverse rotation. Each extraction circuit has its own coupling.'],
  [51.70,'Compressed air · support to main','The green hose connects the air receiver to the main line with a separate quick coupling.'],
  [53.18,'Power + Ethernet · One plug','With power isolated, one lever locks the two modules. The green air hose stays separate.'],
- [55.55,'10 HP compressor + 300 L receiver','The compressor and proposed air receiver share the front bay of the 20 ft unit.'],
- [57.7,'20 ft · Bag access','Only the bag side opens. All line control cabinets are in the 40 ft processing unit.'],
+ [55.55,'10 HP compressor + air receiver','The compressor and receiver share the front bay. The removable exhaust hood sits above them.'],
+ [57.7,'20 ft · Bag access','Each side-outlet filter connects to its own cyclone. Four bags are accessible from the outer side.'],
  [59.34,'Check the deployed layout','Both units line up at the glass outfeed end, with a 2.74 m service aisle between them.'],
  [60.4,'Approx. 17.8 × 13.1 m open footprint','Infeed, outfeed and changeovers face the operator side. Vehicle clearance is additional.']
 ]
@@ -66,7 +66,7 @@ export function mobileTour({enter,leave}){
   function movie(){
     pause()
     show('2.0 Mobile · Deployment','<div id="mobile-cinema"></div>')
-    const stop=mountVideo($('mobile-cinema'))
+    const stop=mountVideo($('mobile-cinema'),{showOptions:true})
     dialog.addEventListener('close',stop,{once:true})
   }
   function updateMonitor(i){
@@ -190,12 +190,12 @@ export function mobileTour({enter,leave}){
     })
     rail.replaceChildren(...buttons);rail.scrollLeft=0
     model?.display(mode,select)
-    overview(!isDeploy&&['top','front'].includes(previousView)?previousView:undefined)
+    overview(next==='process'&&['top','front'].includes(previousView)?previousView:undefined)
     controls()
   }
   function seek(time){
     pause();track.time=Math.max(0,Math.min(time,track.duration))
-    if(mode==='deploy'||index>=0)overview()
+    if(index>=0||mode==='deploy'&&(view!=='orbit'||model?.manualCamera()))overview()
     else draw()
     controls()
   }
@@ -203,7 +203,7 @@ export function mobileTour({enter,leave}){
     if(!model)return
     if(playing)return pause()
     if(track.time>=track.duration)track.time=0
-    if(mode==='deploy'||index>=0)overview()
+    if(index>=0||mode==='deploy'&&(view!=='orbit'||model?.manualCamera()))overview()
     playing=true;controls()
   }
   function tick(dt){

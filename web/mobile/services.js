@@ -1,7 +1,5 @@
-import {receiver} from './receiver.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {compressor} from './compressor.js'
 import {dx,dz,wallZ,centre} from './layout.js'
 import {mix,ease} from './lift.js'
 const V=(...a)=>new T.Vector3(...a)
@@ -31,22 +29,6 @@ function label(g,str,x,y,z,w,h){
  const tex=new T.CanvasTexture(el);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=6
  const tag=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}))
  tag.position.set(x,y,z);g.add(tag)
-}
-function cabinet(internal){
- const g=group(internal,'PV Circulator · integrated controls')
- // Built into the processing bed. All line controls are integrated in the main unit.
- for(const x of [-3.72,-2.83]){
-   block(g,navy,x,.535,0,.873,.526,1.701,.02)
-   for(const s of [-1]){
-     const door=group(g,'Integrated panel')
-     door.position.set(x,.532,.851*s);door.rotation.y=s>0?0:pi
-     block(door,light,0,0,.006,.842,.496,.018,.007)
-     block(door,navy,.349,.018,.028,.022,.13,.022,.005)
-     for(let j=0;j<5;j++)block(door,metal,-.264,-.147+j*.016,.018,.193,.008,.008)
-     block(door,navy,-.20,.103,.019,.26,.046,.008)
-     for(let j=0;j<3;j++)round(door,[green,gold,navy][j],.12+.051*j,.098,.023,.012,.014)
-   }
- }
 }
 // Rectangular modular coupling. Two isolated inserts, a common latch, and
 // separate strain reliefs for the two leads. Layout is illustrative only.
@@ -166,29 +148,6 @@ function connections(root,dust,machine){
  return t=>{tray.visible=t>=51.7;if(tray.visible)jobs.forEach(job=>job(t))}
 }
 export function serviceKit(root,cad,internal){
- cabinet(internal)
- const kit=new T.Group(),comp=compressor(),tank=receiver(T)
- const localZ=8.3-5.438 // reference for the original local take-off dimensions
- kit.name='20 ft · Air supply'
- kit.add(comp,tank)
- comp.position.set(-3.262-dx,.173,-5.898-localZ)
- tank.position.set(-3.080-dx,.173,-4.928-localZ)
- // Show the air circuit upstream of the support wall. Actual take-off
- // coordinates and required filtration depend on the chosen hardware.
- const rel=(x,y,z)=>V(x-dx,y,z-localZ)
- line(kit,green,[rel(-3.262,.953,-5.398),rel(-3.262,.953,-5.34),
-    rel(-3.20,.883,-5.313),rel(-3.10,.72,-5.296),rel(-3.08,.688,-5.256),rel(-3.08,.688,-5.224)],.014)
- line(kit,green,[rel(-3.08,1.728,-4.632),rel(-3.08,1.728,-4.546),rel(-3.135,1.688,-4.49),
-    rel(-3.43,1.554,-4.469),rel(X-.232,1.43,-4.459),rel(X-.232,.741,-4.459),
-    rel(X-.232,.614,-4.402),V(X-.232-dx,.588,wallZ-dz)],.014)
- // Interior wall outlet and pipe clips shown in cutaway.
- const u=X-.232-dx,wall=wallZ-dz
- block(kit,metal,u,.588,wall-.065,.166,.19,.012,.006)
- round(kit,brass,u,.588,wall-.089,.028,.061,8)
- for(const yy of [.822,1.34]){
-   block(kit,metal,u,yy,wall-.139,.019,.038,.162,.002)
-   piece(kit,new T.CylinderGeometry(.019,.019,.026,24),metal,u,yy,-4.459-localZ)
- }
- cad[1].add(kit);cad[0].add(kit.clone())
+ // The TS-10, receiver and control panels belong to the DC04 assembly.
  return connections(root,cad[1],internal)
 }

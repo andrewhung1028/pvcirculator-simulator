@@ -52,7 +52,7 @@ function clamps(trim){
 
 // Fine circumferential brushing fades into satin at a distance through
 // mip filtering. The lower part of the jacket sees less overhead light.
-function brushed(){
+export function brushed(){
   const w=128,h=2048,bytes=new Uint8Array(w*h*4)
   let seed=1923
   const noise=()=>((seed=seed*16807%2147483647)/2147483647-.5)
@@ -77,7 +77,7 @@ function brushed(){
 
 // Surface relief in red, local roughness in green. Filtering the two together
 // keeps the solid paint colour and prevents sparkling at whole-line scale.
-function powderCoat(){
+export function powderCoat(){
   const n=512,bytes=new Uint8Array(n*n*4),noise=new Float32Array(n*n)
   let seed=311
   for(let i=0;i<noise.length;i++)noise[i]=(seed=seed*16807%2147483647)/2147483647-.5
@@ -100,7 +100,7 @@ function powderCoat(){
   return map
 }
 
-function coat(surface,material,grain){
+export function coat(surface,material,grain){
   const {position}=surface.attributes
   const uv=new T.BufferAttribute(new Float32Array(position.count*2),2)
   for(let j=0;j<position.count;j++){

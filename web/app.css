@@ -981,7 +981,7 @@ dialog:has(#model-comparison){max-width:min(1120px,95vw)}
 #mobile-stage canvas{display:block;cursor:grab}
 #mobile-stage canvas:active{cursor:grabbing}
 #mobile-labels{pointer-events:none}
-#mobile-labels .pin{transform:translate(-50%,calc(-50% - 42px))}
+#mobile-labels .pin{transform:translate(-50%,calc(-50% - var(--stem,42px)))}
 #mobile-labels>span,#mobile-busy{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:white;border-radius:7px;box-shadow:var(--shade);font-size:13px;font-weight:750;padding:6px 12px}
 #mobile-busy{top:50%;left:50%}
 .mobile-tour :is(#stage,#pins,#loading,#component-load,#exchange){visibility:hidden}
