@@ -1,7 +1,8 @@
 import {inletJob} from './infeed.js'
 import {changeover,motion} from './changeover.js'
 import {barrelX,separator} from './separation.js'
-import {railPose,sampleTime,separationTimes,outfeedPose,glassPitch} from './sequence.js'
+import {railPose,sampleTime,separationTimes,outfeedPose,glassPitch,glassThickness} from './sequence.js'
+import {bindMills,millingPoses} from './milling.js'
 import {stackHeight} from './recovery.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
@@ -11,40 +12,132 @@ import {receivers} from './receivers.js'
 import {materialFor} from './recovered.js'
 import {studioReflection,contactPass} from './lighting.js'
 import {finish} from './finish.js'
-import {enclosures30,handling30,exteriorFrame} from './line30.js'
-import {projectX,available,stops,panelTimes,palletView,palletLift,palletSize} from './process.js'
+import {enclosures30,processSurfaces} from './line30.js'
+import {route30,replacedSurface,stockShift,deckShift} from './route30.js'
+import {createIntake30} from './intake30.js'
+import {createJunction30} from './junction30.js'
+import {createBrush30} from './brush30.js'
+import {extrusionMaterial} from './processStyle.js'
+import {componentSurfaces} from './components30.js'
+import {createMachines30} from './machines30.js'
+import {createFrame30} from './frame30.js'
+import {projectX,available,stopsFor,panelTimes,palletView,palletLift,palletSize} from './process.js'
 
-// Raise the sampling rate for stills without reallocating on each animation tick.
-export function resolution(w,h,dpr,still,maxSide,process=false){
-  if(process){
-    const small=w<720, pixels=small?(still?4200000:2800000):(still?13200000:8400000)
-    const width=small?(still?1600:1120):(still?5120:3840)
-    return Math.min(still?4:3,Math.max(dpr,width/w,still?2.4:2),Math.sqrt(pixels/(w*h)),maxSide/Math.max(w,h))
+// Supersample narrow edges in addition to WebGL MSAA. Reserve the highest
+// budget for detail inspection and constrain both axes in phone landscape.
+export function resolution(w,h,dpr,still,maxSide,process=false,detail=false){
+  const small=w<720||w<1024&&h<480
+  const close=process&&detail
+  let pixels,width
+  if(small){
+    pixels=still?4200000:2800000
+    width=still?1680:1320
+  }else if(close){
+    pixels=still?16000000:10500000
+    width=still?5760:4320
+  }else if(process){
+    pixels=still?13200000:8400000
+    width=still?5120:3840
+  }else{
+    pixels=still?9200000:6000000
+    width=still?3840:3072
   }
-  const phone=w<720
-  const budget=still?(phone?3500000:9200000):4500000
-  const target=still?Math.min(phone?3.2:4,Math.max(dpr,2.35,3840/w)):Math.min(2.35,Math.max(dpr,1.6))
-  return Math.min(target,Math.sqrt(budget/(w*h)),maxSide/Math.max(w,h))
+  const target=Math.max(dpr,width/w,still?2.4:2)
+  return Math.min(still?4.5:3.5,target,Math.sqrt(pixels/(w*h)),maxSide/Math.max(w,h))
+}
+
+// Back off extra samples only after sustained slow playback. Leave short
+// camera transitions alone and always restore full detail when paused.
+export function playbackScale(){
+  let slow=0,fast=0,level=0
+  return (dt,playing)=>{
+    slow=playing&&dt>.042?slow+1:0
+    fast=playing&&dt<.021?fast+1:0
+    if(slow>=18&&level<2){level++;slow=0}
+    if(fast>=150&&level>0){level--;fast=0}
+    return playing?1-level*.15:1
+  }
+}
+
+// Keep the depth range proportional to viewing distance. A fixed 40 mm
+// near plane loses millimetre-scale depth precision on a whole-line view.
+export function depthRange(distance){
+  return {near:Math.max(.002,distance/40),far:Math.max(96,distance+90)}
+}
+
+const detailLimit=24
+// The camera can straddle a module seam or pan away from its orbit pivot.
+// Compute the visible span at the orbit depth in the selected line layout.
+export function detailBays(plan,cx,halfWidth){
+  const result=new Set()
+  let start=-Infinity
+  for(const [key,end] of [['intake',-5.22],['box',-2.46],['frame',.64],['bed1',3.805],['bed2',6.97],['exit',Infinity]]){
+    const x=projectX(end,plan)
+    if(x-start>1e-6&&cx+halfWidth>=start&&cx-halfWidth<=x)result.add(key)
+    start=x
+  }
+  return result
+}
+// Size the first close-up from the actual instance, not the bounds of all
+// copies. For fused surfaces and subsequent clicks, keep the exact hit.
+export function componentFocus({object,instanceId,point,faceIndex},previousZoom=0,previousPart){
+  const matrix=new T.Matrix4()
+  const worldMatrix=()=>{
+    object.updateWorldMatrix(true,false)
+    if(instanceId===undefined)return object.matrixWorld
+    object.getMatrixAt(instanceId,matrix)
+    return matrix.premultiply(object.matrixWorld)
+  }
+  const geometry=object.geometry
+  const part=geometry.userData.partBounds?.(faceIndex)?.clone()??null
+  if(!part&&!geometry.boundingBox)geometry.computeBoundingBox()
+  const bounds=part??geometry.boundingBox,world=worldMatrix()
+  // One merged display mesh may contain many independently selectable parts.
+  // Compare local bounds, even if the provider reuses its temporary Box3.
+  if(previousPart!==undefined&&previousPart!==part&&!(part&&previousPart?.equals(part)))previousZoom=0
+  const span=bounds.getSize(new T.Vector3()).multiply(new T.Vector3().setFromMatrixScale(world)).length()
+  const identifiable=part&&span<=1
+  const exact=(!identifiable&&span>.4)||previousZoom>0
+  const fitted=T.MathUtils.clamp(.44/span,identifiable ? .44 : 1.5,10)
+  const zoom=Math.min(detailLimit,Math.max(fitted,previousZoom*1.6))
+  const local=exact?point.clone().applyMatrix4(world.clone().invert()):bounds.getCenter(new T.Vector3())
+  return {point:exact?point:local.clone().applyMatrix4(world),zoom,part,follow(target){
+    for(let node=object;node;node=node.parent)if(!node.visible)return false
+    if(!object.layers.isEnabled(0))return false
+    if(instanceId!==undefined&&instanceId>=object.count)return false
+    target.copy(local).applyMatrix4(worldMatrix())
+    return true
+  }}
 }
 
 export async function createScene(container,pins,onMaterial){
   const data = await fetch('/line.gz')
   if(!data.ok)throw Error('surface unavailable')
   const bytes = data.body.pipeThrough(new DecompressionStream('gzip'))
-  return buildPresentation(container,pins,await new Response(bytes).json(),onMaterial)
+  const payload=await new Response(bytes).json()
+  // A 2.2-only visit should not pay the network or memory cost of 3.0.
+  payload.push(async()=>{
+    const response=await fetch('/components.gz')
+    if(!response.ok)throw Error('component surfaces unavailable')
+    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  })
+  return buildPresentation(container,pins,payload,onMaterial)
 }
-// One self-contained viewer. Only the approved, fused colour surface and
-// normalized display keyframes are available here. No engineering loader.
-export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys],onMaterial){
+// The viewer uses display meshes and normalized motion data only.
+export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys,source30],onMaterial){
   const V=(...a)=>new T.Vector3(...a),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const stage=new T.Scene(),camera=new T.PerspectiveCamera(19,1,.05,360);
   const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
+  const gl=render.getContext()
+  const maxSide=Math.min(render.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+    ...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
+  const scaleForPlayback=playbackScale()
   const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(render)
   const environment=pmrem.fromScene(studio,.04).texture
   const reflection=studioReflection(pmrem)
   const shadeContacts=contactPass(render,stage,camera)
   studio.dispose();pmrem.dispose()
-  render.toneMapping=T.NeutralToneMapping;
+  render.toneMapping=T.ACESFilmicToneMapping;
   render.setClearColor(0,0);
   const canvas=render.domElement;
   container.append(canvas);
@@ -57,10 +150,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     renderLights.add(light)
     if(intensity>2)shadowKey(light)
   }
-  processLights.add(new T.HemisphereLight(0xfffcf8,0x99aabd,.94));
-  for(const [x,y,z,c,intensity] of [[-6,12,9,0xfffaf5,2.09],[7,7,-9,0xe2edff,1.22]]){
+  processLights.add(new T.HemisphereLight(0xeaf6ff,0x798b84,2.7));
+  for(const [x,y,z,c,intensity] of [[4,15,10,0xfffaf2,3.7],[-8,9,-9,0xe4f6ff,1.5]]){
     const light=new T.DirectionalLight(c,intensity);light.position.set(x,y,z);processLights.add(light);
-    if(intensity>2)shadowKey(light,.016,-.00025)
   }
   function shadowKey(light,normalBias=.009,bias=-.00012){
     render.shadowMap.enabled=true
@@ -84,10 +176,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const palette=colors.map(c=>new T.Color(c)),moving=[];
   const layers=Array.from({length:4},(_,i)=>{
     const group=new T.Group();line.add(group);
-    const material=new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true,vertexColors:true,
-      metalness:.36,roughness:.44,transparent:i===1,depthWrite:i!==1,opacity:i===1?.25:1});
-    if(i===1)Object.assign(material,{stencilWrite:true,stencilRef:1,stencilFunc:T.NotEqualStencilFunc,stencilZPass:T.ReplaceStencilOp});
-    material.forceSinglePass=true;
+    const surface=new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true,vertexColors:true,
+      metalness:.24,roughness:.58})
+    const material=i===1?extrusionMaterial(surface):surface
     return {group,material};
   });
   function shadow(x,z,w,d,parent=line){
@@ -135,6 +226,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       return {t,rot,pos:pivot.clone().applyQuaternion(rot).add(V(x,y,z).divideScalar(grid))};
     })]);
   }
+  const moveMills=bindMills(geometry)
   const solid=new T.BoxGeometry(),paints=new Map();
   function part(parent,color,x,y,z,w,h,d){
     if(!paints.has(color))paints.set(color,new T.MeshStandardMaterial({color,roughness:.46,metalness:.22}));
@@ -175,18 +267,26 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     return a.t+(y-a.pos.y)/(b.pos.y-a.pos.y)
   }
   function animate(state){
-    const times=panelTimes(state).map(sampleTime),feed=palletView(state)
+    const clock=panelTimes(state),times=clock.map(sampleTime),feed=palletView(state)
+    const route=modern?route30(state,clock,feed):null
+    const mills=millingPoses(state,clock,track,frames,grid)
     const job=inletJob(state)
     const staging=job?.stage==='loading'||job?.stage==='ready'
     const returning=job?.stage==='pickup'
     const removed=job?.stage==='returned'
-    const lift=palletLift(feed),atFeed=feed.time*frames
+    const lift=modern?route.intake.lift:palletLift(feed)
+    const atFeed=modern?Math.min(24,feed.time*frames):feed.time*frames
     const palletFrame=job?.frame??atFeed
     placeAGV(agv,vehicleKeys,grid,palletFrame)
+    if(modern&&agv.chassis.visible)agv.chassis.position.x+=stockShift
     const stockAt=sample(palletFrame)
     const stacked=staging?job.size:feed.size-feed.index
     const offset=(palletSize-stacked)*.04
     stock.position.set(stockAt(7),stockAt(8),stockAt(9)).divideScalar(grid)
+    // The S02 review can vary sheet length around a fixed leading edge.
+    const stockLength=route?.intake.length??1.63
+    stock.scale.x=stockLength/1.63
+    if(modern)stock.position.x+=stockShift+(1.63-stockLength)/2
     stock.position.y+=lift-offset
     stockShade.position.set(stock.position.x,0,stock.position.z)
     stockShade.visible=!removed
@@ -199,16 +299,18 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const receiving=liftTime(height)
     // Match each animated component to the sheet nearest its work interval.
     // The carrier, lift table and scissor assembly always follow S01.
-    const pick=sample(Math.min(frames,atFeed))
-    handle30(modern,current,atFeed,pick(0)/grid,pick(1)/grid+.022+lift-offset)
+    updateIntake?.(modern,route?.intake,state.inspectLift||cam.view==='lift'||cam.view==='screw')
+    updateJunction(modern&&!details&&current==='Premium',route?.junction)
+    updateFrame?.(modern,route?.removal)
     for(const [obj,keys] of moving){
       const id=obj.userData.surfaceIndex
-      if(modern&&(id===2||id===4)){obj.visible=false;continue}
+      if(modern&&replacedSurface(id,current)){obj.visible=false;continue}
       const inlet=id<=5||id>=133&&id<=136
       const middle=(keys[1].t+keys.at(-2).t)/2
       let at=inlet?atFeed:times.reduce((best,t)=>Math.abs(t*frames-middle)<Math.abs(best-middle)?t*frames:best,times[0]*frames)
       if(id===5&&removed){obj.visible=false;continue}
       if(id===5&&(staging||returning))at=palletFrame
+      if(modern&&id>=22&&id<=39)at=route.junction?.frame??96
       if(id===132||id>=137&&id<=143)at=receiving
       let i=0
       while(i+1<keys.length&&keys[i+1].t<=at)i++
@@ -219,6 +321,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       if(b?.pos){
         const u=(at-a.t)/(b.t-a.t)
         obj.position.lerp(b.pos,u);obj.quaternion.slerp(b.rot,u)
+      }
+      if(modern&&inlet)obj.position.x+=id===5?stockShift:deckShift
+      if(modern&&id>=22&&id<=39){
+        obj.position.x+=id===22||id>=35?route.junction?.headDX??-.30:route.junction?.baseDX??-.52
       }
       if(id===132)deck=obj.position.y
       if(id===3||id===5)obj.position.y+=lift
@@ -233,21 +339,39 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       }
       if(current!=='Premium')obj.position.x=projectX(obj.position.x,current)
     }
+    moveMills(mills,clock,state.count,projectX(0,current))
+    if(machines){
+      machines(modern,current,route,mills)
+      // Keep the calibrated keyframes as drivers, without drawing a
+      // second set of machines over the independent component meshes.
+      geometry[0].obj.visible=geometry[1].obj.visible=!modern
+      if(modern)for(const {obj} of geometry){
+        const i=obj.userData.surfaceIndex
+        if(i>=22&&i<=131)obj.visible=false
+      }
+    }
     // Display the replacement stack without inserting it into the live queue.
     if(staging)times.push(palletFrame/frames)
     while(sheets.length<times.length)sheets.push(sheet())
     sheets.forEach((s,i)=>{
       s.panel.visible=i<times.length&&!feed.idle&&times[i]<7
-      if(s.panel.visible)moveSheet(s,times[i],i===times.length-1&&times[i]<.7?lift-offset:0,stackHeight(state.frameSets,state.frameLeveled)/1000,incoming)
+      if(s.panel.visible)moveSheet(s,times[i],i===times.length-1&&times[i]<.7?lift-offset:0,stackHeight(state.frameSets,state.frameLeveled)/1000,incoming,mills[Math.floor(times[i])],route)
     })
+    const lastMill=current==='Economic'?4:5
+    const glass=times.findIndex(t=>Math.floor(t)===lastMill||Math.floor(t)===6)
+    clean(modern,current,glass<0?-100:sheets[glass].panel.position.x,times[glass])
     return swap(state,deck,sheetCount)
   }
-  function moveSheet({panel,frame,box,rails,back,cells,glass},time,yOffset,cartHeight,incoming){
+  function moveSheet({panel,frame,box,rails,back,cells,glass},time,yOffset,cartHeight,incoming,mill,route){
     const at=time*frames,val=sample(at)
+    panel.rotation.z=0
     glass.userData.outlet=time>=6?6:undefined
     panel.position.set(val(0),val(1),val(2)).divideScalar(grid)
+    if(mill)panel.position.x=mill.x
     panel.position.y+=yOffset-(at>=300?incoming*glassPitch:0)
-    glass.scale.y=T.MathUtils.lerp(.008,glassPitch,T.MathUtils.smoothstep(at,276,288))
+    glass.scale.y=route?glassThickness:T.MathUtils.lerp(.008,glassPitch,T.MathUtils.smoothstep(at,276,288))
+    cells.scale.y=route ? .014-glassThickness : .005
+    cells.position.y=route?(glassThickness+.014)/2:.011
     glass.position.y=glass.scale.y/2
     const loose=track[Math.floor(at)].length>10
     box.visible=current==='Premium'&&(val(3)<100||loose)
@@ -255,25 +379,58 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       box.position.set(val(10),val(11),val(12)).divideScalar(grid).sub(panel.position)
       box.position.y+=.036
     }else box.position.set(.50,.046,0)
-    if(current!=='Premium'){
-      panel.position.x=projectX(panel.position.x,current)
-      if(time>=1&&time<2)panel.position.x=T.MathUtils.lerp(track[frames][0]/grid,projectX(track[3*frames][0]/grid,current),T.MathUtils.smoothstep(time,1.65,2))
-    }
-    // The head returns before the junction box drops into its own bag.
-    if(current==='Premium'&&at>=127&&at<144){
+    const outside=route&&time<2?route.intake.length:1.63
+    // On 3.0, leave the lower inner faces of all four aluminum sections
+    // exposed to the blades. Do not let laminate extend through the frame.
+    const core=route?outside-.05:1.61
+    glass.scale.x=route?core:1.62
+    glass.scale.z=route ? .955 : .98
+    if(route){
+      const offset=projectX(0,current)
+      if(time>=.5)panel.position.z=-.11
+      if(time<=.5)panel.position.x+=stockShift+(1.63-outside)/2
+      else if(time<2){
+        const {x,y,tilt}=route.intake
+        panel.position.set(x,y,-.11)
+        panel.rotation.z=tilt
+      }else if(time<3){
+        const {x,y,box:load}=route.junction
+        panel.position.set(x,y,-.11)
+        box.visible=!!load
+        if(load)box.position.copy(load).sub(panel.position)
+      }else if(time<4)panel.position.set(route.removal.x+offset,route.removal.y,-.11)
+      else panel.position.x=mill?mill.x+offset:projectX(panel.position.x,current)
+    }else if(at>=127&&at<144){
+      // The 2.2 head drops the box straight into its bag.
       box.visible=true
       const drop=T.MathUtils.smoothstep(at,138,144)
       box.position.set(-310/grid+.23*drop,87/grid+.036-drop*drop*1.02,.04+.1*drop).sub(panel.position)
     }
     frame.visible=at<192
     rails.forEach((obj,i)=>{
+      if(i>=2)obj.scale.x=outside
+      if(route&&time<3){
+        obj.rotation.y=0
+        obj.position.set(i<2?(i?1:-1)*(outside/2-.012):0,.02,i<2?0:(i===2?.488:-.488))
+        return
+      }
+      if(route&&time>=3&&time<4){
+        const rail=route.removal.rails[i]
+        obj.rotation.y=rail.yaw
+        obj.position.set(rail.x+projectX(0,current),rail.y,rail.z).sub(panel.position)
+        return
+      }
       const pose=railPose(i,at,cartHeight)
       obj.rotation.y=pose.yaw
       obj.position.set(pose.x,at<159?.02:pose.y-panel.position.y,pose.z)
       if(at>=159)obj.position.x+=projectX(-.45,current)-panel.position.x
     })
     for(const [obj,j] of [[back,5],[cells,6]]){
-      const cut=current==='Economic'&&j===6?0:val(j)/100;obj.visible=cut<1;obj.scale.x=1.61*(1-cut);obj.position.x=-.805*cut;
+      const cut=mill&&(j===Math.floor(time)+1||current==='Economic')?mill.cut:val(j)/100
+      obj.visible=cut<1
+      obj.scale.x=core*(1-cut)
+      obj.scale.z=route ? .955 : .978
+      obj.position.x=-core/2*cut
     }
   }
   // The optional unit is a footprint mock-up. It contains no internal components.
@@ -289,7 +446,38 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   shadow(0,0,6.3,2.6,option)
   const exterior=finish(layers[3].group,surfaces,geometry,layers[2].group)
   const cover30=enclosures30(layers[3].group,exterior.paint,part)
-  const handle30=handling30(line,part)
+  let updateIntake,updateFrame,machines,details,loading=false,loadFailed=false
+  const updateJunction=createJunction30(line,part)
+  const frameBay=new T.Group()
+  line.add(frameBay)
+  const clean=createBrush30(line,part)
+  function install(buffer){
+    const surfaces=buffer&&componentSurfaces(buffer)
+    const groups=surfaces?.groups
+    updateIntake=createIntake30(line,part,groups?.intake)
+    updateFrame=createFrame30(frameBay,part,groups?.frame)
+    if(groups)machines=createMachines30(line,part,groups,geometry)
+    details=surfaces
+  }
+  const streamed=typeof source30==='function'
+  if(!streamed)install(source30)
+  const status=document.getElementById('component-load')
+  async function loadComponents(){
+    if(loading||details)return
+    loading=true
+    loadFailed=false
+    dirty=true
+    try{
+      install(await source30())
+    }catch(error){
+      loadFailed=true
+      console.warn('Could not load 3.0 components',error)
+    }finally{
+      loading=false
+      dirty=true
+    }
+  }
+  if(streamed&&status)status.querySelector('button').onclick=loadComponents
   const arrangeBags=receivers(line)
   const swap=changeover(line,geometry[0].obj,arrangeBags.groups,part,shadow)
   // Identify the two different streams in the shared Mill II close-up.
@@ -304,20 +492,26 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     container.append(tag)
     return [{tag,group}]
   })
-  const showEnds=exteriorFrame(geometry[0].obj)
+  const chooseSurfaces=processSurfaces(geometry[0],geometry[1])
+  let showEnds
   const filter=separator(layers[2].group)
   let current='Premium',modern
   function configure(plan,version){
     if(plan===current&&modern===(version==='3.0'))return
     modern=version==='3.0'
+    if(modern&&streamed&&!loadFailed)loadComponents()
     current=plan
     exterior.select(modern,plan)
     cover30(modern,plan)
     arrangeBags(plan)
+    if(modern&&plan==='Premium')arrangeBags.groups[0].position.x=-4.49
+    showEnds=chooseSurfaces(modern,plan)
     const collectorOffset=projectX(0,plan)
+    frameBay.position.x=collectorOffset
     // Collapse the omitted equipment bays in the fused exterior and shift
     // the remaining batches together. No manufacturing dimensions are inferred.
     for(const {obj,pivot,pos,fixed,collector} of geometry){
+      if(obj.userData.surfaceIndex<2)continue
       const p=obj.geometry.attributes.position
       if(fixed){
         for(let n=0;n<pos.length;n+=3)p.array[n]=collector?pos[n]+collectorOffset:projectX(pos[n]+pivot.x,plan)-pivot.x
@@ -339,10 +533,53 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const pointers=new Map()
   const base={yaw:-.29,pitch:.395,zoom:1,panX:0,panY:0,view:'orbit',detail:false,dx:0,dy:0,dz:0,flowPaused:matchMedia('(prefers-reduced-motion: reduce)').matches}
   const cam={...base}
-  let pickTimer,hoverTimer
+  let pickTimer,hoverTimer,selection
+  const isolate=document.createElement('button')
+  isolate.type='button'
+  isolate.className='isolate-part'
+  isolate.hidden=true
+  container.append(isolate)
+  isolate.onclick=()=>{
+    if(!selection)return
+    selection.isolated=!selection.isolated
+    dirty=true
+  }
+  // Draw just the chosen component with its existing buffers and current
+  // joint transform. A shared mill mesh must not affect the other mill.
+  const picked=new T.Mesh()
+  picked.matrixAutoUpdate=picked.frustumCulled=picked.visible=false
+  const instance=new T.Matrix4(),tint=new T.MeshStandardMaterial({metalness:.36,roughness:.39})
+  stage.add(picked)
+  function renderComponent({object,instanceId,range}){
+    picked.geometry=object.geometry
+    picked.material=object.material
+    picked.matrix.copy(object.matrixWorld)
+    if(instanceId!==undefined){
+      object.getMatrixAt(instanceId,instance)
+      picked.matrix.multiply(instance)
+      if(object.instanceColor){
+        object.getColorAt(instanceId,tint.color)
+        picked.material=tint
+      }
+    }
+    picked.matrixWorldNeedsUpdate=true
+    const {start,count}=picked.geometry.drawRange
+    if(range){
+      const r=range()
+      picked.geometry.setDrawRange(r.start,r.count)
+    }
+    line.visible=false
+    picked.visible=true
+    try{render.render(stage,camera)}finally{
+      picked.geometry.setDrawRange(start,count)
+      picked.visible=false
+      line.visible=true
+    }
+  }
   let dirty=true,tween=true,dist=0,stageW=0,stageH=0
   function view(name='orbit',shell=false,focus=-1,measuring=false){
     cancelPick()
+    selection=null
     let yaw=-.29,pitch=.395
     if(name==='top'){yaw=0;pitch=Math.PI/2-.001}
     if(name==='front'){yaw=0;pitch=.125}
@@ -365,19 +602,26 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   view()
   let processMode=false,previewTime=0
-  function zoom(factor){cam.zoom=clamp(cam.zoom*factor,.38,processMode?12:6);dirty=true}
+  function zoom(factor){cam.zoom=clamp(cam.zoom*factor,cam.detail?.15:.38,processMode?(cam.detail?detailLimit:12):6);dirty=true}
   // Only the nearest visible solid can be picked. The transparent frame
   // remains see-through, just as it is for Process detail inspection.
   function surfaceAt(e){
-    const r=canvas.getBoundingClientRect(),ray=new T.Raycaster(),targets=[]
+    const r=canvas.getBoundingClientRect(),ray=new T.Raycaster(),targets=[],profiles=[]
     ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera)
+    const slope=ray.ray.direction.dot(camera.getWorldDirection(V()))
+    ray.near=camera.near/slope
+    ray.far=camera.far/slope
     line.traverseVisible(mesh=>{
-      if(mesh.isMesh&&!mesh.material.transparent&&mesh.layers.test(camera.layers))targets.push(mesh)
+      if(!mesh.isMesh||!mesh.layers.test(camera.layers))return
+      if(!mesh.material.transparent)targets.push(mesh)
+      else if(mesh.material.userData.extrusion)profiles.push(mesh)
     })
-    return ray.intersectObjects(targets,false)[0]
+    const solid=()=>ray.intersectObjects(targets,false)[0]
+    const profile=()=>ray.intersectObjects(profiles,false)[0]
+    return processMode&&e.shiftKey?profile()??solid():solid()??(processMode?profile():null)
   }
   function outletAt(e){
-    if(!onMaterial||document.body.classList.contains('following'))return
+    if(selection?.isolated||!onMaterial||document.body.classList.contains('following'))return
     let obj=surfaceAt(e)?.object
     while(obj){
       if(obj.userData.outlet!=null)return obj.userData.outlet
@@ -387,10 +631,18 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   function inspect(e){
     cancelPick()
     if(!processMode||document.body.classList.contains('following'))return
+    if(selection?.isolated){zoom(1.6);return}
     const hit=surfaceAt(e)
     if(!hit)return
-    const {x:dx,y:dy,z:dz}=hit.point
-    Object.assign(cam,{detail:true,dx,dy,dz,panX:0,panY:0,zoom:cam.detail?Math.min(6,cam.zoom*1.5):1,yaw,pitch})
+    // Thin adjoining faces can alternate under the pointer as the camera
+    // moves closer. Keep zooming if a second hit is still on the same spot.
+    const same=cam.detail&&selection&&(selection.object===hit.object&&selection.instanceId===hit.instanceId||
+      hit.point.distanceTo(V(cam.dx,cam.dy,cam.dz))<.02*Math.min(projection.w,projection.h))
+    const focus=componentFocus(hit,same?cam.zoom:0,selection?.part)
+    const range=hit.object.geometry.userData.partRange?.(hit.faceIndex)
+    selection={object:hit.object,instanceId:hit.instanceId,part:focus.part,follow:focus.follow,range}
+    const {x:dx,y:dy,z:dz}=focus.point
+    Object.assign(cam,{detail:true,dx,dy,dz,panX:0,panY:0,zoom:focus.zoom,yaw,pitch})
     dirty=true
   }
   canvas.ondblclick=e=>{if(!e.sourceCapabilities?.firesTouchEvents)inspect(e)}
@@ -443,7 +695,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }else{
       cam.yaw-=(e.x-last.x)*.007
       cam.pitch=clamp(cam.pitch+(e.y-last.y)*.006,.04,1.569)
-      if(!['bags','filter','receiver'].includes(cam.view))cam.view='custom'
+      if(!['bags','filter','receiver','lift','screw','clamp','contact','blade'].includes(cam.view))cam.view='custom'
     }
     dirty=true
   })
@@ -467,14 +719,25 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     renderLights.visible=layers[3].group.visible=shell
     layers[2].group.visible=!shell
     stage.environment=shell?reflection:environment
-    stage.environmentIntensity=shell?.81:.43
+    stage.environmentIntensity=shell?.81:.095
     stage.background=shell?white:null
-    render.toneMapping=shell?T.ACESFilmicToneMapping:T.NeutralToneMapping
-    for(const {material} of layers){
-      material.metalness=shell?.24:.36
-      material.roughness=shell?.58:.44
-    }
     configure(plan,state.version)
+    // Never show the previous 2.2 mechanism under a 3.0 Process label,
+    // including on a slow connection or if the component download fails.
+    const pending=streamed&&modern&&!shell&&!details
+    if(status)status.hidden=!pending
+    canvas.hidden=pending
+    if(pending){
+      if(status){
+        status.querySelector('span').textContent=loadFailed?'3.0 components unavailable.':'Loading 3.0 components…'
+        status.querySelector('button').hidden=!loadFailed
+      }
+      isolate.hidden=true
+      for(const pin of pins)pin.hidden=true
+      for(const {tag} of bagLabels)tag.hidden=true
+      dirty=tween=false
+      return
+    }
     layers[1].group.visible=!(modern&&shell)
     showEnds(modern&&shell)
     const mobile=innerWidth<720 && h>w*.6,close=focus!==-1
@@ -488,6 +751,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       factory??=createFactory(container,stage,line,option)
     }
     factory?.update(layout)
+    const stops=stopsFor(plan,state.version)
     const dest=close?stops[focus].pin:null
     const mid=(x(plus?15.85:10.12)-9.97)*.5
     const target=close?V(x(focus===6?8.93:dest[0]),1.03,focus===0?1.39:focus===6?-.11:[4,5].includes(focus)?.59:dest[2]):V(mid,1.1,.53)
@@ -505,7 +769,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     if(bags){
       if(focus===2){
-        target.set(x(-3.96),.33,.1385)
+        target.set(x(modern?-4.49:-3.96),.33,.1385)
         extent.set(.46,.52,.46)
       }else{
         target.set(x(focus===4?2.39:5.555),.46,2.14)
@@ -524,16 +788,32 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const detail=cam.detail&&!shell&&!changing
     if(detail){
       target.set(cam.dx,cam.dy,cam.dz)
+      if(selection){
+        if(selection.follow(target)){
+          // Carry the orbit centre along with the slide, even at high speed.
+          center.x+=target.x-cam.dx
+          center.y+=target.y-cam.dy
+          center.z+=target.z-cam.dz
+          Object.assign(cam,{dx:target.x,dy:target.y,dz:target.z})
+        }else selection=null
+      }
       extent.set(.25,.24,.22)
     }
     if(changing){
       target.set(changing.x,.96,changing.z+1.08)
       extent.set(changing.agv?1.65:1.12,1.28,1.87)
     }
+    if(modern&&details){
+      // Open the downstream pressure roller and dust cover only for
+      // the cutter inspection bookmark. Full assembly remains the default.
+      for(const m of [details.groups.mill,details.groups.mill2]){
+        m.upperOut.visible=m.hood.visible=!(detail&&state.inspectCutter)
+        m.base.visible=!(detail&&state.inspectCrank)
+      }
+    }
     const full=shell&&!close&&!changing
     const side=cam.view==='operator'||cam.view==='service'
     camera.fov=full?(side?24:35):19
-    camera.near=shell?.05:detail?.008:.04
     if(full){
       const shift=(x(plus?15.85:9.96)-9.96)/2
       target.set(.08+shift,1.44649,2.18375)
@@ -567,8 +847,14 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     const wanted=fit*(layout?1.01:full?1.07:close?1.045:mobile?1.02:plan==='Premium'?1.11:1.19)/(changing?1:cam.zoom)
     distance+=(wanted-distance)*k
-    if(layout)camera.near=Math.max(.15,distance/250)
-    camera.far=layout||shell?Math.max(140,distance*3):320
+    if(layout){
+      camera.near=Math.max(.15,distance/250)
+      camera.far=Math.max(140,distance*3)
+    }else Object.assign(camera,depthRange(distance))
+    // For mechanism bookmarks, cut away the intervening frame members.
+    // Keep the picked part intact during free orbit and isolation.
+    const cutDepth=state.inspectionDepth??({screw:.36,clamp:.36,contact:.36,blade:.29})[cam.view]
+    if(detail&&!selection&&cutDepth)camera.near=Math.max(camera.near,distance-cutDepth)
     const ox=layout||changing?0:consoleOpen&&close?0:collecting&&mobile?-.041:full?0:close&&!mobile?(1-areaW)*.49-toolsWidth:mobile?0:.029
     // Leave room for the length annotation, which moves to the far edge on overflow.
     const layoutY=layout&&consoleOpen?(layout.spare.width< -1e-9?-.012:.018):0
@@ -626,16 +912,38 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       pin.style.transform='translate3d('+left+'px,'+(top+stem)+'px,0) translate(-50%,-50%)'
       placed.push([left,top+stem])
     })
-    tween=center.distanceTo(target)>.002||Math.abs(distance-wanted)>.002||Math.abs(Math.sin((yaw-targetYaw)/2))>.0005||Math.abs(pitch-targetPitch)>.001||Math.abs(offsetX-ox)+Math.abs(offsetY-oy)>.001
+    const tolerance=detail?Math.min(.002,wanted*.0001):.002
+    tween=center.distanceTo(target)>tolerance||Math.abs(distance-wanted)>tolerance||Math.abs(Math.sin((yaw-targetYaw)/2))>.0005||Math.abs(pitch-targetPitch)>.001||Math.abs(offsetX-ox)+Math.abs(offsetY-oy)>.001
     const still=!changing&&!tween&&!run&&!state.delivery&&!flowing&&!pointers.size
-    const ratio=resolution(w,h,devicePixelRatio||1,still,render.capabilities.maxTextureSize,!shell)
+    const inspecting=!shell&&!changing&&!layout&&(close||detail||cam.zoom>1.4)
+    if(modern&&details){
+      const whole=still&&!shell&&!layout
+      let bays=null
+      if(!whole&&inspecting){
+        const span=Math.abs(right.x)*projection.w+Math.abs(up.x)*projection.h
+        bays=detailBays(plan,aim.x,Math.min(span*.54,1.6))
+      }
+      details.setDetail(bays,whole,detail&&(!!selection||cam.zoom>.75))
+    }
+    const dpr=devicePixelRatio||1
+    const fullRatio=resolution(w,h,dpr,still,maxSide,!shell,inspecting)
+    const scale=scaleForPlayback(dt,run||state.delivery||flowing||!!changing)
+    const ratio=Math.min(fullRatio,Math.max(Math.min(dpr,1.5),fullRatio*scale))
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))render.setDrawingBufferSize(w,h,ratio)
-    render.render(stage,camera)
-    if(still)shadeContacts(w,h)
+    isolate.hidden=!detail||!modern||!selection||(!selection.range&&selection.instanceId===undefined)
+    const alone=!isolate.hidden&&selection.isolated
+    const label=alone?'Show assembly':'Isolate part'
+    if(isolate.textContent!==label)isolate.textContent=label
+    if(alone)renderComponent(selection)
+    else{
+      render.render(stage,camera)
+      if(still)shadeContacts(w,h)
+    }
     dirty=flowing
   }
   return {projection,draw,view,zoom,dirty:()=>dirty||tween,cam,restore(value){
     if(value && Object.keys(base).every(key=>typeof value[key]===typeof base[key])){
+      selection=null
       for(const key of Object.keys(base))cam[key]=value[key]
       dirty=true
     }

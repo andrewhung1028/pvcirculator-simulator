@@ -18,13 +18,14 @@ export const referenceLength=1629
 export const pickupTicks=1490,deliveryTicks=10035,refillTicks=pickupTicks+deliveryTicks
 export const timingLength=n=>n>=1525&&Math.round(n)<2200?Math.round(n):referenceLength
 const cache=new Map()
-export function timing(plan,length){
-  const mm=timingLength(length),key=plan+mm
+export function timing(plan,length,version){
+  const modern=version==='3.0'
+  const mm=timingLength(length),key=plan+mm+modern
   if(cache.has(key))return cache.get(key)
   const i=Math.max(1,timings.findIndex(v=>v[0]>=mm))
   const a=timings[i-1],b=timings[i]
   const [,box,frame,mill1,mill2,glass,overlap]=a.map((v,j)=>Math.round(v+(b[j]-v)*(mm-a[0])/(b[0]-a[0])))
-  // Keep the existing illustrative interval for length/width measurement and transfer.
+  // Keep the existing illustrative interval for intake, checks and transfer.
   const durations=[10668,plan==='Premium'?1789:404,plan==='Premium'?box:0,frame,mill1,plan==='Economic'?0:mill2,glass]
   const millExit=Math.round(419-(mm-referenceLength)*.4)
   const gates=[456,404,615,854,millExit,65,0]
@@ -38,9 +39,24 @@ export function timing(plan,length){
     [[0,0],[.19,Math.round(glass*.337)],[.25,glass-302],[.4375,glass-212],[.78,glass-121],[1,glass]]
   ]
   const feed=(lift,drop)=>[[.5,0],[.645,lift],[.72,lift+141],[.92,lift+560],[1,lift+561+drop]]
+  if(modern){
+    // r2 specifies the order, not cycle times. Redistribute the existing
+    // display intervals so each handoff and discharge has time to finish.
+    windows[0]=[[0,0],[.5,deliveryTicks],[.645,10185],[.72,10280],[.92,10545],[1,10668]]
+    if(plan!=='Premium')windows[1]=[[0,0],[.32,110],[.42,155],[1,404]]
+    windows[2]=[[0,0],[.2,245],[.42,1002],[.55,1133],[.67,box-935],[.74,box-615],[.89,box-200],[1,box]]
+    windows[3]=[[0,0],[.21,308],[.31,450],[.52,715],[.67,frame-1040],[.85,frame-400],[1,frame]]
+    // Reserve the destination before its screws start to move. Never
+    // release a held frame while Mill I still has the preceding sheet.
+    gates[1]=plan==='Premium'?404:294
+    // A blocked S03 must wait with the box in the tray, not on the head.
+    gates[2]=935
+    gates[3]=1040
+  }
   const refill=windows[0].map(([x,y])=>[x,y?y+pickupTicks:0])
-  const result={durations,gates,windows,refill,second:feed(116,105),repeat:feed(183,105),
-    release:plan==='Premium'?1789-overlap:404,total:durations.reduce((a,b)=>a+b,0)}
+  const pickup=windows[0].slice(1).map(([x,y])=>[x,y-deliveryTicks])
+  const result={durations,gates,windows,refill,second:modern?pickup:feed(116,105),repeat:modern?pickup:feed(183,105),
+    release:modern?durations[1]:plan==='Premium'?1789-overlap:404,total:durations.reduce((a,b)=>a+b,0)}
   cache.set(key,result)
   return result
 }

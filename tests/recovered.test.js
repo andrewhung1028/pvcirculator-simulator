@@ -28,6 +28,6 @@ test('material navigation skips absent outlets and accounts for the Economic pro
   assert.deepEqual(materialList('Economic').map(m=>m.key),['frames','backsheet','glass'])
   assert.equal(materialFor(5,'Economic'),undefined)
   assert.match(materialFor(2,'Economic').description,/EVA together/)
-  assert.match(materialFor(6,'Economic').description,/cell layer still attached/)
+  assert.match(materialFor(6,'Economic').description,/removes the cells/)
   assert.doesNotMatch(materialFor(2,'Premium').description,/EVA together/)
 })

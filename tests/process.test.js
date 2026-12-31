@@ -14,7 +14,7 @@ test('version labels match the station sets and preserve the Standard layout',()
   assert.equal(modelName({plan:'Premium',version:'3.0'}),'3.0 Premium')
   assert.deepEqual(stops.filter(s=>available(s.at,'Basic')).map(s=>s.at+1),[1,2,4,5,6,7])
   assert.deepEqual(stops.filter(s=>available(s.at,'Economic')).map(s=>s.at+1),[1,2,4,5,7])
-  assert.match(stopsFor('Basic')[1].description,/length and width/)
+  assert.match(stopsFor('Basic')[1].description,/encoder.*length/)
   assert.match(stopsFor('Economic')[4].description,/backsheet and EVA together.*only the backsheet.*shredder/)
   assert.equal(stopsFor('Economic')[6].title,'Panel outfeed')
   assert.equal(stopsFor('Basic')[6].title,'Glass outfeed')
@@ -102,11 +102,12 @@ test('3.0 exterior panels stay aligned when stations are removed and the 2.2 cas
   assert.equal(cover.visible,false)
 })
 
-test('Economic sends mixed polymers through its first mill and conserves the reference mass',()=>{
+test('Economic sends all milled layers through its first mill and conserves the reference mass',()=>{
   const yieldAt=(plan,i)=>yieldKg(i,plan,19)
   const total=plan=>emptyBins().reduce((n,_,i)=>n+yieldAt(plan,i),0)
   assert.ok(Math.abs(total('Basic')-total('Economic'))<1e-8)
-  for(const i of [2,3])assert.ok(yieldAt('Economic',i)>yieldAt('Basic',i))
+  for(const i of [2,3])assert.ok(Math.abs(yieldAt('Economic',i)-yieldAt('Basic',i)-yieldAt('Basic',i+2))<1e-8)
+  assert.equal(yieldAt('Economic',6),yieldAt('Basic',6))
   for(const i of [4,5])assert.equal(yieldAt('Economic',i),0)
 })
 

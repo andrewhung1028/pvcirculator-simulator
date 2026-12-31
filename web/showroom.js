@@ -9,6 +9,7 @@ import {expandClip} from './clip.js'
 import {blocked,emptyBins,emptyCart,advanceExchange,outlets,byAGV} from './recovery.js'
 import {modelFor} from './models.js'
 import {$,all,bindDivider,dialog,icon,notify,show} from './ui.js'
+import {inspectLink} from './inspection30.js'
 import {createScene} from './scene.js'
 import {materialFor,materialList} from './recovered.js'
 import {materialLinks,renderMaterial} from './material-card.js'
@@ -21,10 +22,10 @@ import {guided} from './guided.js'
 
 const {version,plan}=modelFor()
 const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,autoResume:false,shell:true,version,plan,plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
-let scene,plc,dirty=true,viewMode='operator'
+let scene,plc,inspection,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>t>=3600?runTime(t):Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
-const profile=()=>timing(state.plan,state.lengthMm)
+const profile=()=>timing(state.plan,state.lengthMm,state.version)
 const official='https://www.pvcirconomy.com'
 function camera(mode){
   viewMode=mode
@@ -76,7 +77,7 @@ function refresh(){
   $('status').lastElementChild.textContent=(state.delivery?'AGV':state.exchange>=0?'Changing':state.resumeRequired?'Paused':run?'Running':time===7?'Complete':time>0?'Paused':'Ready')+(loop&&state.count?' · '+state.count:'')
   $('play').disabled=!canPlay(state)
   $('status').classList.toggle('paused',!run&&time>0&&time<7)
-  stopsFor(plan).forEach(({short,compact,title},i)=>{
+  stopsFor(plan,state.version).forEach(({short,compact,title},i)=>{
     const button=stations[i],pin=pins[i]
     button.hidden=!available(i,plan)
     if(pin.getAttribute('aria-label')===title)return
@@ -110,8 +111,11 @@ function timeline(){
   }
   if(blocked(state))$('status').lastElementChild.textContent=state.frameHeld?'Change cart':'Danger'
   const activeStations=state.batch?panelTimes(state).map(t=>phase(t,state.plan)):[]
-  const selected=state.frameHeld?3:focus>=0?focus:run||time>0&&time<7?phase(time,state.plan):-1
-  const label=selected<0?'':stopsFor(state.plan)[selected].short
+  // Pickup and line scanning start while S01 is still feeding the sheet.
+  // Keep the S02 inspection highlighted without seeking the PLC clock.
+  const intakeView=scene?.cam.detail&&['lift','screw','scan'].includes(scene.cam.view)&&time>=.5&&time<1
+  const selected=state.frameHeld?3:focus>=0?focus:intakeView?1:run||time>0&&time<7?phase(time,state.plan):-1
+  const label=selected<0?'':stopsFor(state.plan,state.version)[selected].short
   if($('active').textContent!==label){
     $('active').textContent=label
     if(selected>=0 && innerWidth<900)stations[selected].scrollIntoView({block:'nearest',inline:'center',behavior:'instant'})
@@ -121,7 +125,7 @@ function timeline(){
     el.classList.toggle('selected',i===selected||activeStations.includes(i))
     el.classList.toggle('done',time>0&&(i<phase(state.tail.at(-1)??time,state.plan)||time===7))
     const status=i===selected?(run?'Active':'Selected'):el.classList.contains('done')?'Complete':'Idle'
-    el.title=stopsFor(state.plan)[i].title+' · '+status
+    el.title=stopsFor(state.plan,state.version)[i].title+' · '+status
   })
 }
 function cardBar(i,material=false){
@@ -200,7 +204,7 @@ function select(i,preserve=false){
     camera('station')
   }
   refresh()
-  const s=stopsFor(state.plan)[i]
+  const s=stopsFor(state.plan,state.version)[i]
   const {title,description,output}=s
   const hasClip=Boolean(s.video)
   const card=$('card')
@@ -589,6 +593,7 @@ function frame(now){
   if(scene&&(dirty||state.run||scene.dirty())){
     scene.draw(state,Math.max(.001,delta),$('measure').hidden?null:factoryPlan);dirty=false;tours.align()
     $('detail-back').hidden=state.shell||!scene.cam.detail
+    if(inspection&&!inspection())inspection=null
   }
   requestAnimationFrame(frame)
 }
@@ -602,6 +607,13 @@ plc.init()
 requestAnimationFrame(frame)
 createScene($('stage'),pins,openMaterial).then(s=>{
   scene=s;camera(viewMode);dirty=true;$('loading').hidden=true
+  inspection=inspectLink(state,scene,(plan,{time,cam})=>{
+    Object.assign(state,{plan,time,run:false,loop:false,shell:false,speed:1,...clockState()})
+    state.elapsed=elapsedAt(profile(),time)
+    camera('orbit')
+    Object.assign(scene.cam,cam)
+    refresh()
+  })
 }).catch(e=>{
   console.warn('3D unavailable',e.message)
   $('loading').textContent='3D unavailable. Enable WebGL or choose a station below to view machine footage.'

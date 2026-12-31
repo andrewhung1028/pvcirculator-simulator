@@ -8,8 +8,8 @@ export const models=[
 
 // PV Circulator 2.3 design manual, version comparison. Shredding is downstream.
 export const economicProcess={
-  preparation:'Remove junction boxes before loading. The line measures length and width, then removes the frame.',
-  intact:'For intact panels, a single mill collects the backsheet and EVA together.',
+  preparation:'Remove junction boxes before loading. The line weighs each panel and checks its length before frame removal.',
+  intact:'For intact panels, a single mill removes the backsheet and EVA together with the cells, leaving a small allowance above the glass.',
   broken:'For broken panels, the mill removes only the backsheet. The panels then go to a shredder.'
 }
 

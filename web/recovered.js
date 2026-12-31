@@ -23,10 +23,13 @@ export function materialFor(index,plan){
   if(!key||!present(index,plan))return
   const item={...catalog[key],key,station:outlets[index].station,index}
   if(plan==='Economic'){
-    if(key==='backsheet')item.description='For intact panels, Station 05 collects backsheet chips and EVA together. For broken panels, it removes only the backsheet.'
+    if(key==='backsheet'){
+      item.name=item.title='Mixed milling output'
+      item.description='Station 05 removes the backsheet and EVA together with the cells on intact panels. On broken panels it removes only the backsheet.'
+    }
     if(key==='glass'){
       item.title='Glass in intact panels'
-      item.description='On the Economic line, intact panels leave with the cell layer still attached. Broken panels go to a shredder.'
+      item.description='The single pass removes the cells from intact panels and leaves a thin allowance above the glass. Broken panels go to a shredder.'
     }
   }
   return item

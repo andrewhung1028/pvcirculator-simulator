@@ -1,3 +1,4 @@
+import {action30} from './route30.js'
 // One minute is the showroom clock. These holds retime the public motion
 // samples, never the PLC counters or the real line.
 const clamp=x=>Math.min(1,Math.max(0,x))
@@ -44,7 +45,7 @@ export function railPose(i,t,height){
 // back along the original scissor lift track for each level adjustment.
 // Display estimate for the reference panel. The fixed outlet is the datum,
 // including on the last frame (the incoming sheet has already been counted).
-export const glassPitch=(3.2+.175)/1000
+export const glassThickness=.0032,glassPitch=glassThickness+.000175
 export const glassCapacity=239
 export function outfeedPose(t,stack,lower,ready=false){
   const incoming=t>=336?0:ease(t,300,309)
@@ -66,12 +67,10 @@ const actions=[
   ]),
   [[0,'Receive the sheet on the raised pallet'],[.19,'Align the sheet with the stack'],[.25,'Lower the lift by one sheet'],[.45,'Weigh the stack and inspect the surface'],[.78,'Record the sheet and check pallet capacity']]
 ]
-export function actionAt(station,t,plan,version){
-  if(station===0&&(version==='3.0'||plan!=='Premium')&&t>=.65&&t<.92)return 'Feed one panel to measurement with the vacuum carriage and rollers'
-  if(station===1&&plan!=='Premium')return t<1.65?'Center the panel and measure length and width':'Transfer the panel to frame removal'
-  if(station===4&&plan==='Economic'){
-    if(t>=4.89)return 'Transfer the panel to outfeed'
-    if(t>=4.3&&t<4.72)return 'Mill backsheet and EVA together on intact panels, backsheet only on broken panels'
+export function actionAt(station,t,plan,version,feed){
+  if(version==='3.0'||plan!=='Premium'){
+    const cue=action30(station,t,plan,feed)
+    if(cue)return cue
   }
   const u=t-station
   return actions[station].findLast(([at])=>u+1e-8>=at)?.[1]||''

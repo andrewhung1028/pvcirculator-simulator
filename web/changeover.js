@@ -94,6 +94,8 @@ export function changeover(line,frameSurface,bags,part,shadow){
     glass.position.set(projectX(8.96,plan),deck+.035+(i===6?lift*.105:0),-.11+(i===6?travel:0))
     arrangeRails(state.frameSets,state.frameLeveled,fill(1))
     stack.count=sheets
+    if(state.version==='3.0')stack.scale.set(1.58/1.62,1,.955/.98)
+    else stack.scale.setScalar(1)
     for(const [k,group] of slots.entries()){
       if(!group)continue
       const {load,fill:content}=group.userData

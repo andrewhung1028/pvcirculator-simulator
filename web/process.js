@@ -15,19 +15,30 @@ export const stops = [
 ].map(([short,compact,title,description,output,clip,pin,video='pvc-operation',caption='PV Circonomy'],at)=>
   ({short,compact,title,description,output,clip,pin,video,caption,at}))
 
-// Retain the station IDs for the timing and camera tracks, including skipped bays.
-const standard=stops.slice()
-standard[0]={...stops[0],description:'The AGV delivers panels with the junction boxes already removed. The vacuum carriage feeds one panel at a time to the measuring station.'}
-standard[1]={...stops[1],description:'Ultrasonic sensors measure the length and width of the centered panel to position the frame removal station. The mill uses cutting resistance to control depth.',video:null}
+// The same public station IDs select the camera, video and PLC row.
+// 3.0 follows the r2 process steps. The 2.2 tour retains its own copy.
+const premium30=stops.map(s=>({...s}))
+Object.assign(premium30[0],{pin:[-8.84,1.36,.18],description:'A forklift places the stack on the outer lift. A 1.5 kW motor turns the lead screw to lower the inner scissor lift until it finds the top panel. If the panel is still below reach, the outer lift raises the stack.'})
+Object.assign(premium30[1],{pin:[-6.57,2.04,-.11],description:'Load the junction-box end first. A 1.5 kW motor turns the lead screw to raise the scissor lift. The fixed camera scans the leading half before the belts stop. The line weighs the panel and measures its width and layer thicknesses, then finishes scanning on exit.'})
+Object.assign(premium30[2],{pin:[-3.84,2.04,-.11],description:'The removal head uses the scanned box position and places the junction box in a holding tray. Once the panel clears the station, the tray slides sideways and empties into the bag.'})
+Object.assign(premium30[3],{pin:[-.91,2.04,-.11],description:'The blade assemblies move outward until the half-open cylinders touch the frame and trip the reed switches. Hydraulic swing clamps hold the rails flat. The blades push against the lower inside edges, short rails first. The rails stay supported until the panel clears.'})
+premium30[4].description='The first mill uses the measured layer thickness to remove only the backsheet. Four heads sweep across the advancing panel.'
+premium30[5].description='The second mill uses the thickness measurements to remove both EVA layers and the cells above the glass. The filter and cyclone collect separate material streams.'
+premium30[6].description='The rear platform cleans the glass and transfers it to the stacking lift. The lift lowers as each sheet arrives.'
+const standard=premium30.slice()
+standard[0]={...premium30[0],description:'Remove the junction boxes before loading. The two lifts bring the top panel within reach of the vacuum cups.'}
+standard[1]={...premium30[1],short:'Panel intake',compact:'Intake',title:'Panel intake and weighing',output:'Weighed panel with verified length',description:'The vacuum carriage pulls one panel onto the belts. The guides center it for weighing. A sensor and belt encoder check its length against the recipe as it exits.',video:null}
+standard[4]={...premium30[4],description:'The first mill uses cutting resistance to locate the backsheet and its boundary with the EVA layer.'}
+standard[5]={...premium30[5],description:'The second mill uses cutting resistance to follow the EVA and cell layers down to the glass allowance.'}
 const economic=standard.slice()
-economic[4]={...stops[4],title:'Milling I · Backsheet and EVA',description:economicProcess.intact+' '+economicProcess.broken+' The simulation shows an intact panel.',
-  output:'Backsheet and EVA for intact panels, backsheet alone for broken panels',video:null}
-economic[6]={...stops[6],short:'Panel outfeed',compact:'Outfeed',title:'Panel outfeed',
-  description:'Intact sheets reach the outfeed after the backsheet and EVA are collected together. Broken panels go to a shredder after backsheet removal only.',
-  output:'Intact sheets or broken panels',video:null}
-export const stopsFor=plan=>plan==='Economic'?economic:plan==='Basic'?standard:stops
+economic[4]={...standard[4],title:'Milling I · Single pass',description:economicProcess.intact+' '+economicProcess.broken+' The simulation shows an intact panel.',
+  output:'Mixed material from intact panels, backsheet alone from broken panels',video:null}
+economic[6]={...standard[6],short:'Panel outfeed',compact:'Outfeed',title:'Panel outfeed',
+  description:'The rear platform cleans and stacks the glass from intact panels. Broken panels go to a shredder after backsheet removal.',
+  output:'Glass from intact panels',video:null}
+export const stopsFor=(plan,version)=>plan==='Economic'?economic:plan==='Basic'?standard:version==='3.0'?premium30:stops
 
-// S02 measures length and width on every line. S03 and the second mill are optional bays.
+// S03 and the second mill are optional bays.
 export const available=(i,plan)=>!(plan!=='Premium'&&i===2||plan==='Economic'&&i===5)
 const junctionBay=[-5.22,-2.46],secondMill=[3.805,6.97]
 export const cuts=plan=>plan==='Premium'?[]:plan==='Basic'?[junctionBay]:[junctionBay,secondMill]
@@ -73,7 +84,7 @@ const pickup=.5
 export function beginBatch(state,size=palletSize,timingSeed=newTimingSeed()){
   // Resume a preview in place, but never carry a finished run into a new batch.
   const time=state.time<7?state.time:0
-  const elapsed=time?elapsedAt(panelTiming(timing(state.plan,state.lengthMm),timingSeed,0,0),time):0
+  const elapsed=time?elapsedAt(panelTiming(timing(state.plan,state.lengthMm,state.version),timingSeed,0,0),time):0
   fractions.delete(state)
   Object.assign(state,{...clockState(),timingSeed,time,elapsed,batch:size,pallet:Math.min(size,palletSize),baseCount:0,count:0,tail:[]})
 }
@@ -104,13 +115,19 @@ const fractions=new WeakMap()
 // the panel when the head of the pipeline finishes or pauses for service.
 const schedules=new WeakMap()
 function currentPallet(state){
-  const standard=timing(state.plan,state.lengthMm)
+  const standard=timing(state.plan,state.lengthMm,state.version)
   const {timingSeed,baseCount=0,pallet}=state
   const saved=schedules.get(state)
   if(saved&&saved.standard===standard&&saved.timingSeed===timingSeed&&saved.baseCount===baseCount&&saved.pallet===pallet)return saved.profiles
   const profiles=Array.from({length:pallet||1},(_,i)=>panelTiming(standard,timingSeed,baseCount+i,i))
   schedules.set(state,{standard,timingSeed,baseCount,pallet,profiles})
   return profiles
+}
+// The renderer and the line clock must use the same per-sheet windows,
+// including when a completed sheet is removed from the front of the queue.
+export function panelProfile(state,slot){
+  const index=state.batch?state.count-state.baseCount:0
+  return currentPallet(state)[index+slot]
 }
 export function tickLine(state,seconds){
   const profiles=currentPallet(state)
@@ -135,7 +152,7 @@ function move(t,prior,profile){
 export function waitingFor(state,times,slot){
   if(!state.batch||!slot)return -1
   const t=times[slot],prior=times[slot-1]
-  const profile=currentPallet(state)[state.count-state.baseCount+slot]
+  const profile=panelProfile(state,slot)
   if(!profile||move(t,prior,profile)!==t)return -1
   return phase(prior,state.plan)
 }

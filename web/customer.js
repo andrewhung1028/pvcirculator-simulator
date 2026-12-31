@@ -89,7 +89,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     const [unlocked]=await Promise.all([access(),marketReady()])
     const notes={
       Premium:'Includes panel measurement, junction box and frame removal, both milling stages and glass outfeed.',
-      Basic:'Remove junction boxes before loading. The line measures length and width, removes the frame and mills the backsheet and cell layer in two passes. A rear platform connects the second mill to glass outfeed.',
+      Basic:'Remove junction boxes before loading. The line checks panel weight and length, removes the frame and uses cutting resistance to control two milling passes. A rear platform connects the second mill to glass outfeed.',
       Economic:[economicProcess.preparation,economicProcess.intact,economicProcess.broken].join(' ')
     }
     const stations=plan=>stops.filter((_,i)=>available(i,plan)).length
@@ -213,7 +213,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     })
   }
   async function question(i,material){
-    const station=stopsFor(state.plan)[i]
+    const station=stopsFor(state.plan,state.version)[i]
     const topic=material||station.title
     if(!await access()||grant.tier!=='mou'){
       show('Ask about '+(material||station.short),`<div class="stack"><p>Station questions and team replies are available through a company link issued after an MOU is signed. Open the link from your sales representative to continue.</p>

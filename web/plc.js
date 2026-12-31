@@ -2,6 +2,8 @@ import {track} from './marketing.js'
 import {infeedStatus} from './infeed.js'
 import {timingLength,timing,panelTiming,runTime} from './timing.js'
 import {actionAt} from './sequence.js'
+import {frameApproach} from './route30.js'
+import {framePose} from './frame30.js'
 import {bindModel} from './recipe.js'
 import {modelName} from './models.js'
 import {$,icon,show as openDialog,dialog} from './ui.js'
@@ -37,7 +39,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     return button
   })
   function panelReport(label,index){
-    const standard=timing(state.plan,state.lengthMm)
+    const standard=timing(state.plan,state.lengthMm,state.version)
     const base=panelTiming(standard,0,index,index%palletSize).durations
     const work=panelTiming(standard,state.timingSeed,index,index%palletSize).durations
     const details=document.createElement('details')
@@ -47,7 +49,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     const table=document.createElement('table')
     table.innerHTML='<caption>Simulated work, excluding waits</caption><thead><tr><th>Station</th><th>Work</th><th>vs. std.</th></tr></thead>'
     const body=table.createTBody()
-    stopsFor(state.plan).forEach(({short},i)=>{
+    stopsFor(state.plan,state.version).forEach(({short},i)=>{
       if(!available(i,state.plan))return
       const diff=work[i]-base[i]
       const row=body.insertRow()
@@ -92,7 +94,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
   }
   let selectedModel=null
   function recipe(start){
-    const stations=stopsFor(state.plan).filter((_,i)=>available(i,state.plan))
+    const stations=stopsFor(state.plan,state.version).filter((_,i)=>available(i,state.plan))
     const ready=stations.length>0&&!state.run&&!state.draining&&!state.batch
     openDialog(start?'Automatic mode check':'Panel recipe',`
       <form class="stack" id="feed-settings">
@@ -126,7 +128,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const pass=ready&&valid&&total<=1000&&!oversized
       const length=model()?.length,mm=timingLength(length)
       const note=length&&mm===Math.round(length)?'Length-based estimate':'Reference timing'
-      $('timing-info').textContent=note+' · '+mm+' mm · First sheet estimate '+(timing(state.plan,mm).total/100).toFixed(2)+' s'
+      $('timing-info').textContent=note+' · '+mm+' mm · First sheet estimate '+(timing(state.plan,mm,state.version).total/100).toFixed(2)+' s'
       const result=$('feed-check')
       result.textContent=(!valid?'Enter a positive whole number and a valid weight':
         oversized?'One frame set exceeds the cart limit':
@@ -280,19 +282,23 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       event(state.timingSeed?panelReport(label,count-1):label)
     }
     if(status!==previous||current!==previousPhase||count!==lastCount){
-      if(status!=='Complete')event(status+' · '+number(current)+' '+stopsFor(plan)[current].short)
+      if(status!=='Complete')event(status+' · '+number(current)+' '+stopsFor(plan,state.version)[current].short)
     }
     lastSpeed=speed;lastLoop=loop;lastMode=mode
     previousPhase=current;previous=status;lastCount=count
     if(panel.hidden){lastDisplay=null;return}
     const descriptions=times.map((t,k)=>{
       const receiver=waitingFor(state,times,k)
-      return receiver<0?actionAt(active[k],t,plan,state.version):'Waiting for '+stopsFor(plan)[receiver].short
+      return receiver<0?actionAt(active[k],t,plan,state.version,feed):'Waiting for '+stopsFor(plan,state.version)[receiver].short
     })
+    // S04 presets while the upstream sheet is still in S02 or S03.
+    const upstream=times.find(t=>Math.floor(t)===(plan==='Premium'?2:1))
+    const preset=state.version==='3.0'&&!active.includes(3)?frameApproach(upstream??0,plan):-1
+    const approach=preset>-1?framePose(preset,state.lengthMm).action:''
     const selected=focus>=0?active.indexOf(focus):-1
     const follow=selected<0?0:selected
     const seconds=Math.floor(state.elapsed/100)
-    const display=[plan,state.version,seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,state.autoResume,batch,mass,state.recipeSize,state.pallet,feed.remaining,...descriptions,state.resumeRequired,fed,task,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
+    const display=[plan,state.version,seconds,state.firstExit,state.interval,status,mode,count,focus,current,speed,loop,state.autoResume,batch,mass,state.recipeSize,state.pallet,feed.remaining,...descriptions,approach,state.resumeRequired,fed,task,...active,...colors,...state.bins,cart.height,state.exchange,state.baseCount,selectedModel?.id,$('elapsed').textContent].join('|')
     if(display===lastDisplay&&visiblePhase!==-1)return
     lastDisplay=display
     const badge=$('hmi-status'),start=$('hmi-run')
@@ -315,7 +321,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
     const runClock=runTime(seconds)
     const secondsLabel=cs=>(cs/100).toFixed(2)+' s'
     $('hmi-first-label').textContent=state.firstExit?'First sheet':'First est.'
-    for(const [id,value] of [['clock',runClock],['first',secondsLabel(state.firstExit||timing(plan,state.lengthMm).total)],['gap',state.interval?secondsLabel(state.interval):'—'],['count',batch?count+' / '+batch:String(count)]]){
+    for(const [id,value] of [['clock',runClock],['first',secondsLabel(state.firstExit||timing(plan,state.lengthMm,state.version).total)],['gap',state.interval?secondsLabel(state.interval):'—'],['count',batch?count+' / '+batch:String(count)]]){
       const out=$('hmi-'+id)
       if(out.textContent!==value)out.textContent=value
     }
@@ -325,7 +331,7 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const slot=changing?-1:times.findIndex(t=>phase(t,plan)===i&&t<7)
       const done=times.at(-1)>=i+1,active=slot>=0
       row.dataset.level=colors[i]
-      const station=stopsFor(plan)[i]
+      const station=stopsFor(plan,state.version)[i]
       row.title=lights[colors[i]]+' · View '+station.title
       if(row.children[1].textContent!==station.short)row.children[1].textContent=station.short
       // Only the affected receiver carries the alarm. Other stations are on hold.
@@ -337,17 +343,25 @@ export function consolePanel({state,refresh,play,reset,select,overview,changeFee
       const info=row.querySelector('small')
       if(i===0)showStock(inlet)
       if(i===1){
-        const detail='Recipe weight · '+mass.toFixed(2)+' kg'
+        const weighed=state.version==='3.0'&&active&&times[slot]>=1.32
+        const detail=(weighed?'W0 estimate':'Recipe weight')+' · '+mass.toFixed(2)+' kg'
         if(info.textContent!==detail)info.textContent=detail
       }
       const field=row.querySelector('em')
       if(field.textContent!==text)field.textContent=text
       const cue=row.querySelector('.process-step')
       const servicing=changing&&outlets[state.exchange].station===i
-      const instruction=i===0&&inletMessage?inletMessage:servicing?(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
+      let instruction=i===0&&inletMessage?inletMessage:servicing?(i===3||i===6?'AGV exchanging load':'Operator replacing bag'):
         i===3&&cart.held?'Waiting for AGV':
         colors[i]===3?(i===6?'Waiting for AGV':'Change the full bag in Recovery'):
-        active&&(!waiting&&(time>0||run||state.delivery))?descriptions[slot]:i===6&&state.glassSheets?'Sheets on pallet · '+state.glassSheets:''
+        active&&(!waiting&&(time>0||run||state.delivery))?descriptions[slot]:
+        i===3&&!changing?approach:i===6&&state.glassSheets?'Sheets on pallet · '+state.glassSheets:''
+      if(i===3&&state.version==='3.0'&&active&&instruction===descriptions[slot]){
+        const before=mass-yieldKg(0,plan,mass),rail=yieldKg(1,plan,mass)
+        const u=times[slot]-3
+        if(u<.052)instruction+=' · Est. '+before.toFixed(2)+' kg'
+        if(u>=.61&&u<.67)instruction='Est. W1 '+before.toFixed(2)+' − W2 '+(before-rail).toFixed(2)+' = '+rail.toFixed(2)+' kg of frame'
+      }
       cue.hidden=!instruction
       if(cue.textContent!==instruction)cue.textContent=instruction
     })

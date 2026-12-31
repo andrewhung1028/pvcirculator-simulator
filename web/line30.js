@@ -170,69 +170,91 @@ export function enclosures30(line,paint,part){
   }
 }
 
-// The 2.2 process frame sits a few mm outside the new service doors. Retain
-// the ends and exposed mechanisms without cutting the process view or cart.
-export function exteriorFrame(frame){
-  const {geometry,position}=frame
-  const p=geometry.attributes.position,all=geometry.index
-  const visible=[]
-  for(let i=0;i<all.count;i+=3){
-    const j=all.getX(i)
-    const x=p.getX(j)+position.x,z=p.getZ(j)+position.z
-    const behindWindows=x>-7.8&&x<-2.46&&z<.69&&z>-.85
-    if(Math.abs(x)>7.92||z>.733||p.getY(j)+position.y<0||behindWindows)
-      visible.push(j,all.getX(i+1),all.getX(i+2))
+// Select full triangles in the original, unprojected surface. The cart has
+// already been detached and has its own index into the shared positions.
+// Keep the original arrays intact so switching back restores 2.2 exactly.
+export function processSurfaces(base,frame){
+  function variant({obj,pos,pivot},extrusion){
+    const {geometry}=obj,original=geometry.index
+    const positions=geometry.attributes.position
+    const versions=new Map()
+    function prepare(plan){
+      const xyz=pos.slice(),inside=[],outside=[]
+      // The detached cart still shares its vertices with the fixed base.
+      if(plan!=='Premium')for(let i=0;i<xyz.length;i+=3)xyz[i]=projectX(pos[i]+pivot.x,plan)-pivot.x
+      const end=original?.count??positions.count
+      for(let j=0;j<end;j+=3){
+        const a=original?original.getX(j):j
+        const x=(pos[3*a]+pos[3*a+3]+pos[3*a+6])/3+pivot.x
+        const y=(pos[3*a+1]+pos[3*a+4]+pos[3*a+7])/3+pivot.y
+        const z=(pos[3*a+2]+pos[3*a+5]+pos[3*a+8])/3+pivot.z
+        const foot=x<-7.89&&y<.18
+        const box=x>=-4.89&&x< -2.23
+        if(x< -4.89&&!foot)continue
+        if(box&&plan!=='Premium')continue
+        if(!extrusion){
+          if(x>=-2.23&&x<.64&&z<.98)continue
+          if(box&&x>-4.45&&x<-3.89&&y>1.08&&y<1.19)continue
+        }
+        if(plan==='Economic'&&x>3.805&&x<6.97)continue
+        // Resize the transparent structural bays to the assembly boundaries.
+        for(let k=3*a;k<3*a+9;k+=3){
+          let v=pos[k]+pivot.x
+          if(foot)v-=.284
+          else if(box)v=extrusion?-5.22+(v+4.89)*2.76/2.66:Math.max(-5.22,v-.52)
+          else if(extrusion&&x<.64)v=-2.46+(v+2.23)*3.10/2.87
+          xyz[k]=(box?v:projectX(v,plan))-pivot.x
+        }
+        inside.push(a,a+1,a+2)
+        if(foot||x>7.92||z>.733||y<0||box)outside.push(a,a+1,a+2)
+      }
+      return {xyz,inside:new T.Uint32BufferAttribute(inside,1),outside:new T.Uint32BufferAttribute(outside,1)}
+    }
+    return (modern,plan)=>{
+      if(modern&&!versions.has(plan))versions.set(plan,prepare(plan))
+      const view=modern?versions.get(plan):null
+      positions.array.set(view?.xyz??pos)
+      positions.needsUpdate=true
+      geometry.computeBoundingSphere()
+      geometry.setIndex(view?view.inside:original)
+      return shell=>geometry.setIndex(view?(shell?view.outside:view.inside):original)
+    }
   }
-  const ends=new T.Uint32BufferAttribute(visible,1)
-  return active=>geometry.setIndex(active?ends:all)
+  const fixed=variant(base,false),transparent=variant(frame,true)
+  return (modern,plan)=>{
+    transparent(modern,plan)
+    return fixed(modern,plan)
+  }
 }
 
-// The new infeed uses a vacuum carriage and a nip roller. Display poses
-// follow the public animation's sheet track. They are not PLC setpoints.
-export function handling30(line,part){
-  const assembly=new T.Group(),pickup=new T.Group()
+// The rear cleaner follows sheet travel, including while the leading
+// edge is already past the last mill. Its speed is illustrative.
+export function cleaner30(line,part){
+  const assembly=new T.Group(),brush=new T.Group()
   line.add(assembly)
-  assembly.add(pickup)
-  const metal=0x93a5b1, dark=0x263746, yellow=0xf5bd22
-  const cylinder=(parent,color,x,y,z,r,h,axis)=>{
-    const o=new T.Mesh(new T.CylinderGeometry(r,r,h,24),new T.MeshStandardMaterial({color,metalness:.3,roughness:.42}))
-    if(axis==='z')o.rotation.x=Math.PI/2
-    o.position.set(x,y,z)
-    o.castShadow=o.receiveShadow=true
-    parent.add(o)
-    return o
-  }
-  for(const z of [-.67,.45]){
-    part(assembly,metal,-7.86,1.32,z,.045,.56,.045)
-    part(assembly,metal,-7.65,1.59,z,1.22,.052,.056)
-    part(assembly,dark,-7.65,1.623,z,1.14,.014,.031)
-  }
-  part(pickup,dark,0,.36,-.11,.086,.065,1.18)
-  part(pickup,yellow,0,.12,-.11,.064,.052,.86)
-  for(const z of [-.43,.21]){
-    cylinder(pickup,metal,0,.24,z,.024,.2)
-    cylinder(pickup,dark,0,.058,z,.018,.091)
-    cylinder(pickup,0x17627a,0,.02,z,.05,.034)
-    cylinder(pickup,dark,0,.006,z,.06,.011)
-  }
-  cylinder(assembly,0x364753,-7.36,1.072,-.11,.03,1.13,'z')
-  const edge=new T.Group()
-  assembly.add(edge)
-  for(const z of [-.69,.47])part(edge,dark,-6.54,1.115,z,.086,.055,.053)
-  for(const x of [-7.67,-5.38])part(edge,dark,x,1.115,-.11,.044,.055,.082)
-  const brush=new T.Group()
   assembly.add(brush)
-  cylinder(brush,metal,7.22,1.064,-.11,.017,1.37,'z')
-  cylinder(brush,0x586875,7.22,1.064,-.11,.05,1.2,'z')
-  part(brush,metal,7.22,1.15,-.11,.176,.061,1.35)
-  for(const z of [-.78,.56])part(brush,dark,7.22,1.12,z,.08,.18,.067)
-  return (active,plan,at,sheetX,top)=>{
+  assembly.name='Rear platform cleaner'
+  function roller(parent,color,r,y){
+    const m=new T.Mesh(new T.CylinderGeometry(r,r,1.18,32),new T.MeshStandardMaterial({color,metalness:.3}))
+    m.rotation.x=Math.PI/2
+    m.position.y=y
+    m.castShadow=true
+    parent.add(m)
+  }
+  roller(brush,0x586875,.05,0)
+  roller(assembly,0x869ba5,.035,.965)
+  part(assembly,0x93a5b1,0,1.17,0,.176,.062,1.35)
+  for(const s of [-1,1]){
+    part(assembly,0x364753,0,1.07,s*.67,.08,.22,.067)
+    part(brush,0x738694,0,0,s*.63,.035,.035,.14)
+    part(brush,0xf3bd22,0,.041,s*.596,.009,.012,.015)
+  }
+  return (active,plan,x)=>{
     assembly.visible=active
     if(!active)return
-    const ease=(a,b)=>T.MathUtils.smoothstep(at,a,b)
-    const engaged=ease(30,35)-ease(40,42)
-    const slide=T.MathUtils.clamp(sheetX+8.5,0,.7)*(1-ease(42,47))
-    pickup.position.set(-7.99+slide,T.MathUtils.lerp(1.17,top,engaged),0)
-    brush.position.x=projectX(7.22,plan)-7.22
+    assembly.position.set(projectX(7.22,plan),0,-.11)
+    const position=T.MathUtils.clamp((x-assembly.position.x+.81)/1.62,0,1)
+    brush.position.y=1.075-.02*(T.MathUtils.smoothstep(position,0,.04)-T.MathUtils.smoothstep(position,.96,1))
+    brush.rotation.z=position*10*Math.PI
   }
 }

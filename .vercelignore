@@ -1,5 +1,6 @@
 .env*
 scratch/
+outputs/STEP-2.3-r2/
 *.command
 .git/
 node_modules/

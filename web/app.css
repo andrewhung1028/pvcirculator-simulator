@@ -45,7 +45,8 @@ main{position:relative;isolation:isolate;overflow:hidden;background:linear-gradi
 #stage canvas:active{cursor:grabbing}
 #stage .factory-dimensions{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;font-variant-numeric:tabular-nums}
 .with-measure #sub:before{content:"";display:inline-block;vertical-align:middle;width:24px;border-top:3px dashed #00756f;margin-right:8px}
-#loading,#message,#feedback{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:white;padding:13px 20px;border-radius:10px;box-shadow:var(--shade);font-size:14px;font-weight:650;max-width:90vw;text-align:center}
+#loading,#component-load,#message,#feedback{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:white;padding:13px 20px;border-radius:10px;box-shadow:var(--shade);font-size:14px;font-weight:650;max-width:90vw;text-align:center}
+#component-load{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;width:max-content;z-index:2}
 #heading,.float,#book,#tip,#watermark,#tourline{position:absolute}
 #heading{pointer-events:none;top:clamp(22px,4vh,52px)}
 #heading{left:var(--m)}
@@ -909,3 +910,15 @@ body:has(#languages:popover-open) #language{background:var(--soft)}
 main:has(.sample[data-material=eva]) .bag-label[data-material=eva],
 main:has(.sample[data-material=powder]) .bag-label[data-material=powder]{background:var(--gold)}
 @media(max-width:719px){.bag-label{padding:4px 7px;font-size:11px}}
+
+#stage .isolate-part{position:absolute;z-index:2;left:50%;top:17%;transform:translateX(-50%);padding:9px 14px;background:#ffce00;color:#162028;font:700 13px Manrope,sans-serif;border:0;border-radius:8px;cursor:pointer;white-space:nowrap;box-shadow:0 2px 10px #1b30401f}
+#stage .isolate-part[hidden]{display:none}
+#views.inspection{gap:4px}
+#views.inspection button{display:none}
+#views.inspection select{width:auto;font-size:13px;font-weight:700;border:none;min-height:37px;padding:6px 8px}
+#views.inspection select:first-of-type{background:var(--soft)}
+@media(max-width:959px){
+  #views.inspection{left:50%;transform:translateX(-50%);max-width:96%}
+  #views.inspection select{font-size:12px;padding:5px}
+  main:has(#views.inspection) #book{display:none}
+}

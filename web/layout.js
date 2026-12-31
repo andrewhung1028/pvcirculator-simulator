@@ -8,7 +8,7 @@ const plans = {
   PLUS:     {length: 5.147,  power: 35,     avg: 28}
 }
 
-// EP23 r1 STEP longitudinal station boundaries, in mm from the infeed edge.
+// EP23 assembly STEP longitudinal station boundaries, in mm from the infeed edge.
 // S02 is installed on every line. The rear platform is part of the outfeed.
 const bays = [2080,2700,2760,3100,3165,3165,2990]
 // The 2.2 collection assembly and the shared milling axis use the same datum.

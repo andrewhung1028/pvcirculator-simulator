@@ -1,7 +1,8 @@
 import {pickupTicks,refillTicks} from './timing.js'
 
 export const palletSize=20
-const departure=42/48
+// Count a 3.0 sheet after its trailing edge clears the stack on the belts.
+const departure=state=>state.version==='3.0'?.92:42/48
 export const liftClear=1.75
 
 // A panel is off the pallet once pushed, even if it hasn't left the line yet.
@@ -11,7 +12,7 @@ export function palletView(state){
   const idle=!!state.pallet&&completed>0&&!state.run&&(state.time===0||state.time===7)
   const index=state.pallet?Math.min(size-1,Math.max(0,completed+(state.tail?.length||0)-Number(idle))):0
   const time=idle?7:state.tail?.at(-1)??state.time
-  const remaining=Math.max(0,size-index-Number(time>=departure))
+  const remaining=Math.max(0,size-index-Number(time>=departure(state)))
   return {size,index,time,remaining,idle,empty:remaining===0}
 }
 
@@ -25,7 +26,7 @@ export function infeedLevel(remaining,size){
 // This clock belongs to the inlet, independent of the panels in other bays.
 // -1 = no job, 0 = called and waiting for the lift, positive = vehicle motion.
 export function advanceInfeed(state,index,last){
-  if(!state.batch||index!==state.pallet-1||last<departure)return
+  if(!state.batch||index!==state.pallet-1||last<departure(state))return
   if(!(state.infeedTicks>=0))state.infeedTicks=0
   if(last<liftClear)return
   const more=!state.draining&&state.batch>state.baseCount+state.pallet
