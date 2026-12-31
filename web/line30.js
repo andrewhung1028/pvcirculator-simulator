@@ -1,6 +1,7 @@
 import * as T from 'three'
 import panels from './enclosures30.json' with {type:'json'}
 import {available,projectX} from './process.js'
+import {deckShift} from './route30.js'
 
 // S01 shares the upstream end of the measurement roof. Each mill uses
 // the downstream corner of its port cover to clear the 2.2 extraction hose.
@@ -170,16 +171,43 @@ export function enclosures30(line,paint,part){
   }
 }
 
+// The fixed lower plates share the 2.2 base mesh. The replacement 3.0
+// machinery hides that mesh, while the decks and scissor arms still use
+// their original motion. Keep the two plates fixed and separately pickable.
+function liftPlate({obj,pos,pivot},offsets,name){
+  const geo=new T.BufferGeometry()
+  const colors=obj.geometry.attributes.color.array
+  for(const [key,source] of [['position',pos],['color',colors]]){
+    const data=new Float32Array(offsets.length*9)
+    offsets.forEach((offset,i)=>data.set(source.subarray(offset,offset+9),i*9))
+    geo.setAttribute(key,new T.BufferAttribute(data,3))
+  }
+  geo.computeBoundingBox()
+  const origin=geo.boundingBox.getCenter(new T.Vector3())
+  geo.translate(-origin.x,-origin.y,-origin.z)
+  const count=geo.attributes.position.count
+  const valid=face=>face>=0&&face<count/3
+  geo.userData.partBounds=face=>valid(face)?geo.boundingBox:null
+  geo.userData.partRange=face=>valid(face)?()=>({start:0,count}):null
+  const plate=new T.Mesh(geo,obj.material)
+  plate.name=name
+  plate.position.copy(origin).add(pivot)
+  plate.castShadow=plate.receiveShadow=true
+  obj.parent.add(plate)
+  return plate
+}
+
 // Select full triangles in the original, unprojected surface. The cart has
 // already been detached and has its own index into the shared positions.
 // Keep the original arrays intact so switching back restores 2.2 exactly.
 export function processSurfaces(base,frame){
+  let inlet,outlet,outletX
   function variant({obj,pos,pivot},extrusion){
     const {geometry}=obj,original=geometry.index
     const positions=geometry.attributes.position
     const versions=new Map()
     function prepare(plan){
-      const xyz=pos.slice(),inside=[],outside=[]
+      const xyz=pos.slice(),inside=[],outside=[],feedPlate=[],exitPlate=[]
       // The detached cart still shares its vertices with the fixed base.
       if(plan!=='Premium')for(let i=0;i<xyz.length;i+=3)xyz[i]=projectX(pos[i]+pivot.x,plan)-pivot.x
       const end=original?.count??positions.count
@@ -188,6 +216,12 @@ export function processSurfaces(base,frame){
         const x=(pos[3*a]+pos[3*a+3]+pos[3*a+6])/3+pivot.x
         const y=(pos[3*a+1]+pos[3*a+4]+pos[3*a+7])/3+pivot.y
         const z=(pos[3*a+2]+pos[3*a+5]+pos[3*a+8])/3+pivot.z
+        // Include the inlet end cap at X -7.716 before the original
+        // -7.89 enclosure cut. The outboard switch sits beyond Z -0.72.
+        if(!extrusion&&y<0&&z>-.72&&(x< -7.7||x>7.92)){
+          if(!inlet)(x<0?feedPlate:exitPlate).push(3*a)
+          continue
+        }
         const foot=x<-7.89&&y<.18
         const box=x>=-4.89&&x< -2.23
         if(x< -4.89&&!foot)continue
@@ -200,13 +234,19 @@ export function processSurfaces(base,frame){
         // Resize the transparent structural bays to the assembly boundaries.
         for(let k=3*a;k<3*a+9;k+=3){
           let v=pos[k]+pivot.x
-          if(foot)v-=.284
+          if(foot)v+=deckShift
           else if(box)v=extrusion?-5.22+(v+4.89)*2.76/2.66:Math.max(-5.22,v-.52)
           else if(extrusion&&x<.64)v=-2.46+(v+2.23)*3.10/2.87
           xyz[k]=(box?v:projectX(v,plan))-pivot.x
         }
         inside.push(a,a+1,a+2)
         if(foot||x>7.92||z>.733||y<0||box)outside.push(a,a+1,a+2)
+      }
+      if(!extrusion&&!inlet){
+        inlet=liftPlate(base,feedPlate,'S01 fixed lift base')
+        inlet.position.x+=deckShift
+        outlet=liftPlate(base,exitPlate,'S07 fixed lift base')
+        outletX=outlet.position.x
       }
       return {xyz,inside:new T.Uint32BufferAttribute(inside,1),outside:new T.Uint32BufferAttribute(outside,1)}
     }
@@ -223,7 +263,12 @@ export function processSurfaces(base,frame){
   const fixed=variant(base,false),transparent=variant(frame,true)
   return (modern,plan)=>{
     transparent(modern,plan)
-    return fixed(modern,plan)
+    const select=fixed(modern,plan)
+    if(inlet){
+      inlet.visible=outlet.visible=modern
+      outlet.position.x=projectX(outletX,plan)
+    }
+    return select
   }
 }
 
