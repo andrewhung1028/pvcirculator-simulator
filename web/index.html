@@ -51,6 +51,7 @@
 <div id="exhibit">
 <main>
   <div id="stage"></div>
+  <div id="mobile-stage" hidden><canvas aria-label="PV Circulator 2.0 Mobile"></canvas><div id="mobile-labels"></div><div id="mobile-busy" role="status">Preparing 2.0 Mobile…</div></div>
   <div id="loading" role="status">Preparing the 3D line…</div>
   <div id="component-load" role="status" hidden><span></span><button class="primary" hidden>Retry</button></div>
   <div id="heading">
@@ -59,6 +60,7 @@
   </div>
   <div id="active" role="status"></div>
   <div class="float" id="mode" role="group" aria-label="Display mode">
+    <button id="deploy" hidden aria-pressed="false" title="Deployment"><i data-ico="truck"></i>Deploy</button>
     <button id="process" aria-pressed="false" title="Process view · 製程"><i data-ico="layers"></i>Process</button>
     <button id="rendered" aria-pressed="true" title="Rendered view · 渲染圖"><i data-ico="box"></i>Rendered</button>
   </div>

@@ -108,34 +108,3 @@ export function compareModels(selected,update){
   compact.addEventListener('change',render,{signal})
   render()
 }
-
-// A concept illustration only. Mobile has no production, costing or PDF key.
-function containerView(width,main){
-  const right=width+17,edge=main?'#657787':'#b69a0e'
-  return `<svg viewBox="0 0 406 96" aria-hidden="true">
-    <ellipse cx="${width/2+12}" cy="84" rx="${width/2+10}" ry="5" fill="#233340" opacity=".1"/>
-    <path d="M4 17L19 7H${right}L${width+4} 17Z" fill="${main?'#f0f4f7':'#ffeb86'}" stroke="${edge}"/>
-    <path d="M${width+4} 17L${right} 7V74L${width+4} 84Z" fill="${main?'#acbcc6':'#dcb519'}" stroke="${edge}"/>
-    <rect x="4" y="17" width="${width}" height="67" fill="${main?'#e4ebef':'#ffda18'}" stroke="${edge}"/>
-    ${Array.from({length:width/12-1},(_,i)=>`<path d="M${13+i*12} 21v59h5V21" fill="${edge}" opacity=".19"/><path d="M${18+i*12} 21v59" stroke="#fff" opacity=".7"/>`).join('')}
-    <path d="M4 20H${width+4}M4 81H${width+4}M${width+10} 15v63" stroke="${edge}" stroke-width="1.6"/>
-    ${main?`<rect x="28" y="32" width="152" height="35" rx="2" fill="white"/>
-      <image href="/wordmark.svg" x="39" y="42" width="130" height="15"/>`:''}
-    <rect x="${width-65}" y="33" width="52" height="35" fill="#202d36" rx="3"/>
-    <text x="${width-39}" y="57" text-anchor="middle" fill="#fff" font-weight="800" font-size="20">${main?'40':'20'}′</text>
-  </svg>`
-}
-export function mobileConcept(){
-  openPanel('mobile-overview','PV Circulator 2.0 Mobile','mobile-concept',`
-    <div class="concept-intro"><span>Coming soon</span><h3>Solar panel recycling on site</h3>
-    <p>PV Circulator 2.0 Mobile brings the recycling line to the solar farm. Two containers house the equipment. Loading and unloading lifts sit outside the main container.</p></div>
-    <div class="concept-unit">${containerView(384,true)}
-      <h3>40 ft processing container</h3>
-      <p>Remove junction boxes before loading. The line measures each panel, removes the frame and mills the backsheet and cell layer in two stages. A new brush removes residual adhesive from the glass.</p>
-    </div>
-    <div class="concept-unit">${containerView(192,false)}
-      <h3>20 ft support container</h3>
-      <p>A separate dust collection system serves both milling stages.</p>
-    </div>
-    <p class="note">Concept illustration. The site layout, utility requirements and throughput are still under review.</p>`)
-}

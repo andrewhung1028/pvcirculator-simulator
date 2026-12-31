@@ -1,3 +1,4 @@
+import {mobileTour} from './mobile/mobile.js'
 import {bindPreferences,marketReady,market} from './preferences.js'
 import {accounts} from './account.js'
 import {calculator,updateProduction,setScenario} from './business.js'
@@ -32,12 +33,14 @@ function defaultView(){
   return state.shell?'operator':'orbit'
 }
 function camera(mode){
+  if(mobile.active)return
   viewMode=mode
   scene?.view(mode,state.shell,state.focus,!$('measure').hidden)
   const button=mode==='layout'?'top':mode
   all('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===button))
 }
 function refresh(){
+  if(mobile.active)return
   dirty=true
   const {plan,plus,focus,shell,run,loop,speed,time}=state
   document.body.classList.toggle('focused',focus>=0)
@@ -188,6 +191,7 @@ function closeMaterial(){
   $('card').scrollTop=previous.scroll
 }
 function overview(mode=defaultView()){
+  if(mobile.active)return mobile.overview()
   returnView=null
   state.focus=-1
   $('card').querySelector('video')?.pause()
@@ -453,6 +457,7 @@ function closeQuick(restore=true){
   previousSide=null
 }
 function openQuick(){
+  if(mobile.active)return mobile.estimate()
   if(!$('quick-estimate').hidden)return closeQuick()
   if(dialog.open)dialog.close()
   previousSide=suspendSide()
@@ -484,17 +489,27 @@ function closeBooking(){
   $('book').focus({preventScroll:true})
 }
 $('booking-close').onclick=closeBooking
-const client=customer({state,reset,select,openBooking,closeBooking})
+const mobile=mobileTour({
+  enter(){
+    closeQuick(false)
+    suspendSide()
+    state.run=false
+    overview()
+  },
+  leave(){if(!lineStarted)loadLine();overview()}
+})
+const client=customer({state,reset,select,openBooking,closeBooking,mobile})
 const tours=guided({state,getScene:()=>scene,select,overview,refresh})
 function page(name){
   if(document.body.classList.contains('following')&&!['guide','help'].includes(name)){notify('Leave the guided tour to explore independently.');return}
+  if(name==='overview'&&mobile.active){dialog.close();mobile.closeSide();return mobile.overview()}
   if(name==='overview'){dialog.close();if(!$('measure').hidden)setMeasure(false);overview()}
-  if(name==='measure')openMeasure()
+  if(name==='measure')mobile.active?mobile.measure():openMeasure()
   if(name==='quick')openQuick()
-  if(name==='configure')client.configure()
+  if(name==='configure'){mobile.pause();client.configure()}
   if(name==='updates')client.updates()
   if(name==='guide')tours.guide()
-  if(name==='help')help()
+  if(name==='help')$('help').click()
 }
 all('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
 $('help').onclick=help
@@ -506,6 +521,7 @@ $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
   if(e.defaultPrevented||dialog.open||$('languages').matches(':popover-open'))return
+  if(mobile.active&&mobile.key(e))return
   if(e.key==='Escape'&&returnView&&!e.target.closest('aside'))return closeMaterial()
   if(e.key==='Escape'&&!$('measure').hidden){closeMeasure();return}
   if(e.key==='Escape'&&!$('quick-estimate').hidden){closeQuick();return}
@@ -542,6 +558,7 @@ let last=performance.now()
 function frame(now){
   const delta=Math.min(.3,(now-last)*.001)
   last=now
+  if(mobile.active){requestAnimationFrame(frame);mobile.tick(delta);return}
   const local=!document.body.classList.contains('following')
   if(local){
     const job=dispatch(state)
@@ -610,19 +627,27 @@ plc=consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen
 track('showroom',state)
 plc.init()
 requestAnimationFrame(frame)
-createScene($('stage'),pins,openMaterial).then(s=>{
-  scene=s;camera(viewMode);dirty=true;$('loading').hidden=true
-  inspection=inspectLink(state,scene,(plan,{time,cam})=>{
-    Object.assign(state,{plan,time,run:false,loop:false,shell:false,speed:1,...clockState()})
-    state.elapsed=elapsedAt(profile(),time)
-    camera('orbit')
-    Object.assign(scene.cam,cam)
-    refresh()
+let lineStarted=false
+function loadLine(){
+  lineStarted=true
+  createScene($('stage'),pins,openMaterial).then(s=>{
+    scene=s;camera(viewMode);dirty=true;$('loading').hidden=true
+    inspection=inspectLink(state,scene,(plan,{time,cam})=>{
+      Object.assign(state,{plan,time,run:false,loop:false,shell:false,speed:1,...clockState()})
+      state.elapsed=elapsedAt(profile(),time)
+      camera('orbit')
+      Object.assign(scene.cam,cam)
+      refresh()
+    })
+  }).catch(e=>{
+    console.warn('3D unavailable',e.message)
+    $('loading').textContent='3D unavailable. Enable WebGL or choose a station below to view machine footage.'
   })
-}).catch(e=>{
-  console.warn('3D unavailable',e.message)
-  $('loading').textContent='3D unavailable. Enable WebGL or choose a station below to view machine footage.'
-})
+}
+const query=new URLSearchParams(location.search)
+if(query.get('model')==='mobile'){
+  mobile.open(query.get('view'))
+}else loadLine()
 // A booth operator can opt into a shared-device reset without affecting visitors' own phones.
 if(new URLSearchParams(location.search).has('kiosk')&&!sessionStorage.getItem('desk')){
   let lastInput=Date.now()
@@ -640,7 +665,7 @@ if(new URLSearchParams(location.search).has('kiosk')&&!sessionStorage.getItem('d
 bindPreferences(()=>{
   setScenario(null)
   quick.marketChanged()
-  if(!$('measure').hidden)prepareMeasure()
+  if(!mobile.active&&!$('measure').hidden)prepareMeasure()
 })
 client.init()
 accounts(state,client)

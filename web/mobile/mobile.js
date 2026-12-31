@@ -1,0 +1,358 @@
+import {$,all,icon,dialog,show} from '../ui.js'
+import {mountVideo} from './player.js'
+import {toScene,toSeconds,runTime} from './timing.js'
+import {layoutHTML,bindLayout} from '../layout.js'
+import {market} from '../preferences.js'
+
+const number=i=>String(i+1).padStart(2,'0')
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+const chapters=[[0,'Arrival',3.06],[4,'40 ft lift',9.35],[16,'20 ft lift',23.14],[30.5,'Gull wings',33.15],[37.16,'Pusher',37.191],[37.2,'Platforms',41.5],[42.04,'Ducts',45.6],[47.92,'Coupling',49.9],[51.7,'Services',55.46],[61,'Footprint',61]]
+const captions=[
+ [0,'40 ft processing line arrives','A sidelifter delivers the processing container to the deployment site.'],
+ [4,'Stabilize the trailer','The sidelifter sets its support legs and positions a lifting arm at each end.'],
+ [6.87,'Side lift · 40 ft processing line','Both arms lift together and move the container sideways, keeping the load level.'],
+ [9.74,'Lower the processing container','The container settles into position before the lifting chains release.'],
+ [12,'Clear the first bay','The arms fold down and the support legs retract before the truck pulls away.'],
+ [16,'20 ft dust collection arrives','A second sidelifter brings the collection system alongside the processing line.'],
+ [19.08,'Side lift · 20 ft dust collection','The trailer stabilizes and lifts the collection container into the second bay.'],
+ [23.55,'Position the collection system','Both rear walls align at glass outfeed. The compressor and air receiver sit in the front bay.'],
+ [26.48,'Clear the work area','The empty trailer pulls away before the crew removes the transport braces.'],
+ [30.5,'Open the gull-wing panels','Only the bag side opens on the 20 ft unit. Each end of the 40 ft unit lifts as one panel.'],
+ [33.7,'Raise the canopy','The 40 ft wing opens over the aisle between the two units.'],
+ [35.56,'Secure the canopy edge','Four removable catches bridge the gap to the fixed wall. The supports still require engineering review.'],
+ [37.16,'Install the infeed pusher','With the end door supported, the crew brings both pusher arms to the measurement frame.'],
+ [37.1788,'Secure the two arms','Each arm mounts above the inlet and projects about 763 mm from the frame.'],
+ [37.1896,'Test the pusher without a panel','Both heads lower, push toward the line, lift and retract. Travel is illustrative.'],
+ [37.2,'Position the lift platforms','The infeed lift rolls under the pusher arms. The outfeed lift moves to the opposite end.'],
+ [40.7,'Secure the platform fittings','Technicians secure the platforms while the duct team moves into position.'],
+ [42.04,'Position the hose carts','The crew brings both dust extraction hoses into the aisle.'],
+ [42.88,'Connect the flexible hoses','The crew aligns each reinforced hose with its own inlet on the fixed wall.'],
+ [47.92,'Align the quick coupling','The three pins line up with the collar slots. The blue wing screw stays on the hose.'],
+ [48.20,'Slide the sleeve onto the socket','Push the hose adapter straight in until the face seal seats against the wall fitting.'],
+ [49.31,'Turn the orange collar 30°','Only the locking collar rotates. The reinforced hose stays in place.'],
+ [50.55,'Engage the retaining tab','The yellow tab blocks reverse rotation. Each extraction circuit has its own coupling.'],
+ [51.70,'Compressed air · support to main','The green hose connects the air receiver to the main line with a separate quick coupling.'],
+ [53.18,'Power + Ethernet · One plug','With power isolated, one lever locks the two modules. The green air hose stays separate.'],
+ [55.55,'10 HP compressor + 300 L receiver','The compressor and proposed air receiver share the front bay of the 20 ft unit.'],
+ [57.7,'20 ft · Bag access','Only the bag side opens. All line control cabinets are in the 40 ft processing unit.'],
+ [59.34,'Check the deployed layout','Both units line up at the glass outfeed end, with a 2.74 m service aisle between them.'],
+ [60.4,'Approx. 17.8 × 13.1 m open footprint','Infeed, outfeed and changeovers face the operator side. Vehicle clearance is additional.']
+]
+const process=[
+ ['Infeed','Feed','The external lift raises the stack to the pusher arms. Remove junction boxes before loading.'],
+ ['Measurement','Measure','The pusher arms feed one panel at a time into the measurement station.'],
+ ['Frame removal','Frame','The frame removal station separates the aluminum rails from the panel.'],
+ ['Milling I','Mill I','The first mill removes the backsheet and routes the material to the first dust collector.'],
+ ['Milling II','Mill II','The second mill removes the EVA and cell layer. A separate duct carries material to the second collector.'],
+ ['Adhesive removal','Brush','A brush removes residue from the glass. The air knife uses air from the second milling blower.'],
+ ['Glass outfeed','Glass','The external outfeed lift receives the cleaned glass.']
+]
+// An animation clock, never used for throughput, PLC recipes or pricing.
+const secondsPerStop=6
+export function mobileTour({enter,leave}){
+  let active=false,model,loading,mode,playing=false,view,index=-1,last=-1,buttons=[]
+  const transport=document.querySelector('footer .transport'),rail=$('stations'),slider=$('time')
+  const loop=$('loop')
+  let side=null,rows=[]
+  const saved=[],originalStops=[...rail.children]
+  const deploy={time:0,duration:runTime,speed:1}
+  const line={time:0,duration:process.length*secondsPerStop,speed:1}
+  let track=deploy
+  function bind(el,fn,event='onclick'){
+    saved.push([el,event,el[event]])
+    el[event]=fn
+  }
+  function movie(){
+    pause()
+    show('2.0 Mobile · Deployment','<div id="mobile-cinema"></div>')
+    const stop=mountVideo($('mobile-cinema'))
+    dialog.addEventListener('close',stop,{once:true})
+  }
+  function updateMonitor(i){
+    if(side!=='hmi')return
+    $('hmi-clock').textContent=clock(track.time)
+    rows.forEach((b,j)=>{
+      b.classList.toggle('now',j===i)
+      b.querySelector('em').textContent=j<i?'Done':j!==i?'Idle':playing?'Active':'Selected'
+    })
+  }
+  function controls(){
+    const isDeploy=mode==='deploy'
+    const complete=track.time>=track.duration
+    const label=playing?'Pause':complete?'Replay':track.time?'Resume':isDeploy?'Play':'Start line'
+    $('play').innerHTML=icon(playing?'pause':'play')+label
+    if(side==='hmi'){
+      $('hmi-run').innerHTML=$('play').innerHTML
+      $('hmi-status').textContent=playing?'Running':complete?'Complete':track.time?'Paused':'Ready'
+      $('hmi-speed').value=track.speed
+      $('hmi-loop').checked=loop.checked
+      updateMonitor(last)
+    }
+    $('play').disabled=!model
+    slider.disabled=!model
+    $('speed').textContent=track.speed+'×'
+    $('status').lastElementChild.textContent=playing?'Running':complete?'Complete':track.time?'Paused':'Ready'
+    $('status').classList.toggle('paused',!playing&&track.time>0&&!complete)
+  }
+  function pause(){if(active){playing=false;controls()}}
+  function draw(){
+    if(!model||!active)return
+    const {time,duration}=track
+    const isDeploy=mode==='deploy'
+    const t=isDeploy?toScene(time):time/secondsPerStop
+    const i=isDeploy?chapters.findLastIndex(([at])=>t>=at):Math.min(process.length-1,Math.floor(t))
+    slider.value=time
+    slider.style.setProperty('--value',time/duration*100+'%')
+    $('elapsed').textContent=clock(time)
+    if(isDeploy){
+      const [,title,note]=captions.findLast(([at])=>t>=at)
+      if($('sub').textContent!==title){$('sub').textContent=title;$('sub').title=note}
+      model.deploy(t)
+    }else model.processAt(t)
+    if(side==='hmi'&&$('hmi-clock').textContent!==clock(time))updateMonitor(i)
+    if(last!==i){
+      updateMonitor(i)
+      last=i
+      buttons.forEach((b,j)=>{
+        b.classList.toggle('selected',j===i&&(isDeploy||time>0||index>=0))
+        b.classList.toggle('done',j<i||time===duration)
+      })
+      const el=buttons[i]
+      if(el.offsetLeft<rail.scrollLeft||el.offsetLeft+el.offsetWidth>rail.scrollLeft+rail.clientWidth)
+        rail.scrollLeft=el.offsetLeft-(rail.clientWidth-el.offsetWidth)/2
+    }
+  }
+  function overview(name=mode==='rendered'?'operator':'orbit',focus=-1){
+    if(!active)return
+    index=focus;view=name
+    $('heading').hidden=$('tip').hidden=focus>=0
+    $('card').hidden=focus<0
+    if(focus<0)$('card').replaceChildren()
+    all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(focus<0&&name===b.dataset.view)))
+    model?.camera(view,focus)
+    draw()
+  }
+  function select(i){
+    if(!model)return
+    pause()
+    if(mode==='deploy'){
+      track.time=toSeconds(chapters[i][0])
+      overview();controls();return
+    }
+    if(i<7)track.time=i*secondsPerStop
+    last=-1
+    overview(view,i)
+    const [title,,note]=process[i]||['20 ft support unit','','Two dust collectors, a 10 HP compressor and a proposed air receiver share the support unit. All line controls are in the 40 ft container.']
+    const card=$('card')
+    card.innerHTML='<div class="row"><span class="cardnum">'+(i<7?number(i)+' / 07':'20 ft')+'</span>'+
+      ([3,4].includes(i)?'<button id="mobile-dust">Bags</button>':'')+
+      '<button class="bare" id="prev" aria-label="Previous stop">'+icon('prev')+'</button>'+
+      '<button class="bare" id="next" aria-label="Next stop">'+icon('next')+'</button>'+
+      '<button class="bare" id="back" aria-label="Return to overview">'+icon('close')+'</button></div>'+
+      '<h2>'+title+'</h2><p>'+note+'</p>'
+    if($('mobile-dust'))$('mobile-dust').onclick=()=>select(7)
+    $('next').onclick=()=>select((i+1)%7)
+    $('prev').onclick=()=>select((i+6)%7)
+    $('back').onclick=()=>overview()
+    controls()
+  }
+  function display(next){
+    const isDeploy=next==='deploy'
+    if(isDeploy&&side==='hmi'||!isDeploy&&side==='measure')closeSide()
+    if(mode===next&&model){overview();return}
+    const resume=!isDeploy&&mode!=='deploy'&&playing
+    const previousView=view
+    mode=next;track=isDeploy?deploy:line;last=-1
+    playing=resume||isDeploy&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!dialog.open&&track.time<track.duration
+    document.body.classList.toggle('deploy',isDeploy)
+    all('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.id===mode)))
+    all('[data-view=operator],[data-view=service]').forEach(b=>b.hidden=mode==='process')
+    $('sub').textContent=isDeploy?'Deployment':'Illustrative cycle · Animation time only'
+    $('sub').removeAttribute('title')
+    $('inspect-tip').hidden=mode!=='process'
+    $('plc-open').innerHTML=isDeploy?icon('video')+'<strong>Deployment</strong>'+icon('next',15):icon('plc')+'<strong>PLC Monitor</strong>'+icon('next',15)
+    $('plc-open').setAttribute('aria-label',isDeploy?'Watch deployment video':'Open PLC Monitor')
+    $('plc-open').title=isDeploy?'Watch deployment video':'Open PLC Monitor'
+    transport.setAttribute('aria-label',isDeploy?'Deployment playback':'PLC Monitor')
+    $('reset').title=isDeploy?'Reset deployment':'Reset line'
+    $('reset').setAttribute('aria-label',$('reset').title)
+    slider.max=track.duration;slider.step='0.01'
+    slider.setAttribute('aria-label',isDeploy?'Deployment timeline':'Simulation timeline')
+    $('duration').textContent=clock(track.duration)
+    rail.setAttribute('aria-label',isDeploy?'Deployment chapters':'Process stops')
+    buttons=(isDeploy?chapters:process).map((entry,i)=>{
+      const label=entry[isDeploy?1:0],b=document.createElement('button')
+      b.innerHTML='<b>'+number(i)+'</b><span>'+label+'</span><span>'+(isDeploy?label:entry[1])+'</span>'
+      b.setAttribute('aria-label',number(i)+' '+label)
+      b.onclick=()=>select(i)
+      return b
+    })
+    rail.replaceChildren(...buttons);rail.scrollLeft=0
+    model?.display(mode,select)
+    overview(!isDeploy&&['top','front'].includes(previousView)?previousView:undefined)
+    controls()
+  }
+  function seek(time){
+    pause();track.time=Math.max(0,Math.min(time,track.duration))
+    if(mode==='deploy'||index>=0)overview()
+    else draw()
+    controls()
+  }
+  function play(){
+    if(!model)return
+    if(playing)return pause()
+    if(track.time>=track.duration)track.time=0
+    if(mode==='deploy'||index>=0)overview()
+    playing=true;controls()
+  }
+  function tick(dt){
+    if(!playing||!model||dialog.open||document.hidden)return
+    track.time=Math.min(track.duration,track.time+Math.min(.12,dt)*track.speed)
+    if(track.time>=track.duration){
+      if(track===line&&loop.checked)track.time=0
+      else pause()
+    }
+    draw()
+  }
+  function key(e){
+    if(side&&e.key==='Escape'){closeSide();return true}
+    if(e.target.closest('input,button,textarea,select'))return false
+    if(e.code==='Space'){e.preventDefault();play();return true}
+    if(e.key==='Escape'&&index>=0){overview();return true}
+    if(['ArrowRight','ArrowLeft'].includes(e.code)){seek(track.time+(e.code==='ArrowRight'?1:-1));return true}
+    return false
+  }
+  // Reuse the split panels. Preserve the fixed-line nodes and their listeners.
+  let restore
+  function closeSide(){
+    if(!side)return
+    restore();restore=null
+    document.body.classList.remove(side==='hmi'?'with-plc':'with-measure')
+    $(side).hidden=$(side+'-divider').hidden=true
+    $('plc-toggle').setAttribute('aria-expanded','false')
+    const measureButton=document.querySelector('#pages [data-page=measure]')
+    measureButton.setAttribute('aria-expanded','false')
+    measureButton.classList.remove('active')
+    document.querySelector('#pages [data-page=overview]').classList.add('active')
+    side=null
+  }
+  function monitor(){
+    if(side==='hmi')return closeSide()
+    closeSide()
+    if(!$('booking').hidden)$('booking-close').click()
+    if(mode==='deploy'){pause();display('process')}
+    const pane=$('hmi'),nodes=[...pane.childNodes]
+    const clone=id=>$(id).cloneNode(true)
+    const title=clone('hmi-close'),controlsBox=clone('hmi-controls')
+    controlsBox.querySelectorAll('.hmi-mode,#hmi-stop,#frame-alert,#hmi-lamps,#hmi-timing,.hmi-metrics div:last-child,.hmi-options label:nth-child(2)').forEach(n=>n.remove())
+    controlsBox.querySelector('.hmi-metrics small').textContent='Animation time'
+    controlsBox.querySelector('#feed-label').textContent='Continuous feed'
+    pane.innerHTML='<div class="hmi-title">'+icon('plc')+'<div class="monitor-name"><h2>PLC Monitor</h2><span>2.0 Mobile · Simulation</span></div><span id="hmi-status"></span></div>'
+    pane.firstChild.append(title)
+    pane.append(controlsBox)
+    const list=document.createElement('div')
+    list.id='hmi-stations';pane.append(list)
+    rows=process.map(([label],i)=>{
+      const b=document.createElement('button')
+      b.innerHTML='<span>'+number(i)+'</span><b>'+label+'</b><em></em>'+icon('next',15)
+      b.onclick=()=>select(i);list.append(b);return b
+    })
+    $('hmi-run').onclick=play
+    $('hmi-close').onclick=closeSide
+    $('hmi-reset').onclick=()=>seek(0)
+    $('hmi-step').onclick=()=>select((Math.floor(track.time/secondsPerStop)+1)%7)
+    $('hmi-loop').onchange=e=>loop.checked=e.target.checked
+    $('hmi-speed').onchange=e=>{track.speed=+e.target.value;controls()}
+    $('plc-toggle').setAttribute('aria-expanded','true')
+    document.body.classList.add('with-plc')
+    pane.hidden=$('hmi-divider').hidden=false
+    side='hmi'
+    restore=()=>{pane.replaceChildren(...nodes);rows=[]}
+    controls()
+  }
+  function measure(){
+    if(dialog.open)dialog.close()
+    if(side==='measure')return closeSide()
+    closeSide()
+    if(!$('booking').hidden)$('booking-close').click()
+    if(mode!=='deploy')display('deploy')
+    seek(runTime)
+    const config={mobile:true,market},body=$('measure-body'),nodes=[...body.childNodes]
+    const trigger=document.querySelector('#pages [data-page=measure]')
+    trigger.setAttribute('aria-expanded','true')
+    trigger.classList.add('active')
+    document.querySelector('#pages [data-page=overview]').classList.remove('active')
+    $('measure').hidden=$('measure-divider').hidden=false
+    document.body.classList.add('with-measure')
+    body.innerHTML=layoutHTML(config)
+    bindLayout(body,config)
+    side='measure'
+    restore=()=>body.replaceChildren(...nodes)
+  }
+  function estimate(){
+    pause()
+    show('Quick Estimate','<p>Estimates for 2.0 Mobile are under review. Choose a fixed line in Configure to calculate an estimate.</p>')
+  }
+  async function open(preset){
+    if(active){closeSide();overview();return}
+    enter()
+    active=true
+    document.body.classList.add('mobile-tour')
+    $('version').textContent='2.0';$('title').textContent='Mobile'
+    $('mobile-stage').hidden=$('deploy').hidden=false
+    $('active').textContent=''
+    $('time').parentElement.classList.remove('order')
+    saved.push([$('loop'),'checked',$('loop').checked],[$('loop'),'disabled',$('loop').disabled],[$('plc-open'),'innerHTML',$('plc-open').innerHTML])
+    loop.checked=false;loop.disabled=false
+    bind(loop,()=>{if(side==='hmi')$('hmi-loop').checked=loop.checked},'onchange')
+    bind($('measure-close'),closeSide)
+    const book=$('book').onclick
+    bind($('book'),()=>{pause();closeSide();book()})
+    for(const b of all('#mode button'))bind(b,()=>display(b.id))
+    for(const b of all('[data-view]'))bind(b,()=>{pause();overview(b.dataset.view)})
+    bind($('play'),play);bind($('reset'),()=>seek(0))
+    bind($('fit'),()=>overview())
+    bind($('in'),()=>model?.zoom(1.2));bind($('out'),()=>model?.zoom(1/1.2))
+    bind($('speed'),()=>{track.speed=track===line?(track.speed===32?1:track.speed*2):(track.speed===1?2:track.speed===2?.5:1);controls()})
+    bind(slider,()=>seek(+slider.value),'oninput')
+    bind(slider,pause,'onpointerdown')
+    bind($('plc-open'),()=>mode==='deploy'?movie():monitor())
+    bind($('plc-toggle'),monitor)
+    bind($('help'),()=>{pause();show('2.0 Mobile','<p>Deploy shows the installation. Choose a chapter or drag the timeline. Process reveals the equipment and Rendered shows the exterior. Select a station for its details.</p>')})
+    view=null;mode=null
+    display(['service','rendered'].includes(preset)?'rendered':preset==='process'?'process':'deploy')
+    if(preset==='video')movie()
+    try{
+      loading??=import('/mobile.js').then(async m=>{await m.init(()=>{if(mode==='deploy')pause()},select);return m})
+      const loaded=await loading
+      if(!active)return
+      model=loaded;$('mobile-busy').hidden=true
+      model.display(mode,select);overview(preset==='service'?'service':view);controls()
+    }catch(err){
+      console.error(err);loading=null
+      $('mobile-busy').innerHTML='<button>3D unavailable · Watch video</button>'
+      $('mobile-busy').firstElementChild.onclick=movie
+    }
+  }
+  function close(){
+    if(!active)return
+    closeSide();pause();active=false
+    for(const [el,key,value] of saved.splice(0))el[key]=value
+    document.body.classList.remove('mobile-tour','deploy')
+    $('mobile-stage').hidden=$('deploy').hidden=true
+    $('deploy').setAttribute('aria-pressed','false')
+    $('plc-open').setAttribute('aria-label','Open PLC Monitor')
+    $('plc-open').removeAttribute('title')
+    transport.setAttribute('aria-label','PLC Monitor')
+    $('reset').title='Reset line';$('reset').setAttribute('aria-label','Reset line')
+    slider.step='1';slider.setAttribute('aria-label','Simulation timeline')
+    rail.replaceChildren(...originalStops);rail.setAttribute('aria-label','Process stops');rail.scrollLeft=0
+    const url=new URL(location.href)
+    if(url.searchParams.get('model')==='mobile'){
+      url.searchParams.delete('model');url.searchParams.delete('view')
+      history.replaceState(history.state,'',url)
+    }
+    leave()
+  }
+  return {get active(){return active},open,close,closeSide,overview,key,pause,tick,measure,estimate}
+}

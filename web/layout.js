@@ -16,6 +16,7 @@ const bays = [2080,2700,2760,3100,3165,3165,2990]
 const rear = -846 - 111.5
 const front = Math.max(2595, 2220 + 1025/2) // CX-505 and outer edge of the bag stand
 export function equipmentSize(config = {}) {
+  if(config.mobile)return {base:17.8,length:17.8,width:13.1,sections:[],area:17.8*13.1}
   const {version,plan,plus}=options(config)
   const modern=version==='3.0'
   const installed=bays.filter((_,i)=>available(i,plan))
@@ -54,6 +55,7 @@ export function electricalSpec(config) {
 const clearance = 1.5, foot = 0.3048
 
 function options(config = {}) {
+  if(config.mobile)return {mobile:true,version:'2.0',plan:'Mobile',plus:false}
   const {plan,version}=modelFor(config)
   return {plan,version,plus:Boolean(config.plus)}
 }
@@ -149,7 +151,7 @@ export function layoutHTML(config = {}) {
     <div class="fit-fields">
       ${field('length', 'Factory length')}${field('roomWidth', 'Factory width')}
       <label>Parallel lines<select data-lines><option value="1">1 line</option><option value="2">2 lines</option></select></label>
-      ${field('aisle', 'AGV aisle')}
+      ${field('aisle', state.mobile?'Site aisle':'AGV aisle')}
     </div>
     <div class="fit-readout" role="status"></div>
   </section>`
@@ -160,11 +162,14 @@ function result(state, {fits, spare, required, machine, width, area}) {
   const dimensions = ({length, width}) => `<span class="fit-size">${format(length, state.unit)} × ${display(width)}</span>`
   const over = ['length','width'].filter(k => spare[k] < -1e-9)
     .map(k => `${display(-spare[k])} short on ${k}`).join(' · ')
-  const name = modelName(state)
+  const name = state.mobile?'2.0 Mobile':modelName(state)
   const modern = state.version==='3.0'
   const floorArea = state.unit==='ft' ? (area/foot**2).toFixed(1)+' ft²' : area.toFixed(1)+' m²'
   const headline = !fits ? over : modern ? 'Inside your factory footprint' : 'Nominal footprint fits. Check collector clearance.'
   const comparison = `Required for ${state.lines} × ${name} and aisle · ${dimensions(required)}`
+  if(state.mobile)return `<strong class="${fits?'':'fit-over'}">${fits?'Inside your site footprint':over}</strong>
+    <span>Open footprint · ${dimensions({length:machine,width})} · ${floorArea}</span>
+    <span>${comparison}</span><small>Includes the open wings and 2.74 m between containers. The plan adds ${display(clearance)} on each side. Allow additional space for trucks and lifting.</small>`
   const note = `The plan allows ${display(clearance)} around each line. ${state.lines===2?'Both lines face the shared aisle. ':''}The AGV route is illustrative. Check turns, obstacles and access with your site team.`
   return `<strong class="${!fits ? 'fit-over' : modern ? '' : 'fit-nominal'}">${headline}</strong>
     ${modern?`<span>Equipment per line · ${dimensions({length:machine,width})} · ${floorArea}</span>`:''}
@@ -193,6 +198,13 @@ function diagram(state, model) {
     <g stroke="#eff3f6" stroke-width="6" paint-order="stroke">${text(rot ? pixels/2 : Math.max(6 * label.length - dx, pixels/2), 0, label)}</g>
   </g>`
   function line(top,reverse) {
+    if(state.mobile){
+      const start=left+(machine-12.192)*scale/2
+      const main=top+(width-2.717-2.438)*scale
+      return rect(left,top,machine*scale,width*scale,'fill="#f8fafc" stroke="#62788a"')+
+        rect(start,main,12.192*scale,2.438*scale,'fill="#34495c"')+
+        rect(start+(12.192-6.058)*scale,main-(2.438+2.740)*scale,6.058*scale,2.438*scale,'fill="#1376b2"')
+    }
     const modern=state.version==='3.0'
     const depth = (modern ? 1.902 : width) * scale
     let html = '', sx=left
@@ -250,7 +262,7 @@ function diagram(state, model) {
   }
   drawing += rect(x,y,w,h,`fill="none" stroke="${edge}" stroke-width="2"`)
   drawing += dimension(left, y + breadth * scale + 24, machine * scale,
-    modelName(state) + '  ·  ' + dim(machine))
+    (state.mobile?'2.0 Mobile':modelName(state)) + '  ·  ' + dim(machine))
   return {drawing, scale}
 }
 

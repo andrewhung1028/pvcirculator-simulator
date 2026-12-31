@@ -1,5 +1,5 @@
 import {createServer} from 'node:http'
-import {readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync} from 'node:fs'
+import {createReadStream, statSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync} from 'node:fs'
 import {randomBytes} from 'node:crypto'
 import {extname} from 'node:path'
 import {handle} from '../server/http.js'
@@ -27,7 +27,7 @@ const db=await (async()=>{
   try {await check(pool);return pool} catch {await pool.end();throw Error('r740_unavailable')}
 })()
 const files = new Set(readdirSync('dist'))
-const types={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2',
+const types={'.mp4':'video/mp4','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2',
   '.html':'text/html; charset=utf-8','.gz':'application/gzip','.txt':'text/plain','.xml':'application/xml','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}
 const token = randomBytes(32).toString('base64url')
 const sessionFile='scratch/desk-'+port
@@ -68,6 +68,21 @@ const service=createServer(async(req,res)=>{
     const file=path==='/'?'index.html':path.slice(1)
     const mime=types[extname(file)]
     if(!['GET','HEAD'].includes(req.method)||!files.has(file)||!mime)fail(404,'not_found')
+    if(mime==='video/mp4'){
+      // Stream bounded byte ranges so video seeking works like the public CDN.
+      const {size}=statSync('dist/'+file)
+      const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'')
+      const start=range?Number(range[1]):0
+      const end=range?.[2]?Math.min(Number(range[2]),size-1):size-1
+      if(start>end){
+        res.writeHead(416,{'Content-Range':'bytes */'+size})
+        return res.end()
+      }
+      res.writeHead(range?206:200,{'Content-Type':mime,'Content-Length':end-start+1,'Accept-Ranges':'bytes',
+        ...(range?{'Content-Range':`bytes ${start}-${end}/${size}`}:{})})
+      if(req.method==='HEAD')return res.end()
+      return createReadStream('dist/'+file,{start,end}).on('error',()=>res.destroy()).pipe(res)
+    }
     const data=readFileSync('dist/'+file)
     res.writeHead(200,{'Content-Type':mime,'Content-Length':data.length})
     res.end(req.method==='GET'?data:undefined)

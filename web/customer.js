@@ -1,10 +1,11 @@
+import {mountVideo} from './mobile/player.js'
 import {market,marketReady} from './preferences.js'
 import {calculator} from './business.js'
 import {track,context} from './marketing.js'
 import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
 import {stops,stopsFor,available} from './process.js'
 import {models,modelFor,modelName} from './models.js'
-import {compareModels,mobileConcept,modelSummary,previewPath,stationCount} from './comparison.js'
+import {compareModels,modelSummary,previewPath,stationCount} from './comparison.js'
 import {equipmentSize,electricalSpec} from './layout.js'
 
 const website='https://www.pvcirconomy.com'
@@ -16,7 +17,7 @@ const atDate=value=>new Date(value).toLocaleDateString('en-US',{dateStyle:'mediu
 const choice=(name,label,value=false)=>`<label class="row"><input type="checkbox" id="${name}" ${value?'checked':''}>${label}</label>`
 const media=url=>!url?'':url.endsWith('.mp4')?`<video controls muted playsinline class="media" src="${esc(url)}"></video>`:`<img class="media" src="${esc(url)}" alt="Delivery progress">`
 
-export function customer({state,reset,select,openBooking,closeBooking}){
+export function customer({state,reset,select,openBooking,closeBooking,mobile}){
   let token=fragment.get('mou')||sessionStorage.getItem('pass'),grant=null
   function clear(){
     sessionStorage.removeItem('pass')
@@ -57,10 +58,10 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       <button data-version="${m.version}" aria-label="${modelName(m)}"><strong>${modelName(m)}</strong>
         <small>${stationCount(m)} stations</small>${icon('check',16)}</button>`)
     // Keep keyboard order aligned with the rows without adding Mobile to the selectable models.
-    options.splice(2,0,`<button id="mobile-concept"><strong>2.0 Mobile</strong><small>Coming soon</small>${icon('next',16)}</button>`)
+    options.splice(2,0,`<button id="mobile-concept" aria-label="2.0 Mobile"><strong>2.0 Mobile</strong><small>3D tour &amp; video</small>${icon('check',16)}</button>`)
     show('Choose a PV Circulator',`<div id="configurator" class="stack">
       <div id="options" role="group" aria-label="Line version">${options.join('')}</div>
-      <img id="line-preview" alt="">
+      <img id="line-preview" alt=""><div id="mobile-player" hidden></div>
       <div class="stack" aria-live="polite"><p id="features"></p><p id="model-note" class="note"></p></div>
       ${unlocked?choice('extra','Add PLUS for damaged and dual-glass panels',plus):''}
       <div class="model-actions">
@@ -72,7 +73,25 @@ export function customer({state,reset,select,openBooking,closeBooking}){
         <a class="button" id="quote" target="_blank" rel="noreferrer">Request a quote ${icon('arrow',16)}</a></div>`:''}
     </div>`)
     const lineButtons=all('#options [data-version]')
+    let previewMobile=false,pauseFilm
+    function toggleMobile(on){
+      previewMobile=on
+      $('mobile-concept').setAttribute('aria-pressed',String(on))
+      $('line-preview').hidden=on
+      $('mobile-player').hidden=!on
+      if(unlocked)for(const el of [$('extra').parentElement,$('specs'),$('quote').parentElement])el.hidden=on
+      if(!on){pauseFilm?.();return}
+      lineButtons.forEach(b=>b.setAttribute('aria-pressed','false'))
+      if(!pauseFilm){
+        pauseFilm=mountVideo($('mobile-player'))
+        dialog.addEventListener('close',pauseFilm,{once:true})
+      }
+      $('features').innerHTML='<strong>2.0 Mobile · Coming soon</strong>A 40 ft processing line and a 20 ft support unit with dust collection and compressed air.'
+      $('model-note').hidden=false
+      $('model-note').textContent='Select Deploy in the 3D tour to explore installation. The layout and cycle are illustrative.'
+    }
     function update(model){
+      toggleMobile(false)
       selected=model
       const {plan,version}=model
       lineButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(models[i]===selected)))
@@ -100,11 +119,17 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       reset()
     }
     lineButtons.forEach((b,i)=>b.onclick=()=>update(models[i]))
-    $('mobile-concept').onclick=mobileConcept
-    $('compare-models').onclick=()=>compareModels(selected,update)
-    $('apply').onclick=()=>{apply();track('selected',state);dialog.close()}
+    $('mobile-concept').onclick=()=>toggleMobile(true)
+    $('compare-models').onclick=()=>{pauseFilm?.();compareModels(selected,update)}
+    $('apply').onclick=()=>{
+      dialog.close()
+      if(previewMobile)return mobile.open()
+      mobile.close()
+      apply();track('selected',state)
+    }
     if(unlocked)$('extra').onchange=e=>{plus=e.target.checked;update(selected)}
     update(selected)
+    if(mobile.active&&!pending)toggleMobile(true)
     if(savedPlus&&!unlocked)notify('You need configuration access to review PLUS.')
   }
   function visit(){

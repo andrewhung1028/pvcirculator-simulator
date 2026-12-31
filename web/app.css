@@ -1,3 +1,4 @@
+@import "./mobile/player.css";
 @font-face{font-family:Manrope;src:url('/Manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box}
 :root{font:500 15px/1.48 Manrope,system-ui,sans-serif;--ink:#161c23;--grey:#52606b;--line:#dbe0e5;--gold:#ffda18;--soft:#f0f3f6;--shade:0 4px 18px #1e33401a,0 1px 3px #1e33400d;accent-color:var(--ink);color:var(--ink);background:#fff}
@@ -185,7 +186,7 @@ body{grid-template-columns:minmax(0,1fr)}
 #options strong{font-size:16px;letter-spacing:-.02em}
 #options small{grid-row:2;color:var(--grey);font-weight:500;font-size:12px}
 #options [data-version="3.0"]{grid-column:2}
-#options [data-version] svg{visibility:hidden}
+#options button svg{visibility:hidden}
 #options button[aria-pressed=true] svg{visibility:visible;color:var(--gold)}
 #options button[aria-pressed=true] small{color:#e1e5ea}
 #line-preview{width:100%;height:clamp(95px,17vh,160px);object-fit:contain}
@@ -966,12 +967,48 @@ dialog:has(#model-comparison){max-width:min(980px,95vw)}
   .model-actions button svg{display:none}
   #model-comparison select{font-size:12px}
 }
-#mobile-overview .concept-intro span{font-size:12px;font-weight:750;border-left:4px solid var(--gold);padding-left:8px}
-#mobile-overview h3{margin:8px 0 5px}
-.concept-unit{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
-.concept-unit svg{display:block;width:100%;max-width:390px}
-.concept-unit h3{font-size:16px}
-#mobile-overview .note{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
-@media(max-width:460px){
-  #mobile-overview h3{font-size:16px}
+
+/* The Mobile renderer shares the showroom controls and station rail. */
+#mobile-stage,#mobile-stage canvas,#mobile-labels{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#mobile-stage canvas{display:block;cursor:grab}
+#mobile-stage canvas:active{cursor:grabbing}
+#mobile-labels{pointer-events:none}
+#mobile-labels .pin{transform:translate(-50%,calc(-50% - 42px))}
+#mobile-labels>span,#mobile-busy{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:white;border-radius:7px;box-shadow:var(--shade);font-size:13px;font-weight:750;padding:6px 12px}
+#mobile-busy{top:50%;left:50%}
+.mobile-tour :is(#stage,#pins,#loading,#component-load,#exchange){visibility:hidden}
+.mobile-tour #mobile-stage{background:white}
+.mobile-tour.deploy #mobile-stage{background:radial-gradient(ellipse at 53% 41%,white 19%,#eff3f7)}
+.mobile-tour.deploy .transport .switch{display:none}
+.mobile-tour #stations button{min-width:max-content;padding-inline:12px}
+.mobile-tour #sub{max-width:52vw}
+.mobile-tour .transport .scrub{min-width:0}
+.mobile-tour .transport #time{width:100%}
+.mobile-tour #mobile-labels .pin.current{z-index:1}
+.mobile-tour #card .cardnum{margin-right:auto}
+.mobile-tour #card .row{gap:3px}
+#mobile-player{min-width:0}
+.mobile-tour.with-measure #sub:before{display:none}
+.mobile-tour.deploy #plc-open{display:inline-flex}
+@media(max-width:900px){
+ .mobile-tour.deploy .transport .plc{display:flex}
+ .mobile-tour.deploy #plc-open strong,.mobile-tour.deploy #plc-open svg:last-child{display:none}
+ .mobile-tour.deploy #plc-open{width:34px;padding:0}
 }
+@media(max-width:540px){.mobile-tour.deploy #status{display:none}}
+dialog:has(#mobile-cinema){max-width:min(95vw,1180px);width:100%}
+#mobile-cinema video{max-height:calc(100dvh - 190px)}
+@media(max-width:719px){
+ .mobile-tour #heading h1{font-size:clamp(18px,5.6vw,26px)}
+ .mobile-tour #heading #sub{max-width:80vw;margin-top:17px}
+ .mobile-tour #mobile-labels .pin{width:26px;height:26px;font-size:11px}
+ .mobile-tour #mobile-labels>span{font-size:9px;padding:3px 4px}
+ .mobile-tour #stations button{padding-inline:6px}
+ .mobile-tour #active{display:none}
+}
+@media(max-width:415px){
+ .mobile-tour #mode button{font-size:11px;padding-inline:5px}
+ .mobile-tour #mode{right:9px}
+}
+@media(max-width:345px){.mobile-tour #mode button{font-size:10px;padding-inline:4px}}
+.mobile-tour.with-plc #indicators{display:none}
