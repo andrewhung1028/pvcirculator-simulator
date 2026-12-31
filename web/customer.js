@@ -202,6 +202,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     let info
     try{info=await api('info')}catch{$('body').textContent='Updates unavailable. Please try again.';return}
     if(!dialog.open||$('dialogtitle').textContent!=='US delivery updates')return
+    const stations=stopsFor(state.plan,state.version).filter(s=>available(s.at,state.plan))
     const items=info.updates
     const stage=items[0]?.step??-1
     const today=new Date().toISOString().slice(0,10)
@@ -211,7 +212,8 @@ export function customer({state,reset,select,openBooking,closeBooking}){
       ${!items.length?'<p>Factory and shipment dates are awaiting confirmation. Check back every two weeks for field updates.</p>':''}
       <button id="trial" class="primary">Request a late-February visit ${icon('calendar')}</button>
       ${items.map(u=>`<article class="entry stack"><strong>${atDate(u.date)} · ${steps[u.step]}</strong><p>${esc(u.text)}</p>${media(u.media)}</article>`).join('')}
-      <h3>See the recycling process</h3><div class="videoLinks">${stops.map((s,i)=>`<button data-clip="${i}">${icon('video',16)} ${esc(s.short)}</button>`).join('')}</div>
+      <h3>See the recycling process</h3><div class="videoLinks">${stations.map(s=>
+        `<button data-clip="${s.at}">${icon(s.video?'video':'box',16)} ${esc(s.short)}</button>`).join('')}</div>
       ${info.staff?`<form id="post" class="stack entry"><h3>Post a verified update</h3>
         <label>Milestone<select name="step">${steps.map((s,i)=>`<option value="${i}">${s}</option>`).join('')}</select></label>
         <label>Observed on<input name="date" type="date" required max="${today}" value="${today}"></label>
@@ -222,12 +224,7 @@ export function customer({state,reset,select,openBooking,closeBooking}){
     $('trial').onclick=visit
     all('[data-clip]').forEach(b=>b.onclick=()=>{
       dialog.close()
-      const i=Number(b.dataset.clip)
-      if(!available(i,state.plan)||(state.plan!=='Premium'&&i===1)||(state.plan==='Economic'&&i===6)){
-        state.plan='Premium'
-        reset()
-      }
-      select(i)
+      select(Number(b.dataset.clip))
     })
     if(info.staff)submit('post',async body=>{await api('update',{...body,step:Number(body.step)});await updates()})
   }

@@ -17,7 +17,9 @@ export const stops = [
 
 // The same public station IDs select the camera, video and PLC row.
 // 3.0 follows the r2 process steps. The 2.2 tour retains its own copy.
-const premium30=stops.map(s=>({...s}))
+// The new 3.0 infeed, measurement/intake and frame stations have no live
+// footage yet. Keep their cards and camera targets in every 3.0 configuration.
+const premium30=stops.map(s=>[0,1,3].includes(s.at)?{...s,video:null}:{...s})
 Object.assign(premium30[0],{pin:[-8.84,1.36,.18],description:'A forklift places the stack on the outer lift. A 1.5 kW motor turns the lead screw to lower the inner scissor lift until it finds the top panel. If the panel is still below reach, the outer lift raises the stack.'})
 Object.assign(premium30[1],{pin:[-6.57,2.04,-.11],description:'Load the junction-box end first. A 1.5 kW motor turns the lead screw to raise the scissor lift. The fixed camera scans the leading half before the belts stop. The line weighs the panel and measures its width and layer thicknesses, then finishes scanning on exit.'})
 Object.assign(premium30[2],{pin:[-3.84,2.04,-.11],description:'The removal head uses the scanned box position and places the junction box in a holding tray. Once the panel clears the station, the tray slides sideways and empties into the bag.'})
@@ -27,7 +29,7 @@ premium30[5].description='The second mill uses the thickness measurements to rem
 premium30[6].description='The rear platform cleans the glass and transfers it to the stacking lift. The lift lowers as each sheet arrives.'
 const standard=premium30.slice()
 standard[0]={...premium30[0],description:'Remove the junction boxes before loading. The two lifts bring the top panel within reach of the vacuum cups.'}
-standard[1]={...premium30[1],short:'Panel intake',compact:'Intake',title:'Panel intake and weighing',output:'Weighed panel with verified length',description:'The vacuum carriage pulls one panel onto the belts. The guides center it for weighing. A sensor and belt encoder check its length against the recipe as it exits.',video:null}
+standard[1]={...premium30[1],short:'Panel intake',compact:'Intake',title:'Panel intake and weighing',output:'Weighed panel with verified length',description:'The vacuum carriage pulls one panel onto the belts. The guides center it for weighing. A sensor and belt encoder check its length against the recipe as it exits.'}
 standard[4]={...premium30[4],description:'The first mill uses cutting resistance to locate the backsheet and its boundary with the EVA layer.'}
 standard[5]={...premium30[5],description:'The second mill uses cutting resistance to follow the EVA and cell layers down to the glass allowance.'}
 const economic=standard.slice()

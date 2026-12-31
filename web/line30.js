@@ -143,7 +143,14 @@ export function enclosures30(line,paint,part){
     if(key==='2'||key==='3')operatorWindow(bay,materials[0],part,key)
     if(key==='2')door(-6.57,.265,1.5,.37)
     if(key==='3')door(-3.29,.33,1.5,.50)
-    if(key==='4')door(-.91,1.643,1,.528)
+    if(key==='4'){
+      door(-.91,1.643,1,.528)
+      // Two glazed leaves meet on the centreline of the lower service doors.
+      for(const side of [-1,1]){
+        part(bay,0x38454e,-.91+side*.045,1.116,-.945,.022,.136,.03)
+        for(const y of [1.002,1.23])part(bay,0x969fa5,-.91+side*1.167,y,-.946,.024,.064,.016)
+      }
+    }
     if(key==='5'||key==='6'){
       const dx=key==='6'?3.165:0
       if(key==='5')door(1.94,.43,1.6,.70,1)

@@ -20,6 +20,27 @@ test('version labels match the station sets and preserve the Standard layout',()
   assert.equal(stopsFor('Basic')[6].title,'Glass outfeed')
 })
 
+test('3.0 station cards never reuse old infeed, measurement or frame footage',()=>{
+  const legacy=stopsFor('Premium','2.2')
+  assert.ok(legacy.every(s=>s.video))
+  for(const {plan,version} of models.filter(m=>m.version==='3.0')){
+    const line=stopsFor(plan,version)
+    for(const i of [0,1,3]){
+      assert.equal(line[i].video,null)
+      assert.ok(line[i].title && line[i].description && line[i].output)
+    }
+    for(const i of [2,4,5]){
+      if(!available(i,plan))continue
+      if(plan==='Economic' && i===4){
+        assert.equal(line[i].video,null) // Single-pass process
+        continue
+      }
+      assert.equal(line[i].video,legacy[i].video)
+      assert.equal(line[i].clip,legacy[i].clip)
+    }
+  }
+})
+
 test('3.0 has one tricolor light seated on the roof for each installed station',async()=>{
   const {BoxGeometry,Group,Matrix4,Mesh,MeshStandardMaterial,Raycaster,Vector3}=await import('three')
   const {enclosures30}=await import('../web/line30.js')
@@ -58,6 +79,28 @@ test('3.0 has one tricolor light seated on the roof for each installed station',
   assert.equal(lights.visible,false)
 })
 
+test('3.0 S04 has two service leaves with a clear sightline across each former post',async()=>{
+  const {Group,Mesh,BoxGeometry,MeshStandardMaterial,Raycaster,Vector3}=await import('three')
+  const {enclosures30}=await import('../web/line30.js')
+  const line=new Group()
+  const select=enclosures30(line,new MeshStandardMaterial(),(bay,color,x,y,z,w,h,d)=>{
+    const part=new Mesh(new BoxGeometry(w,h,d),new MeshStandardMaterial({color}))
+    part.position.set(x,y,z)
+    bay.add(part)
+  })
+  const frame=line.children[0].children[2]
+  for(const plan of ['Premium','Basic','Economic']){
+    select(true,plan)
+    line.updateMatrixWorld()
+    const hits=x=>new Raycaster(new Vector3(projectX(x,plan),1.12,-1),new Vector3(0,0,1),0,.1)
+      .intersectObjects(frame.children.filter(o=>o.isMesh))
+    for(const x of [-1.89,-1.45,-1.08,-.74,-.37,.07]){
+      assert.deepEqual(hits(x).map(h=>h.object.name),['S04 service PC'])
+    }
+    for(const x of [-.955,-.865])assert.ok(hits(x).some(h=>!h.object.material.transparent))
+  }
+})
+
 test('3.0 exterior panels stay aligned when stations are removed and the 2.2 case is restored',async()=>{
   const {Group,Box3,MeshStandardMaterial}=await import('three')
   const {enclosures30}=await import('../web/line30.js')
@@ -70,7 +113,7 @@ test('3.0 exterior panels stay aligned when stations are removed and the 2.2 cas
   assert.equal(pane.geometry.parameters.height,.15)
   assert.equal(pane.position.z,.723)
   assert.ok(pane.material.transparent)
-  for(const [i,count] of [2,2,3,2,2,1].entries()){
+  for(const [i,count] of [2,2,2,2,2,1].entries()){
     const pc=cover.getObjectByName('S0'+(i+2)+' service PC')
     const bounds=new Box3().setFromObject(pc)
     assert.equal(pc.geometry.attributes.position.count,count*6)
