@@ -29,10 +29,9 @@ function weave(){
   return tex
 }
 
-function sack(seed,paints){
-  const size=.88
+function sack(seed,paints,size){
   // Mobile bag envelope and lifting points in the short container, in metres.
-  const deck=.110,rim=.597,radius=.5,height=.691
+  const deck=.110,rim=deck+size,radius=size/2+.06,height=rim+.094
   const group=new T.Group(),parts=new Map()
   function add(name,geo){
     if(!parts.has(name))parts.set(name,[])
@@ -48,7 +47,7 @@ function sack(seed,paints){
     add(name,new T.TubeGeometry(path,Math.max(12,points.length),r,6,closed).toNonIndexed())
   }
   // Black open-deck pallet. Leave a clear fork pocket between the blocks.
-  const span=.90
+  const span=size+.04
   for(const x of [-1,0,1]){
     const u=x*(span/2-.058)
     box('pallet',u,.01,0,.105,.02,span)
@@ -206,5 +205,5 @@ export function textileKit(){
   for(const key in paints)paints[key]=new T.MeshStandardMaterial(paints[key])
   paints.hooks=paints.stand=paints.steel
 
-  return seed=>sack(seed,paints)
+  return (seed,size)=>sack(seed,paints,size)
 }

@@ -135,12 +135,12 @@ function cuff(p){
 export function hosePath(j,fix,push=1){
  const a=outlets[j],b=sockets[j],cx=mix(a,b,.5)
  const y=2.32
- const front=mix(-1.66,-1.032,fix),rear=mix(-3.68,wallZ+.146+.110*(1-push),fix)
+ const front=mix(-1.66,-.934,fix),rear=mix(-3.68,wallZ+.146+.110*(1-push),fix)
  const x0=mix(cx+.11,a,fix),x1=mix(cx-.11,b,fix)
  return [
-    V(x0,mix(y+.04,2.390,fix),front),
-    V(x0,mix(y+.06,2.4,fix),mix(-1.89,-1.235,fix)),
-    V(x0,mix(y+.035,2.4,fix),mix(-2.06,-1.38,fix)),
+    V(x0,mix(y+.04,2.450,fix),front),
+    V(x0,mix(y+.06,2.45,fix),mix(-1.89,-1.235,fix)),
+    V(x0,mix(y+.035,2.45,fix),mix(-2.06,-1.38,fix)),
     V(mix(x0,cx,.47),y+.038,mix(-2.32,-2.12,fix)),
     V(cx,y,-centre/2),
     V(mix(x1,cx,.42),y+.042,mix(-3.15,-3.34,fix)),
@@ -150,7 +150,8 @@ export function hosePath(j,fix,push=1){
 export function flexible(scene,j){
  const root=group(scene,'Flexible extraction hose '+(j+1)),a=outlets[j],b=sockets[j]
  const x=mix(a,b,.5),z=-centre/2
- const draw=corrugated(root,.101,130),near=cuff(root),far=female(root)
+ const draw=corrugated(root,.0725,130),near=cuff(root),far=female(root)
+ near.scale.set(.72,.72,1)
  let prev=-1
  return {root,x,z,update(delta,h,fix,t){
    const push=ease(48.2,49.19,t)

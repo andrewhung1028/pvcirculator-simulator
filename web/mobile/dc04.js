@@ -1,3 +1,4 @@
+import {bagLayout} from './layout.js'
 import * as T from 'three'
 import {processColor,extrusionMaterial} from '../processStyle.js'
 import {brushed,coat,powderCoat} from '../finish.js'
@@ -11,7 +12,7 @@ export function unpack(buffer){
   const batches=JSON.parse(new TextDecoder().decode(bytes.subarray(4,end)))
   let offset=end
   const layers={}
-  for(const {layer,material,center,step,n,m,v,i,parts} of batches){
+  for(const {layer,material,center,step,n,m,v,i,parts,fixed} of batches){
     const p=new Float32Array(3*n),normals=new Int8Array(3*n),idx=n<65536?new Uint16Array(m):new Uint32Array(m)
     for(let a=0;a<3;a++){
       let x=0
@@ -39,11 +40,16 @@ export function unpack(buffer){
     group.name=layer
     const mesh=new T.Mesh(g,null)
     mesh.name=material;mesh.userData.parts=parts
+    mesh.userData.fixed=!!fixed
     group.add(mesh)
   }
   if(offset!==bytes.length)throw Error('Incomplete Mobile geometry')
   layers.second=layers.Milling.clone()
   layers.second.position.x=2.462
+  // Reflect only the feed axis about the midpoint of the frame station.
+  // The frame discharge stays on the operator side (-Z).
+  layers.Deframe.scale.x=-1
+  layers.Deframe.position.x=-11.631
   return layers
 }
 
@@ -67,7 +73,7 @@ function displayMap(){
 
 export async function loadAssembly(environment){
   const res=await fetch('/mobile-dc04.gz')
-  if(!res.ok)throw Error('Mobile DC04 unavailable')
+  if(!res.ok)throw Error('Mobile assembly unavailable')
   const buf=await res.arrayBuffer()
   const layers=unpack(new Uint8Array(buf)[0]===31?
     await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():buf)
@@ -88,6 +94,11 @@ export async function loadAssembly(environment){
   }
   for(const key of ['cylinder','chrome','fitting','fixture'])cutaway[key]=finish(processColor.air)
   const switches=[]
+  // Use the same single-blend stencil for all stationary parts. Only the
+  // Process material changes, so shared finishes on moving parts stay opaque.
+  function switchFinish(mesh,processMaterial){
+    switches.push({mesh,processMaterial,original:mesh.material})
+  }
   for(const group of Object.values(layers)){
     for(const m of group.children){
       const key=m.name
@@ -95,23 +106,24 @@ export async function loadAssembly(environment){
       if(!materials.has(key))materials.set(key,paint[key]||finish(processColor[key]??parseInt(key,16)))
       m.material=materials.get(key)
       m.castShadow=m.receiveShadow=!m.material.transparent
-      if(cutaway[key])switches.push(m)
       if(key==='f0f2f3'&&group!==layers.air)m.material=finish(0xc3ced6,.18,.5)
+      if(m.userData.fixed)switchFinish(m,cutaway.extrusion)
+      else if(cutaway[key])switchFinish(m,cutaway[key])
       if(key==='enamel')coat(m.geometry,m.material,grain)
       if(key==='barrel'){
         const p=m.geometry.attributes.position,uv=new Float32Array(2*p.count)
-        for(let j=0;j<p.count;j++)uv[j*2+1]=(p.getY(j)-.773)/1.597
+        for(let j=0;j<p.count;j++)uv[j*2+1]=(p.getY(j)-1.380)/1.388
         m.geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
       }
     }
   }
   const makeBag=textileKit()
-  for(const x of [-2.2345,.1555]){
-    for(const cyclone of [false,true]){
-      const bag=makeBag(x+(cyclone?1:0))
-      bag.position.set(x+(cyclone?1.178:0),.173,cyclone?-5.529:-5.474)
-      layers.dust.add(bag)
-    }
+  for(const {x,z,size} of bagLayout){
+    const bag=makeBag(x,size)
+    bag.name=size===1?'Filter bag':'Cyclone bag'
+    switchFinish(bag.getObjectByName('hooks'),cutaway.extrusion)
+    bag.position.set(x,.173,z)
+    layers.dust.add(bag)
   }
   const line=new T.Group(),drive=new T.Group(),shell=new T.Group(),support=new T.Group()
   drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit)
@@ -127,8 +139,8 @@ export async function loadAssembly(environment){
   }
   function style(mode){
     const process=mode==='process'
-    for(const m of switches){
-      m.material=process?cutaway[m.name]:paint[m.name]
+    for(const {mesh:m,processMaterial,original} of switches){
+      m.material=process?processMaterial:original
       m.castShadow=m.receiveShadow=!m.material.transparent
     }
     layers.panels.visible=!process

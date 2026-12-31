@@ -10,7 +10,7 @@ import {processColor} from '../web/processStyle.js'
 const mm=value=>Math.round(value*1000)
 const limits=o=>new T.Box3().setFromObject(o,true)
 
-test('DC04 assembly, original mill pitch, collectors and presentation layers',async t=>{
+test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation layers',async t=>{
   const fetch=globalThis.fetch
   t.after(()=>{globalThis.fetch=fetch})
   globalThis.fetch=async path=>new Response(readFileSync('web/static'+path))
@@ -18,10 +18,23 @@ test('DC04 assembly, original mill pitch, collectors and presentation layers',as
   const {layers,bridge,shell,style}=model
   const count=g=>g.children.reduce((a,m)=>a+(m.userData.parts||0),0)
   assert.deepEqual([count(layers.Intake),count(layers.Deframe),count(layers.Transport),count(layers.Milling),count(layers.Exit)],[540,951,654,853,284])
-  assert.equal(count(layers.dust),208)
+  assert.equal(count(layers.dust),240)
   assert.equal(count(layers.pusher)+count(layers.drop)+count(layers.stroke),46)
   assert.equal(mm(layers.second.position.x),2462)
+  const endRoller=layers.Deframe.localToWorld(new T.Vector3(-4.6185,1.264,.64))
+  assert.deepEqual(endRoller.toArray().map(n=>Math.round(n*10000)),[-70125,12640,6400])
   assert.ok(Math.abs(limits(layers.shortShell).min.x+3.9335)<.00015)
+  model.support.updateMatrixWorld(true)
+  const bags=layers.dust.children.filter(m=>m.isGroup)
+  assert.equal(bags.length,4)
+  for(const [i,bag] of bags.entries()){
+    const size=i%2?800:1000
+    const body=limits(bag.getObjectByName('fabric'))
+    assert.deepEqual(body.getSize(new T.Vector3()).toArray().map(mm),[size,size,size])
+    assert.equal(mm(body.min.y)-173,110)
+    const deck=limits(bag.getObjectByName('pallet'))
+    assert.deepEqual(deck.getSize(new T.Vector3()).toArray().map(mm),[size+40,110,size+40])
+  }
   const barrel=layers.dust.getObjectByName('barrel')
   const p=barrel.geometry.attributes.position
   const boxes=[new T.Box3(),new T.Box3()],v=new T.Vector3()
@@ -30,33 +43,101 @@ test('DC04 assembly, original mill pitch, collectors and presentation layers',as
     boxes[v.x< -1?0:1].expandByPoint(v)
   }
   for(const b of boxes){
-    assert.deepEqual(b.getSize(v).toArray().map(mm),[400,1597,400])
-    assert.equal(mm(b.min.y)-173,600)
+    assert.deepEqual(b.getSize(v).toArray().map(mm),[400,1388,400])
+    assert.equal(mm(b.min.y)-173,1207)
   }
   const cyclone=layers.dust.getObjectByName('enamel').geometry.attributes.position
-  for(const x of [-1.0565,1.3335]){
+  for(const x of [-1.0565,1.4585]){
     for(const [height,radius] of [[1030,100],[1530,225],[2230,225]]){
       let near=0
       for(let i=0;i<cyclone.count;i++){
         v.fromBufferAttribute(cyclone,i)
-        if(mm(v.y)===height+173&&mm(Math.hypot(v.x-x,v.z+5.319))===radius)near++
+        if(mm(v.y)===height+173+231&&mm(Math.hypot(v.x-x,v.z+5.319))===radius)near++
       }
       assert.ok(near>=8,'Cyclone profile at '+height+' mm')
     }
   }
+  // Sections at each open connection are in CAD coordinates, in mm.
+  function checkBore(group,[x,y,z],axis,r){
+    const a=new T.Vector3(),b=new T.Vector3(x,y,z)
+    let hits=0
+    for(const m of group.children){
+      if(!m.isMesh)continue
+      const pos=m.geometry.attributes.position
+      for(let j=0;j<pos.count;j++){
+        a.fromBufferAttribute(pos,j).multiplyScalar(1000).sub(b)
+        if(Math.abs(a[axis])<.16&&Math.abs(a.length()-r)<.16)hits++
+        if(hits>=8)return
+      }
+    }
+    assert.fail('Missing bore at '+[x,y,z].join(','))
+  }
+  for(const z of [-280,280])checkBore(layers.Milling,[-1625.5,2242,z],'y',50)
+  for(const [main,filter] of [[-1655.5,-2234.5],[806.5,155.5]]){
+    checkBore(layers.header,[main,2450,-934],'z',70)
+    checkBore(layers.ducts,[main,2450,-1084],'z',70)
+    checkBore(layers.ducts,[filter,2420,-3765],'z',70)
+    checkBore(layers.dust,[filter,1683,-5124],'z',70)
+    checkBore(layers.dust,[filter+315,2399,-5464],'x',70)
+    checkBore(layers.dust,[filter+878+(filter>0?125:0),2399,-5464],'x',70)
+  }
   const extrusion=layers.Deframe.getObjectByName('extrusion')
   style('process')
+  const fixed=Object.values(layers).flatMap(g=>g.children.filter(m=>m.userData.fixed))
+  for(const layer of ['Intake','Deframe','Transport','Milling','second','Exit','lift0','lift1','dust','air']){
+    assert.ok(layers[layer].children.some(m=>m.userData.fixed),layer)
+    assert.ok(layers[layer].children.some(m=>!m.userData.fixed&&m.visible),layer)
+  }
+  const ghosted=m=>m.visible&&m.material.transparent&&m.material.opacity===.25&&
+    m.material.stencilWrite&&!m.material.depthWrite&&!m.castShadow
+  assert.ok(fixed.every(ghosted))
+  // Known DC04 cabinet and door corners, in local millimetres. The mill
+  // doors share a finish with working parts, so check the actual vertices.
+  const ghostedCorner=(group,x,y,z)=>{
+    for(const mesh of group.children){
+      const p=mesh.geometry.attributes.position
+      for(let j=0;j<p.count;j++){
+        if(Math.abs(p.getX(j)*1000-x)<.2&&Math.abs(p.getY(j)*1000-y)<.2&&Math.abs(p.getZ(j)*1000-z)<.2)
+          return ghosted(mesh)
+      }
+    }
+    return false
+  }
+  assert.ok(ghostedCorner(layers.Intake,-8790.5,370,-830))
+  assert.ok(ghostedCorner(layers.Deframe,-6565.5,1661,370))
+  for(const x of [-6987.5,-4643.5])assert.ok(ghostedCorner(layers.Deframe,x,944,-790))
+  assert.ok(ghostedCorner(layers.Transport,-4300.5,370,430))
+  assert.ok(ghostedCorner(layers.Exit,1087.5,370,190))
+  for(const mill of [layers.Milling,layers.second]){
+    assert.ok(ghostedCorner(mill,-2019.5,354,828.5))
+    assert.ok(ghostedCorner(mill,-2019.5,354,-830))
+    for(const name of ['motor','digital'])assert.ok(mill.children.some(m=>m.name===name&&m.visible&&m.material.opacity===1))
+  }
+  for(const g of [layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit]){
+    for(const mesh of g.children.filter(m=>m.visible&&!ghosted(m))){
+      assert.notEqual(mesh.name,'extrusion')
+      assert.ok(limits(mesh).min.y>.30,'Opaque foot or caster in '+g.name)
+    }
+  }
+  for(const g of [layers.ducts,layers.utilities,layers.drop,layers.stroke]){
+    assert.ok(g.children.every(m=>m.visible))
+  }
+  assert.ok(barrel.visible&&layers.dust.getObjectByName('enamel').visible)
+  assert.ok(ghosted(layers.dust.getObjectByName('hooks')))
   assert.ok(!shell.visible&&!layers.panels.visible&&bridge.visible&&model.support.visible)
   assert.equal(extrusion.material.opacity,.25)
   assert.equal(extrusion.material.stencilWrite,true)
   assert.equal(barrel.material.opacity,.145)
   assert.equal(layers.Deframe.getObjectByName('hydraulic').material.color.getHex(),processColor.hydraulic)
   style('rendered')
+  assert.ok(fixed.every(m=>m.visible&&m.material.opacity===1))
+  assert.equal(layers.dust.getObjectByName('hooks').visible,true)
   assert.ok(shell.visible&&layers.panels.visible&&bridge.visible&&model.support.visible)
   assert.equal(extrusion.material.opacity,1)
   assert.equal(barrel.material.metalness,.93)
   assert.equal(layers.panels.getObjectByName('smoke').material.opacity,.43)
   style('deploy')
+  assert.ok(fixed.every(m=>m.visible&&m.material.opacity===1))
   assert.ok(!shell.visible&&!bridge.visible&&!model.support.visible&&layers.panels.visible)
   const arms=installPusher(new T.Group(),layers)
   arms.place(1)

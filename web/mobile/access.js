@@ -1,5 +1,6 @@
 // Illustrative handling directions, in fixed site coordinates. Seen from +Y,
 // +X runs right and the operator side (−Z) is up the page.
+import {bagLayout} from './layout.js'
 export function access(T){
   const root=new T.Group()
   root.name='Operator-side access'
@@ -77,7 +78,7 @@ export function access(T){
     arrow(0,2.45,1.13,1.04)
     label('Frame cart',.46,3.34)
   })
-  const bags=[1.3435,.1655,-1.0465,-2.2245]
+  const bags=bagLayout.map(b=>b.x)
   const mid=(bags[0]+bags[3])/2
   patch(14,546,mid,-12.03,4.68,2.85,()=>{
     for(const x of bags)arrow(x-mid,2.75,.92,.774)
