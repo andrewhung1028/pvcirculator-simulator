@@ -15,7 +15,9 @@ test('seven collection points map to six public materials in PLC outlet order',a
     const item=materialFor(index,'Premium')
     assert.equal(item.key,expected[name],name)
     assert.equal(item.station,station)
-    await access(new URL('../web/static/material-'+item.key+'.webp',import.meta.url))
+    assert.equal(item.photo,'/sample-'+item.key+'.webp')
+    await access(new URL('../web/static'+item.photo,import.meta.url))
+    assert.equal(item.results,undefined)
   }
   assert.equal(materialList('Premium').length,6)
 })

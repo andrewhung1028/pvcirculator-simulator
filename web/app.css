@@ -874,7 +874,11 @@ body:has(#languages:popover-open) #language{background:var(--soft)}
 .material-links button:hover{border-color:var(--ink)}
 .material-links button svg:last-child{margin-left:auto}
 #card .footage.sample{background:#eaf0f6}
-#card .sample img{object-fit:contain;padding:10px 14px 22px}
+#card .sample:not(.photo) img{object-fit:contain;padding:10px 14px 22px}
+#card .photo[data-material=glass] img{object-position:center 74%}
+#card .photo[data-material=frames] img{object-position:center 68%}
+#card .photo:is([data-material=eva],[data-material=powder]){background:white}
+#card .photo:is([data-material=eva],[data-material=powder]) img{object-fit:contain}
 #card #expand-sample{inset:7px 7px auto auto;min-height:32px;width:32px;background:#13191fe6;color:white;border:none;padding:0}
 #card #expand-sample:hover{background:var(--gold);color:var(--ink)}
 .sample-full{margin:0;text-align:center;color:var(--grey);font-size:13px}

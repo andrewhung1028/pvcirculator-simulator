@@ -18,9 +18,11 @@ async function open(width,height,touch=false){
 async function material(p,key){
   await p.waitForSelector('#card .sample[data-material="'+key+'"]')
   await p.locator('.sample img').evaluate(img=>img.decode())
-  assert.equal(await p.locator('.sample figcaption').innerText(),'Illustration')
-  assert.equal(await p.locator('.material-data dd').count(),10)
-  assert.deepEqual(new Set(await p.locator('.material-data dd').allInnerTexts()),new Set(['Pending verification']))
+  assert.equal(await p.locator('.sample figcaption').innerText(),'Sample photo')
+  assert.equal(await p.locator('.sample img').getAttribute('src'),'/sample-'+key+'.webp')
+  const fields=await p.locator('.material-data div').evaluateAll(rows=>rows.map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent]))
+  assert.equal(fields.length,10)
+  for(const [label,value] of fields)assert.equal(value,label==='Sample photo'?'Shown above':'Pending verification',label)
 }
 try{
   const p=await open(1440,1000)

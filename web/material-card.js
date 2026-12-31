@@ -21,7 +21,7 @@ export function renderMaterial(card,item,bar,ask){
   card.hidden=false
   card.innerHTML=bar+`
     <h2>${title}</h2><p>${description}</p>
-    <div class="footage sample" data-material="${key}">${image}<figcaption>${caption}</figcaption>
+    <div class="footage sample${photo?' photo':''}" data-material="${key}">${image}<figcaption>${caption}</figcaption>
       <button id="expand-sample" aria-label="Enlarge material image">${icon('full',16)}</button>
     </div>
     <dl class="material-data">${rows([
