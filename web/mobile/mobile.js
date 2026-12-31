@@ -47,6 +47,7 @@ const process=[
  ['Adhesive removal','Brush','A brush removes residue from the glass. The air knife uses air from the second milling blower.'],
  ['Glass outfeed','Glass','The external outfeed lift receives the cleaned glass.']
 ]
+export const mobileStationCount=process.length
 // An animation clock, never used for throughput, PLC recipes or pricing.
 const secondsPerStop=6
 export function mobileTour({enter,leave}){

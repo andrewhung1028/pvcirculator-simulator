@@ -1,4 +1,5 @@
 import {models,modelName,economicProcess} from './models.js'
+import {mobileStationCount} from './mobile/mobile.js'
 import {available,stops} from './process.js'
 import {$,dialog,icon} from './ui.js'
 
@@ -20,32 +21,44 @@ export function modelSummary(m){
   return '<strong>'+(legacy?'2.x':'3.x')+' · '+batch(m)+' panels per load</strong>'+description
 }
 
+// The preview can be compared without becoming a fixed line for pricing or PLUS.
+export const mobilePreview={name:'2.0 Mobile',image:'/mobile-v5-poster.jpg'}
+const choices=[models[0],mobilePreview,...models.slice(1)]
+const nameOf=m=>m===mobilePreview?m.name:modelName(m)
+
+// Third column holds only the Mobile process details shown in the tour.
+// Missing entries must stay empty, never fall back to a fixed line's specs.
 const rows=[
-  ['Stations',stationCount],
+  ['Stations',stationCount,mobileStationCount],
   ['Panels per load',batch],
-  ['Panel feeding',m=>m.version==='2.2'?'Single lift, pusher':'Dual lifts, vacuum pickup'],
-  ['Junction box',m=>m.plan==='Premium'?'Removed in line':'Remove before loading'],
+  ['Panel feeding',m=>m.version==='2.2'?'Single lift, pusher':'Dual lifts, vacuum pickup','External lift, pusher'],
+  ['Junction box',m=>m.plan==='Premium'?'Removed in line':'Remove before loading','Remove before loading'],
   ['Panel checks',m=>m.plan==='Premium'?'Dimensions and layer thickness':'Weight and length'],
   ['Milling depth',m=>m.plan==='Premium'?'Measured thickness':'Cutting resistance'],
-  ['Milling stages',m=>available(5,m.plan)?'Two':'One'],
-  ['Backsheet and EVA',m=>m.plan==='Economic'?'Collected together':'Collected separately'],
+  ['Milling stages',m=>available(5,m.plan)?'Two':'One','Two'],
+  ['Backsheet and EVA',m=>m.plan==='Economic'?'Collected together':'Collected separately','Collected separately'],
   ['Broken panels',m=>m.plan==='Economic'?'Backsheet removal before shredding':'Not supported']
 ]
 
 function comparisonTable(columns,selected,compact){
   const heading=(m,i)=>compact
-    ?`<select aria-label="Model ${i+1}">${models.map((item,index)=>
-        `<option value="${index}"${item===m?' selected':''}>${modelName(item)}</option>`).join('')}</select>`
-    :modelName(m)
+    ?`<select aria-label="Model ${i+1}">${choices.map((item,index)=>
+        `<option value="${index}"${item===m?' selected':''}>${nameOf(item)}</option>`).join('')}</select>`
+    :nameOf(m)
   const highlight=m=>m===selected?' class="chosen"':''
+  function column(m,i){
+    const mobile=m===mobilePreview
+    const action=mobile?'Preview':'Choose'
+    return `<th scope="col"${highlight(m)}>
+      <div class="comparison-name">${heading(m,i)}${mobile?'<small>Coming soon</small>':''}</div>
+      <div class="comparison-photo"><img alt="" src="${mobile?m.image:previewPath(m)}"></div>
+      <button data-choose="${choices.indexOf(m)}" aria-label="${action} ${nameOf(m)}">${m===selected?icon('check',15)+' Selected':action}</button></th>`
+  }
   return `<table aria-label="Base model comparison">
-    <thead><tr><th scope="col">Base models</th>${columns.map((m,i)=>
-      `<th scope="col"${highlight(m)}>${heading(m,i)}
-        <img alt="" src="${previewPath(m)}">
-        <button data-choose="${models.indexOf(m)}" aria-label="Choose ${modelName(m)}">${m===selected?icon('check',15)+' Selected':'Choose'}</button></th>`).join('')}</tr></thead>
-    <tbody>${rows.map(([title,value])=>`<tr><th scope="row">${title}</th>${columns.map(m=>
-      `<td${highlight(m)}>${value(m)}</td>`).join('')}</tr>`).join('')}</tbody>
-  </table>`
+    <thead><tr><th scope="col">Base models</th>${columns.map(column).join('')}</tr></thead>
+    <tbody>${rows.map(([title,value,mobileValue=''])=>`<tr><th scope="row">${title}</th>${columns.map(m=>
+      `<td${highlight(m)}>${m===mobilePreview?mobileValue:value(m)}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table>${columns.includes(mobilePreview)?'<p class="mobile-note">2.0 Mobile shows the planned seven-station layout. Blank cells indicate specifications awaiting confirmation.</p>':''}`
 }
 
 // Keep the original form, draft choice, PLUS and scroll position while inspecting a model.
@@ -84,7 +97,7 @@ export function compareModels(selected,update){
     <div id="comparison-grid"></div>
     <h3>What changes from 2.x to 3.x?</h3>
     <div class="generation-notes">
-      <div><strong>Fewer pallet changes</strong><p>Dual lifts and vacuum pickup increase the load from ${loads['2.2']} to ${loads['3.0']} panels. Larger loads reduce time lost to reloading.</p></div>
+      <div><strong>Fewer pallet changes</strong><p>Compared with 2.2 Premium, 3.0 increases the load from ${loads['2.2']} to ${loads['3.0']} panels. Larger loads reduce time lost to reloading.</p></div>
       <div><strong>Frame weighing on the line</strong><p>The 3.x line weighs each panel before and after frame removal. This saves a separate weighing step when changing collection carts.</p></div>
     </div>
     <p class="panel-range"><strong>3.0 frame removal</strong> Clamps hold the frame as the short rails come off first. The recommended maximum panel length is 2,250 mm. Confirm fit at 1,134 mm wide.</p>
@@ -93,16 +106,16 @@ export function compareModels(selected,update){
   const pair=[selected,selected===models[0]?models[1]:models[0]]
   const grid=$('comparison-grid')
   function render(){
-    grid.innerHTML=comparisonTable(compact.matches?pair:models,selected,compact.matches)
+    grid.innerHTML=comparisonTable(compact.matches?pair:choices,selected,compact.matches)
     grid.querySelectorAll('select').forEach((field,i)=>field.onchange=()=>{
-      const next=models[field.value]
+      const next=choices[field.value]
       if(next===pair[1-i])pair[1-i]=pair[i]
       pair[i]=next
       render()
       grid.querySelectorAll('select')[i].focus({preventScroll:true})
     })
     for(const button of grid.querySelectorAll('[data-choose]')){
-      button.onclick=()=>back(models[button.dataset.choose])
+      button.onclick=()=>back(choices[button.dataset.choose])
     }
   }
   compact.addEventListener('change',render,{signal})

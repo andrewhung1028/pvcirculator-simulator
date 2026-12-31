@@ -5,7 +5,7 @@ import {track,context} from './marketing.js'
 import {$,all,api,copy,dialog,esc,fragment,icon,notify,show,submit} from './ui.js'
 import {stops,stopsFor,available} from './process.js'
 import {models,modelFor,modelName} from './models.js'
-import {compareModels,modelSummary,previewPath,stationCount} from './comparison.js'
+import {compareModels,mobilePreview,modelSummary,previewPath,stationCount} from './comparison.js'
 import {equipmentSize,electricalSpec} from './layout.js'
 
 const website='https://www.pvcirconomy.com'
@@ -120,7 +120,13 @@ export function customer({state,reset,select,openBooking,closeBooking,mobile}){
     }
     lineButtons.forEach((b,i)=>b.onclick=()=>update(models[i]))
     $('mobile-concept').onclick=()=>toggleMobile(true)
-    $('compare-models').onclick=()=>{pauseFilm?.();compareModels(selected,update)}
+    $('compare-models').onclick=()=>{
+      pauseFilm?.()
+      compareModels(previewMobile?mobilePreview:selected,model=>{
+        if(model===mobilePreview)toggleMobile(true)
+        else update(model)
+      })
+    }
     $('apply').onclick=()=>{
       dialog.close()
       if(previewMobile)return mobile.open()
