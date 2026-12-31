@@ -70,6 +70,15 @@ test('3.0 exterior panels stay aligned when stations are removed and the 2.2 cas
   assert.equal(pane.geometry.parameters.height,.15)
   assert.equal(pane.position.z,.723)
   assert.ok(pane.material.transparent)
+  for(const [i,count] of [2,2,3,2,2,1].entries()){
+    const pc=cover.getObjectByName('S0'+(i+2)+' service PC')
+    const bounds=new Box3().setFromObject(pc)
+    assert.equal(pc.geometry.attributes.position.count,count*6)
+    assert.equal(bounds.min.z,bounds.max.z)
+    assert.ok(Math.abs(bounds.max.z+.938)<.00001)
+    assert.ok(pc.material.transparent&&pc.material.opacity>0&&pc.material.opacity<.3)
+    assert.ok(!pc.castShadow&&!pc.material.depthWrite)
+  }
   for(const name of ['operator panel','operator window']){
     const bounds=key=>new Box3().setFromObject(cover.getObjectByName(key+' '+name))
     const a=bounds('S02'),b=bounds('S03')

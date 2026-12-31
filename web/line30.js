@@ -78,6 +78,22 @@ function operatorWindow(bay,paint,part,key){
   bay.add(pane)
 }
 
+// The STEP export batches windows on both sides together. Use a single outer
+// face per clear PC pane so its 5 mm back face doesn't double the tint.
+function splitWindows(groups){
+  return groups.flatMap(([style,points,indices])=>{
+    if(style!==1)return [[style,points,indices]]
+    const operator=[],service=[]
+    const outerZ=Math.min(...points.filter((_,i)=>i%3===2))
+    for(let i=0;i<indices.length;i+=3){
+      const z=points[indices[i]*3+2]
+      if(z>0)operator.push(...indices.slice(i,i+3))
+      else if(z===outerZ)service.push(...indices.slice(i,i+3))
+    }
+    return [[1,points,operator],[4,points,service]].filter(([,,faces])=>faces.length)
+  })
+}
+
 // Public, simplified exterior faces from the three EP23 enclosure assemblies.
 // Each shared bay occurs once. No STEP entities, BOM, fasteners or assembly tree.
 export function enclosures30(line,paint,part){
@@ -88,7 +104,8 @@ export function enclosures30(line,paint,part){
     paint.clone(),
     new T.MeshStandardMaterial({color:0x233947,metalness:.48,roughness:.18}),
     new T.MeshStandardMaterial({color:0x272c32,roughness:.41}),
-    new T.MeshStandardMaterial({color:0xe7e9e8,roughness:.44,metalness:.14})
+    new T.MeshStandardMaterial({color:0xe7e9e8,roughness:.44,metalness:.14}),
+    new T.MeshStandardMaterial({color:0xcbe4ea,roughness:.14,transparent:true,opacity:.18,depthWrite:false})
   ]
   for(const material of materials)material.side=T.DoubleSide
   // A faint reveal in the same grey as the 2.2 trim keeps folded edges subtle.
@@ -96,7 +113,7 @@ export function enclosures30(line,paint,part){
   const bays=Object.entries(panels).map(([key,groups])=>{
     const bay=new T.Group()
     cover.add(bay)
-    for(const [style,points,indices] of groups){
+    for(const [style,points,indices] of splitWindows(groups)){
       const shape=new T.BufferGeometry()
       shape.setAttribute('position',new T.Float32BufferAttribute(points,3))
       shape.scale(.001,.001,.001)
@@ -107,7 +124,8 @@ export function enclosures30(line,paint,part){
       for(let i=0;i<p.count;i++)uv.push(2*(p.getX(i)+p.getZ(i)),2*p.getY(i))
       flat.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
       const mesh=new T.Mesh(flat,materials[style])
-      mesh.castShadow=mesh.receiveShadow=true
+      if(style===4)mesh.name='S0'+key+' service PC'
+      mesh.castShadow=mesh.receiveShadow=style!==4
       bay.add(mesh)
       if(style===0)bay.add(new T.LineSegments(new T.EdgesGeometry(shape,35),seam))
     }
