@@ -1,3 +1,11 @@
+import {stationGuide} from './station-guide.js'
+import {serviceGuide} from './service-guide.js'
+import {siteChapters} from './site-manual.js'
+import {installChapters} from './install-manual.js'
+import {records,shiftGuide,acceptance} from './manual-records.js'
+import {stationFigures} from './station-figures.js'
+import {planningFigures} from './planning-figures.js'
+import parts from './service-parts.json' with {type:'json'}
 import {readFile} from 'node:fs/promises'
 import list from './technical-list-v1.json' with {type:'json'}
 import {requireThat as guard} from './portal-auth.js'
@@ -8,7 +16,7 @@ export const matches = order => order.order_ref==='SO-2027-001' && order.equipme
 const guides=[
   {id:'orientation',title:'Operation manual',ref:'1.1–1.4, 3.1, 6.1–6.7',intro:'Use this map to identify the station in a training record or support request. It covers the base line only.',rows:[
     ['01   Panel infeed','Infeed stages the panel stack. The training model distinguishes the first panel, repeated feed and empty pallet.'],
-    ['02   Panel measurement','Length and width are measured. The simulator also associates measurements with a panel ID.'],
+    ['02   Panel measurement','The line weighs the panel and checks its length. Width and thickness sensing are outside the Standard configuration.'],
     ['04   Frame removal','The frame separates from the panel. The simulator tracks the four rails separately from the panel transfer.'],
     ['05   Milling I','Backsheet removal. In the training model, centering and breakage detection precede this stage.'],
     ['06   Milling II','Cell layer removal. The simulator distinguishes the encapsulant and cells from the glass.'],
@@ -27,7 +35,7 @@ const guides=[
     ['Record the work','Use one log row per service event. Include the observation, work order, person responsible, component reference, completion evidence and any follow-up.'],
     ['Parts and support','Request the equipment-specific spare parts list and current availability from the project manager. This guide supplies no service intervals, repair steps or authorization to work.']
   ]},
-  {id:'handover',title:'Handover & site manual',ref:'3.1–3.6, 6.1, 7.1–7.3, 9.1–9.4, 10.1–10.5',intro:'Review the evidence for your equipment ID and agreed technical revision. Record missing documents and owners separately.',rows:[
+  {id:'handover',title:'Acceptance & handover manual',ref:'10.1–10.7',intro:'Review the evidence for your equipment ID and agreed technical revision. Record missing documents and owners separately.',rows:[
     ['Factory acceptance','Locate the FAT report, tested configuration, results and open items. Check that the report matches this equipment.'],
     ['Installation','Find the installation record, utility confirmations, drawings and commissioning record. Check each revision.'],
     ['Site acceptance','Find the SAT dates and results for stability, throughput, recovery and output quality, plus the operator training record.'],
@@ -35,7 +43,7 @@ const guides=[
     ['Open items','Track each item, responsible party, target date, retest evidence and resolution.'],
     ['Handover','Check that the acceptance certificate identifies the equipment, SAT result and signatures of both authorized parties.']
   ],notes:[
-    ['Status in My Overview','After handover starts only after site acceptance and signed handover are both confirmed. Reviewing or downloading this list does not sign or change anything.']
+    ['Status in My Overview','The project moves to After handover when site acceptance and signed handover are both confirmed. Reviewing or downloading this list does not sign or change anything.']
   ]}
 ]
 const walkthroughs={
@@ -60,21 +68,45 @@ const walkthroughs={
 }
 
 // Keep each V1 topic in exactly one manual and in the exported register.
-const sections={orientation:[1,2,5,6],maintenance:[7,8],handover:[3,4,9,10]}
+guides.splice(2,0,
+  {id:'site',title:'Site planning manual',ref:'3.4–3.6, 4.1–4.6, 9.1–9.4',
+    intro:'For facility leads, EHS reviewers and site engineers. Compare the preliminary space plan with the actual building and record every unresolved interface.',
+    rows:[['Survey','Identify the site, equipment, revision and clearances.'],['Utility review','Reconcile the supplier interface list and local services.'],['Readiness','File the review evidence and assign unresolved work.']]},
+  {id:'installation',title:'Installation manual',ref:'3.1–3.3',
+    intro:'For installation supervisors and qualified contractors. Use this file to manage receipt, installation evidence and commissioning readiness alongside approved drawings and work instructions.',
+    rows:[['Receipt','Reconcile modules, packing lists and discrepancies.'],['Installation','Record interface ownership and qualified inspections.'],['Transfer','Document open items and commissioning authority.']]})
+const sections={orientation:[1,2,5,6],maintenance:[7,8],site:[3,4,9],installation:[3],handover:[10]}
+const extras={orientation:[...shiftGuide,...stationGuide],maintenance:serviceGuide,site:siteChapters,installation:installChapters,handover:acceptance}
 for(const file of guides){
-  const [title,steps]=walkthroughs[file.id]
-  const practice={title,topics:steps.map(([title,body,assumption],i)=>({id:'Step '+(i+1),title,body,assumption,status:'Answered'}))}
-  file.chapters=sections[file.id].map(n=>{
-    const rows=list.filter(([id])=>id.startsWith(n+'.'))
-    return {title:n+'   '+rows[0][1],topics:rows.map(([id,,title,status,body,assumption])=>({id,title,status,body,assumption}))}
-  })
-  file.chapters.unshift(practice)
+  file.figure=planningFigures[file.id]
+  file.records=records[file.id]
+  file.chapters=[]
+  if(walkthroughs[file.id]){
+    const [title,steps]=walkthroughs[file.id]
+    file.chapters.push({title,topics:steps.map(([title,body,assumption],i)=>({id:'Step '+(i+1),title,body,assumption,status:'Practice'}))})
+  }
+  for(const c of extras[file.id]){
+    const station=c.title.match(/\bS0[124567]\b/)?.[0]
+    file.chapters.push({...c,figure:station?stationFigures[station]:undefined})
+  }
+  for(const n of sections[file.id]){
+    const rows=list.filter(([id])=>id.startsWith(n+'.')&&(n!==3||(file.id==='site'?Number(id)>=3.4:Number(id)<3.4)))
+    file.chapters.push({title:'V1 · '+n+'   '+rows[0][1],topics:rows.map(([id,,title,status,body,assumption])=>({id,title,status,body,assumption}))})
+  }
 }
+const bom={id:'bom',title:'Parts list · Service BOM',intro:'49 selected service items from engineering BOM r4, Standard column (Basic). Quantities are planned installed quantities. Verify each part against the machine tag and approved revision before ordering. These quantities do not specify stock levels.',
+  rows:parts.map(p=>['S'+p.station+' · '+p.name,p.code+' · '+p.quantity+' '+p.unit+' · '+p.ref]),
+  columns:['Station','Description','Reference code','Design quantity','Unit','BOM r4 reference','Review requirement','Equipment ID to verify','Confirmed part and revision','Actual count'],
+  values:parts.map(p=>['S'+p.station,p.name,p.code,String(p.quantity),p.unit,p.ref,p.note,'','',''])}
 const register={id:'register',title:'Technical information index',intro:'60 topics from Technical Information List V1. “Answered” describes a response in the source list. It does not establish document release, certification or applicability to this machine.',
   rows:list.map(([id,,topic,status])=>[id+'   '+topic,status]),columns:['Item ID','Request category','Information to be provided','Source status (V1)','Equipment revision to verify','Review notes'],values:list.map(row=>[...row.slice(0,4),'',''])}
 const log={id:'log',title:'Maintenance log template',intro:'Blank worksheet. Keep a separate record for each equipment ID and station. Completed entries stay in your own copy.',
   columns:['Equipment ID','Station','Date','Work order','Service level','Observation','Procedure and revision','Assigned to','Interval and basis','Part reference','Completion evidence','Next due','Follow-up'],values:[]}
-const files=[...guides,register,log]
+const forms={id:'records',title:'Field records · 10 templates',intro:'Copy one group of rows per record. Keep completed records in your controlled project file. This worksheet cannot authorize equipment operation or sign an acceptance.',
+  columns:['Record type','Field','Entry','Evidence ID','Recorded by','Date'],
+  rows:Object.values(records).flat().map(([title,...fields])=>[title,fields.join(' · ')]),
+  values:Object.values(records).flat().flatMap(([title,...fields])=>fields.map(f=>[title,f,'','','','']))}
+const files=[...guides,bom,register,log,forms]
 
 export function library(){
   return {model:'3.0 Standard',files:files.map(({values,...file})=>file)}
@@ -83,7 +115,7 @@ const csv=rows=>'\uFEFF'+rows.map(row=>row.map(v=>'"'+v.replaceAll('"','""')+'"'
 export async function download(id){
   const file=files.find(f=>f.id===id)
   guard(file)
-  const name='PV-30-Standard-'+file.id+'-v1'
+  const name='PV-30-Standard-'+file.id+'-v2'
   if(file.columns)return {name:name+'.csv',type:'text/csv',content:Buffer.from(csv([file.columns,...file.values])).toString('base64')}
   return {name:name+'.pdf',type:'application/pdf',content:await readFile(new URL('./sheets/'+name+'.pdf',import.meta.url),'base64')}
 }

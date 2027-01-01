@@ -94,23 +94,24 @@ try{
     const hasView=rights.includes(30)
     const canSave=hasView&&rights.includes(31)
     await call(who.cookie,args,hasView?200:403)
-    const files=['orientation','maintenance','handover','register','log']
+    const files=['orientation','maintenance','handover','site','installation','register','bom','log','records']
     for(const file of files){
       const result=await call(who.cookie,{...args,file},canSave?200:403)
       if(canSave){
         const bytes=Buffer.from(result.content,'base64')
         if(result.name.endsWith('.pdf'))assert(bytes.equals(readFileSync('server/sheets/'+result.name)))
-        else assert.equal(bytes.toString().trim().split('\r\n').length,file==='register'?61:1)
+        else assert.equal(bytes.toString().trim().split('\r\n').length,({register:61,bom:50,records:81,log:1})[file])
       }else assert.equal(result.content,undefined)
     }
     const p=await pageFor(who,390)
     if(allowed.includes('documents')){
-      for(const file of files.slice(0,3)){
+      for(const file of files.slice(0,5)){
         await p.click('[data-read='+file+']')
         const d=p.locator('[data-book='+file+'][open]')
         await d.locator('details summary').first().click()
-        assert.equal(await d.locator('article:visible').count(),4)
-        assert.equal(await d.locator('.assumption:visible').count(),4)
+        assert.equal(await d.locator('article:visible').count(),file==='site'?3:4)
+        assert.equal(await d.locator('.assumption:visible').count(),file==='site'?3:4)
+        assert(await d.locator('img').first().evaluate(async img=>{await img.decode();return img.naturalWidth>0}))
         assert.equal(await d.locator('[data-file]').count(),canSave?1:0)
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
         if(file==='handover'&&canSave){
@@ -120,7 +121,10 @@ try{
         }
         await p.click('[data-face=overview]')
       }
-      assert.equal(await p.locator('[data-library] article').count(),72)
+      await p.click('[data-read=bom]')
+      await p.fill('.manual-search','SEHT1204')
+      await p.getByText('2 matching parts').waitFor()
+      assert.equal(await p.locator('[data-library] article').count(),236)
     }else assert.equal(await p.locator('[data-read],[data-area=documents]').count(),0)
     await p.context().close()
     assert.deepEqual(errors,[])
@@ -169,7 +173,7 @@ try{
     }else{
       await p.click('[data-manual-help]')
       assert.match(await p.locator('#work-guide').innerText(),/staff workspace/)
-      assert.equal(await p.locator('[data-read]').count(),allowed.includes('documents')?3:0)
+      assert.equal(await p.locator('[data-read]').count(),allowed.includes('documents')?6:0)
     }
     assert.equal((await p.locator('#task-pane').boundingBox()).width,360)
     const area=x=>'[data-area="'+x+'"]'
@@ -194,12 +198,12 @@ try{
         await book.waitFor()
         await book.locator('details summary').first().click()
         assert.match(await book.innerText(),/Assumption/)
-        assert.equal(await p.locator('#work-documents [data-file]').count(),rights.includes(31)?5:0)
+        assert.equal(await p.locator('#work-documents [data-file]').count(),rights.includes(31)?9:0)
         const req={action:'portal-handover',mode:customer?'customer':'staff',scope:f.A.scope,file:'log'}
         await call(who.cookie,req,rights.includes(30)&&rights.includes(31)?200:403)
         if(rights.includes(31)){
           const [download]=await Promise.all([p.waitForEvent('download'),book.locator('button[data-file]').click()])
-          assert.equal(download.suggestedFilename(),'PV-30-Standard-orientation-v1.pdf')
+          assert.equal(download.suggestedFilename(),'PV-30-Standard-orientation-v2.pdf')
           assert(readFileSync(await download.path()).equals(readFileSync('server/sheets/'+download.suggestedFilename())))
         }
         const handover=await p.locator('#work-documents').innerText()

@@ -28,7 +28,7 @@ export function staffPanel(id,{order:o,detail},items){
   if(id==='guide')return '<h3>Using the staff workspace</h3><ol class="ch-steps">'+
     '<li>Check your assigned order and equipment in My Overview. Use the selector to switch assignments.</li>'+
     '<li>Open My Tasks for actions you can take. Switch tabs to keep your place while reviewing the order.</li>'+
-    '<li>Choose a manual under Customer materials. Open a chapter to read it. Amber notes are assumptions for review. Download appears only with permission.</li></ol>'+
+    '<li>Choose a manual under Customer materials. Search the parts list by station, name or code. Open a chapter to read it. Amber notes are assumptions for review. Download appears only with permission.</li></ol>'+
     link('tasks')+link('documents')+'<h3>Manage access</h3><p>Staff roles apply to a Microsoft identity. Initial passwords require an approved recipient and a designated issuer. Reviewing a document never grants customer access.</p>'+
     link('staff')+link('activation')+'<h3>Delivery</h3><p>Review the released updates for your audience. Site acceptance and signed handover are both required before the project changes stage.</p>'+link('delivery')+link('reviews')
   if(id!=='documents')return ''

@@ -6,8 +6,8 @@ import {library,download,matches} from '../server/handover.js'
 test('Standard manuals cover the 60 V1 items once and preserve source gaps and assumptions',async()=>{
   const {files}=library()
   const all=files.flatMap(f=>f.chapters||[]).flatMap(c=>c.topics)
-  const topics=all.filter(t=>!t.id.startsWith('Step '))
-  assert.equal(all.length,72)
+  const topics=all.filter(t=>/^\d+\.\d+$/.test(t.id))
+  assert.equal(all.length,236)
   assert.equal(topics.length,60)
   assert.equal(new Set(topics.map(t=>t.id)).size,60)
   assert.deepEqual(topics.filter(t=>t.status!=='Answered').map(t=>t.id).sort(),['2.6','3.2','3.3','6.1','6.5','6.6','7.5','7.6'])
@@ -18,7 +18,7 @@ test('Standard manuals cover the 60 V1 items once and preserve source gaps and a
     const file=await download(f.id)
     const bytes=Buffer.from(file.content,'base64')
     if(f.chapters)assert.equal(bytes.subarray(0,5).toString(),'%PDF-')
-    else assert.equal(bytes.toString().trim().split('\r\n').length,f.id==='register'?61:1)
+    else assert.equal(bytes.toString().trim().split('\r\n').length,({register:61,bom:50,records:81,log:1})[f.id])
   }
 })
 test('Library rechecks identity, rights, exact scope, audience and file on each request',async t=>{

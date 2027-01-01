@@ -1,6 +1,6 @@
 import {sections,titles} from './workspace-data.js'
 import {teamPanel,bindTeam} from './customer-access.js'
-import {staffLogin,customerLogin,firstTime,microsoft} from './signin.js'
+import {signInPanel,bindSignIn,changed,watchAccount} from './signin.js'
 import {activate,issuePanel} from './activate.js'
 
 const $=id=>document.getElementById(id)
@@ -37,22 +37,19 @@ function clear(){
   $('logout').hidden=true
   notice.textContent='Checking access…'
 }
-function login(message){
+async function login(message,forceFull=false){
   scope=''
   clear()
+  const turn=epoch
+  const mode=staff?'staff':'customer'
+  const state=forceFull?{}:await api('account').catch(()=>({}))
+  if(turn!==epoch)return
+  const hint=state.device?.kind===mode&&state.device.until>Date.now()?state.device:null
   notice.textContent=message
-  view.innerHTML='<section class="panel"><h2>'+(staff?'Staff access':'Your equipment')+'</h2><p>'+
-    (staff?'Use your company Microsoft account to open My Overview.':'Sign in to review published updates for your assigned orders.')+
-    '</p>'+(staff?'<button id="login" class="microsoft">'+microsoft+'</button>':
-      '<button id="login" class="primary">Sign in with a passkey</button>'+firstTime)+'</section>'
-  $('login').onclick=async e=>{
-    const button=e.currentTarget
-    button.disabled=true
-    try{
-      if(staff)await staffLogin(api,button)
-      else if(await customerLogin(api,button))location.replace('/#workspace=customer')
-    }catch{login('Sign-in unavailable. Check your account and try again.')}
-  }
+  view.innerHTML='<section class="panel portal-signin"><h2>'+(hint?'Welcome back':staff?'Staff access':'Your equipment')+'</h2>'+
+    signInPanel(hint,mode)+'</section>'
+  bindSignIn({api,hint,mode,full:()=>login(message,true),error:text=>{notice.textContent=text},
+    done:()=>location.replace('/#workspace=customer')})
 }
 const name=o=>[o.organization,o.site,o.order_ref,o.equipment,o.audience].map(esc).join(' · ')
 const selector=orders=>{
@@ -261,6 +258,13 @@ async function refresh(message='',poll=false){
     if(turn===epoch)login(err.status===401?(staff?'Sign in to open My Overview.':'Sign in to view your assigned orders.'):'Access unavailable. Refresh or sign in again.')
   }
 }
+watchAccount(event=>{
+  if(event==='forget'){if($('quick-continue'))login('Sign in to continue.',true);return}
+  scope=''
+  clear()
+  if(setup)activate(view,notice,api)
+  else if(!document.hidden)refresh()
+})
 if(setup){
   $('refresh').hidden=true
   $('title').textContent='First sign-in'
@@ -273,20 +277,20 @@ if(setup){
   $('refresh').onclick=()=>{clear();refresh()}
   $('logout').onclick=async()=>{
     clear()
-    try{await api(staff?'portal-signout':'account-logout');login('Signed out.')}
+    try{await api(staff?'portal-signout':'account-logout');changed();login('Signed out.')}
     catch{login('Sign-out was not confirmed. Refresh and try again.')}
   }
   window.addEventListener('pagehide',clear)
   window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden&&connected)clear()
-    else if(!document.hidden&&!connected&&!$('login'))refresh()
+    else if(!document.hidden&&!connected&&!$('signin'))refresh()
   })
   setInterval(()=>{if(connected&&!document.hidden&&!writing&&!$('issued-password'))refresh('',true)},15000)
-  if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>location.replace('/#workspace=staff')).catch(err=>{
+  if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>{changed();location.replace('/#workspace=staff')}).catch(err=>{
     const message=err.message==='staff_access_required'?'Microsoft sign-in succeeded. This account has no active staff access.':
       err.status===401?'Microsoft sign-in could not be verified. Please sign in again.':'Sign-in service unavailable. Please try again.'
-    login(message)
+    login(err.message==='account_mismatch'?'Microsoft returned a different account. Choose your work account.':message,true)
   })
   else refresh()
 }

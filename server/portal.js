@@ -1,3 +1,4 @@
+import {remember} from './quick-signin.js'
 import {matches,library,download} from './handover.js'
 import {manageStaff} from './staff-directory.js'
 import {authorizedContacts,issuePassword} from './equipment-access.js'
@@ -151,6 +152,17 @@ export async function portal(db,body,ctx){
   switch(body.action){
     case 'portal-staff-list':case 'portal-staff-change':return transaction(db,conn=>manageStaff(conn,body,ctx))
     case 'portal-login':case 'portal-signout':case 'portal-return':return authenticate(db,body,ctx)
+    case 'portal-remember':{
+      let id
+      if(body.kind==='staff'){
+        await staffHome(db,ctx)
+        const {rows:[user]}=await db.query('SELECT principal FROM public.pv_portal_sessions WHERE digest=$1 AND expires>now()',[ticket(ctx,'employee')])
+        id=user?.principal
+      }else if(body.kind==='customer')id=(await customer(db,ctx)).account
+      guard(id,401,'login_required')
+      ctx.setCookie([await remember(db,ctx,body.kind,id)])
+      return {ok:true}
+    }
     case 'portal-customer':return customer(db,ctx)
     case 'portal-orders':return staffHome(db,ctx)
     case 'portal-handover':{

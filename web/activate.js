@@ -1,3 +1,4 @@
+import {rememberBox,changed} from './signin.js'
 import {startRegistration} from '@simplewebauthn/browser'
 
 export function activate(view,notice,api){
@@ -34,6 +35,7 @@ export function activate(view,notice,api){
       <form method="post" autocomplete="off">
         <label>Verification code<input id="proof" type="password" maxlength="64" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required></label>
         ${owner?'<p>You will be the Organization Owner.</p><label><input type="checkbox" id="admin"> Also serve as Organization Administrator</label>':'<p>Your administrator will assign your equipment access.</p>'}
+        ${rememberBox}
         <button class="primary">Create personal passkey</button>
       </form><button id="back">Back</button></section>`
     const form=view.querySelector('form'),proof=view.querySelector('#proof')
@@ -50,8 +52,9 @@ export function activate(view,notice,api){
         prompt=true
         const response=await startRegistration({optionsJSON:options})
         if(!form.isConnected)return
-        const result=await api('account-verify',{response})
+        const result=await api('account-verify',{response,remember:form.querySelector('#remember-device').checked})
         if(!result.activated)throw Error()
+        changed()
         location.replace('/#workspace=customer')
       }catch{
         if(!form.isConnected)return

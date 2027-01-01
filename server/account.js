@@ -1,3 +1,5 @@
+import {remembered,remember,describe,forget,endSessions,expireSessions} from './quick-signin.js'
+import {ticket as digest} from './portal-auth.js'
 import {activation} from './equipment-access.js'
 import {transaction} from './portal.js'
 import {createHash,randomBytes} from 'node:crypto'
@@ -7,7 +9,8 @@ import {sheetKey} from './marketing.js'
 const hash=key=>createHash('sha256').update(key).digest('hex')
 function deny(){throw Object.assign(Error('account_unavailable'),{status:401})}
 const ticket=()=>randomBytes(32).toString('base64url')
-export async function account(db,body,{origin,cookie='',setCookie}){
+export async function account(db,body,ctx){
+  const {origin,cookie='',setCookie}=ctx
   // This context is supplied only after the request handler verifies the origin.
   if(!origin||!setCookie)deny()
   const rpID=new URL(origin).hostname
@@ -27,15 +30,24 @@ export async function account(db,body,{origin,cookie='',setCookie}){
   if(body.action==='account-options'){
     const approved=body.register===true?await activation(db,body,true):null
     const enrollment=approved?.id||null
+    let expected,allowCredentials
+    if(!enrollment&&body.quick===true){
+      const hint=await remembered(ctx)
+      if(hint?.kind!=='customer')deny()
+      expected=hint.sub
+      const {rows:[saved]}=await db.query('SELECT credential FROM public.pv_ces_customers WHERE id=$1',[expected])
+      if(!saved)deny()
+      allowCredentials=[{id:saved.credential}]
+    }
     const options=enrollment?await generateRegistrationOptions({
       rpName:'PV Circulator',rpID,userID:Buffer.from(enrollment),userName:approved.email,
       authenticatorSelection:{residentKey:'required',userVerification:'required'},attestationType:'none'
-    }):await generateAuthenticationOptions({rpID,userVerification:'required'})
+    }):await generateAuthenticationOptions({rpID,userVerification:'required',allowCredentials})
     const key=ticket()
     const prepare=async conn=>{
       await conn.query('DELETE FROM public.pv_ces_sessions WHERE expires<=now()')
       await conn.query(`INSERT INTO public.pv_ces_sessions(digest,challenge,enrollment,expires)
-        VALUES ($1,$2,$3,now()+interval '3 minutes')`,[hash(key),options.challenge,enrollment])
+        VALUES ($1,$2,$3,now()+interval '3 minutes')`,[hash(key),expected?options.challenge+':'+expected:options.challenge,enrollment])
       if(approved)await conn.query('INSERT INTO public.pv_setup_attempt(challenge_hash,issue,as_admin) VALUES ($1,$2,$3)',
         [hash(key),approved.issue,body.asAdmin])
     }
@@ -54,7 +66,9 @@ export async function account(db,body,{origin,cookie='',setCookie}){
       if(!rows.length)deny()
     }
     const {response}=body
-    const params={response,expectedChallenge:pending.challenge,expectedOrigin:origin,expectedRPID:rpID,requireUserVerification:true}
+    const [expectedChallenge,expected]=pending.challenge.split(':')
+    if(expected&&(await remembered(ctx))?.sub!==expected)deny()
+    const params={response,expectedChallenge,expectedOrigin:origin,expectedRPID:rpID,requireUserVerification:true}
     let id=pending.enrollment,credential
     if(id){
       if(origin!=='https://www.pvcirculator.com')deny()
@@ -67,7 +81,9 @@ export async function account(db,body,{origin,cookie='',setCookie}){
     }else{
       if(typeof response?.id!=='string')deny()
       const {rows:[row]}=await db.query('SELECT * FROM public.pv_ces_customers WHERE credential=$1',[response.id])
-      if(!row||response.response?.userHandle!==Buffer.from(row.id).toString('base64url'))deny()
+      const handle=response.response?.userHandle
+      // A credential picked from an allow-list can omit the user handle.
+      if(!row||(expected&&row.id!==expected)||((!expected||handle!=null)&&handle!==Buffer.from(row.id).toString('base64url')))deny()
       const result=await verifyAuthenticationResponse({...params,credential:{
         id:row.credential,publicKey:new Uint8Array(row.public_key),counter:Number(row.counter)
       }}).catch(deny)
@@ -78,21 +94,27 @@ export async function account(db,body,{origin,cookie='',setCookie}){
       if(!updated.rows.length)deny()
     }
     const key=ticket()
+    let preference=[]
     await transaction(db,async conn=>{
       if(credential){
         const {rows:[row]}=await conn.query('SELECT public.pv_finish_setup($1,$2,$3,$4) AS id',
           [challenge,credential.id,Buffer.from(credential.publicKey),credential.counter])
         if(row?.id!==id)deny()
       }
-      await conn.query('DELETE FROM public.pv_ces_sessions WHERE digest=$1',[session])
+      if(!expected)preference=[body.remember===true?await remember(conn,ctx,'customer',id):forget()]
+      await endSessions(conn,ctx,digest)
       await conn.query("INSERT INTO public.pv_ces_sessions(digest,customer,expires) VALUES ($1,$2,now()+interval '8 hours')",[hash(key),id])
     })
-    setCookie([make('challenge','',0),make('session',key,28800)])
+    setCookie([make('session',key,28800),...expireSessions(ctx,'session'),...preference])
     return {ok:true,activated:!!credential}
   }
   if(body.action==='account-logout'){
-    await db.query('DELETE FROM public.pv_ces_sessions WHERE digest IN ($1,$2)',[session,get('challenge')])
-    setCookie([make('session','',0),make('challenge','',0)])
+    await endSessions(db,ctx,digest)
+    setCookie([...expireSessions(ctx),...(body.switchAccount===true?[forget()]:[])])
+    return {ok:true}
+  }
+  if(body.action==='account-forget'){
+    setCookie([forget()])
     return {ok:true}
   }
   const {rows:[user]}=await db.query(`SELECT c.id,c.saved FROM public.pv_ces_sessions s
@@ -105,5 +127,6 @@ export async function account(db,body,{origin,cookie='',setCookie}){
   }
   // A cookie only prompts a fresh portal-orders check. It never grants staff access.
   const employee=cookie.split(';').some(x=>x.trim().startsWith(prefix+'employee='))
-  return {...(employee?{checkStaff:true}:{}),customer:user?{name:'Customer '+user.id.slice(0,8),saved:user.saved}:null}
+  const device=describe(await remembered(ctx))
+  return {...(device?{device}:{}),...(employee?{checkStaff:true}:{}),customer:user?{name:'Customer '+user.id.slice(0,8),saved:user.saved}:null}
 }

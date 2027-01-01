@@ -51,7 +51,7 @@ def draw(m):
     titles=["Panel infeed","Measurement","Junction box removal","Frame removal",
             "Backsheet milling","Cell layer milling","Glass outfeed"]
     if m["plan"] != "Premium":
-        titles[1] = "Length and width"
+        titles[1] = "Length and mass" if m["plan"] == "Basic" else "Length and width"
     if m["plan"] == "Economic":
         titles[4], titles[6] = "Backsheet / EVA", "Panel outfeed"
     for j,(n,_) in enumerate(m["steps"]):

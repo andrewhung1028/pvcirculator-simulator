@@ -1,5 +1,5 @@
 import {workspace} from './workspace.js'
-import {signInPanel,staffLogin,customerLogin} from './signin.js'
+import {signInPanel,bindSignIn,rememberBox,changed,watchAccount,until} from './signin.js'
 import {$,api,notify,show,dialog,esc,fragment} from './ui.js'
 import {modelName,modelFor} from './models.js'
 import {resetCampaign} from './marketing.js'
@@ -12,7 +12,7 @@ export function accounts(state,client,layout){
     return
   }
   const desk=workspace({...layout,profile})
-  let epoch=0
+  let epoch=0,device=null
   const preference='workspace-kind'
   if(['customer','staff'].includes(fragment.get('workspace')))sessionStorage.setItem(preference,fragment.get('workspace'))
   function mark(active){
@@ -34,6 +34,7 @@ export function accounts(state,client,layout){
     catch(err){if(id!==epoch)return;clear();throw err}
     const {customer,checkStaff}=response
     if(id!==epoch)return
+    device=response.device||null
     const staff=!!checkStaff&&(!customer||sessionStorage.getItem(preference)!=='customer')
     if(!staff&&!customer){clear();return null}
     if(desk.active&&desk.staff!==staff)desk.clear()
@@ -49,6 +50,8 @@ export function accounts(state,client,layout){
     }
   }
   function profile(node,user,staff){
+    const kind=staff?'staff':'customer'
+    const saved=device?.kind===kind&&device.until>Date.now()
     node.innerHTML='<div id="profile" class="stack">'+(staff?'<strong>Signed in with Microsoft</strong>':
       '<strong>'+esc(user.name)+' · Simulation</strong>'+
       '<div class="roi-output"><div class="spec">Current line <b>'+esc(modelName(state))+'</b></div>'+
@@ -56,7 +59,26 @@ export function accounts(state,client,layout){
       '<button id="save-line" class="primary">'+(user.saved?'Replace saved configuration':'Save current configuration')+'</button>'+
       (user.saved?'<button id="restore-line">Review saved configuration</button>':'')+
       '<a class="button" href="/portal.html?staff">Staff sign-in</a>')+
-      '<button id="open-workspace">My Overview</button><button id="logout">Sign out</button></div>'
+      '<button id="open-workspace">My Overview</button>'+
+      (saved?'<p class="remember-until">Quick Sign-in · '+esc(until(device))+'</p><button id="forget-device">Forget this device</button>':rememberBox)+
+      '<button id="switch-account">Switch account</button><button id="logout">Sign out</button></div>'
+    const toggle=$('forget-device')||$('remember-device')
+    const update=async()=>{
+      toggle.disabled=true
+      try{
+        await api(saved?'account-forget':'portal-remember',{kind})
+        const state=await api('account')
+        if(!toggle.isConnected)return
+        device=state.device||null
+        if(!saved&&device?.kind!==kind)throw Error()
+        if(saved)changed('forget')
+        profile(node,user,staff)
+        notify(saved?'Device forgotten.':'Quick Sign-in enabled for 30 days.')
+      }catch{toggle.checked=false;notify('Could not update this device. Please try again.')}
+      finally{toggle.disabled=false}
+    }
+    if(saved)toggle.onclick=update
+    else toggle.onchange=update
     $('open-workspace').onclick=()=>desk.back()
     if(!staff){
       $('save-line').onclick=async()=>{
@@ -65,35 +87,48 @@ export function accounts(state,client,layout){
       }
       if(user.saved)$('restore-line').onclick=()=>client.configure(modelFor(user.saved),user.saved.plus)
     }
-    $('logout').onclick=async()=>{
+    async function signOut(switchAccount){
       clear()
       try{
-        await api(staff?'portal-signout':'account-logout')
+        await api(staff?'portal-signout':'account-logout',{switchAccount})
+        changed()
         sessionStorage.removeItem(preference)
         if(!staff){client.clear();resetCampaign()}
-        notify('Signed out.')
+        if(switchAccount){device=null;choose(null)}
+        else notify('Signed out.')
       }catch{notify('Sign-out was not confirmed. Refresh and try again.')}
     }
+    $('logout').onclick=()=>signOut(false)
+    $('switch-account').onclick=()=>signOut(true)
+  }
+  function choose(hint){
+    if(hint?.until<=Date.now())hint=null
+    show(hint?'Welcome back':'Sign in',signInPanel(hint))
+    bindSignIn({api,hint,full:()=>choose(null),error:notify,done:async()=>{
+      sessionStorage.setItem(preference,'customer')
+      dialog.close()
+      await check()
+    }})
+    ;($('quick-continue')||$('login')).focus({preventScroll:true})
   }
   async function open(){
     const user=await check()
     if(user===undefined)return
     if(user){desk.open('account');return}
-    show('Sign in',signInPanel)
-    const panel=$('signin')
-    async function authorize(staff){
-      panel.inert=true
-      try{
-        if(staff)await staffLogin(api,panel)
-        else if(!window.PublicKeyCredential)notify('Use a browser that supports passkeys.')
-        else if(await customerLogin(api,panel)){sessionStorage.setItem(preference,'customer');dialog.close();await check()}
-      }catch(e){
-        notify(e.name==='NotAllowedError'?'Passkey prompt cancelled or unavailable.':'Sign-in unavailable. Please try again.')
-      }finally{panel.inert=false}
-    }
-    $('login').onclick=()=>authorize(false)
-    $('staff-login').onclick=()=>authorize(true)
+    choose(device)
   }
+  watchAccount(event=>{
+    device=null
+    if(event==='forget'){
+      if($('profile'))desk.open('account')
+      if(dialog.open&&$('quick-continue'))choose(null)
+      return
+    }
+    sessionStorage.removeItem(preference)
+    if(dialog.open&&$('signin'))dialog.close()
+    clear()
+    if(!document.hidden)resume()
+  })
   button.onclick=()=>open().catch(()=>notify('Account service unavailable. Please try again.'))
   function resume(){
     check().catch(()=>{})
