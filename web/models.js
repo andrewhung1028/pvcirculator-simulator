@@ -1,9 +1,11 @@
 // Keep the original layout and inquiry keys separate from the visitor-facing names.
+// FAQ v1.1 and the 2.3 design manual rate the three 3.0 lines at one standard 60-cell panel per minute.
+// Omit unconfirmed ratings. Simulator timing and Quick Estimate are not model specifications.
 export const models=[
   {version:'2.2',plan:'Premium',label:'Premium'},
-  {version:'3.0',plan:'Premium',label:'Premium'},
-  {version:'3.0',plan:'Basic',label:'Standard'},
-  {version:'3.0',plan:'Economic',label:'Economic'}
+  {version:'3.0',plan:'Premium',label:'Premium',ratedPanelsPerHour:60},
+  {version:'3.0',plan:'Basic',label:'Standard',ratedPanelsPerHour:60},
+  {version:'3.0',plan:'Economic',label:'Economic',ratedPanelsPerHour:60}
 ]
 
 // PV Circulator 2.3 design manual, version comparison. Shredding is downstream.

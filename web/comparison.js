@@ -44,17 +44,18 @@ const rows=[
   ['Broken panels',m=>m.plan==='Economic'?'Backsheet removal before shredding':'Not supported']
 ]
 
-// Keep the kW rows visible even when neither selected model has a published value.
+// Keep specification rows visible even when neither selected model has a published value.
 function siteRows(columns,unit,highlight){
   const specs=columns.map(m=>Object.fromEntries([
-    ...footprintValues(equipmentSize(m),unit),...powerKW(m)
+    ...footprintValues(equipmentSize(m),unit),...powerKW(m),
+    ['Rated capacity',m.ratedPanelsPerHour]
   ]))
   const labels=[
     ['Length × width'],['Footprint'],
-    ['Installed power','kW'],['Average power','kW']
+    ['Installed power','kW'],['Average power','kW'],['Rated capacity','panels/hour']
   ]
-  return labels.map(([key,powerUnit])=>
-    `<tr><th scope="row">${key}${powerUnit?` <span>(${powerUnit})</span>`:''}</th>${columns.map((m,i)=>{
+  return labels.map(([key,rowUnit])=>
+    `<tr><th scope="row">${key}${rowUnit?` <span>(${rowUnit})</span>`:''}</th>${columns.map((m,i)=>{
       const value=specs[i][key]??''
       const deployed=m.mobile&&key==='Footprint'
       return `<td${highlight(m)}>${deployed?`<b>≈ ${value}</b> <span>deployed</span>`:value}</td>`
@@ -83,7 +84,8 @@ function comparisonTable(columns,selected,compact,unit){
       `<td${highlight(m)}>${m===mobilePreview?mobileValue:value(m)}</td>`).join('')}</tr>`).join('')}</tbody>
   </table>
   ${columns.some(m=>m.version==='2.2')?'<p class="mobile-note"><strong>2.2 Premium</strong> Dimensions and power are reference values. Collection equipment may extend beyond the nominal width.</p>':''}
-  ${modern?`<p class="mobile-note"><strong>3.0</strong> Footprints include dust collectors, filters and bag stands. Allow extra space for service and access.</p>`:''}
+  ${modern?`<p class="mobile-note"><strong>3.0</strong> Rated capacity assumes standard 60-cell panels. For Standard and Economic, it excludes time spent removing junction boxes before loading.</p>
+    <p class="mobile-note">Footprints include dust collectors, filters and bag stands. Allow extra space for service and access.</p>`:''}
   ${columns.includes(mobilePreview)?`<p class="mobile-note"><strong>2.0 Mobile · Planned layout</strong>
     The deployed footprint includes the open wings and the aisle between containers. Allow extra space for trucks and lifting.
     The 40 ft container houses the seven-station line, with a dedicated adhesive removal station between the second mill and glass outfeed.
