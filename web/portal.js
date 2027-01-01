@@ -41,7 +41,7 @@ function login(message){
   clear()
   notice.textContent=message
   view.innerHTML='<section class="panel"><h2>'+(staff?'Staff access':'Your equipment')+'</h2><p>'+
-    (staff?'Use your assigned company account to review orders.':'Sign in to review published updates for your assigned orders.')+
+    (staff?'Use your company Microsoft account to open My Overview.':'Sign in to review published updates for your assigned orders.')+
     '</p>'+(staff?'<button id="login" class="microsoft">'+microsoft+'</button>':
       '<button id="login" class="primary">Sign in with a passkey</button>'+firstTime)+'</section>'
   $('login').onclick=async e=>{
@@ -60,6 +60,17 @@ const selector=orders=>{
     [order.organization,order.site,order.audience].map(esc).join(' · ')+'</p><label '+(orders.length===1?'hidden':'')+
     '>Switch order or equipment<select id="orders">'+orders.map(o=>
     '<option value="'+esc(o.id)+'" '+(o.id===scope?'selected':'')+'>'+name(o)+'</option>').join('')+'</select></label></section>'
+}
+function platformPanel(platform,hasOrders){
+  if(platform?.role!=='M01')return ''
+  return `<section class="panel staff-profile" aria-label="Platform access">
+    <div class="bar"><h2>Manufacturer Administrator</h2><span class="tag active">M01 · Active</span></div>
+    <p>${esc(platform.email)}</p>
+    <p class="muted">This role gives you access to My Overview. Customer data and special permissions require separate approval.</p>
+  </section>`+(hasOrders?'':`<section class="panel"><h2>Orders and equipment</h2>
+    <p>No orders assigned</p>
+    <p class="muted">To issue an initial password, you need an order assignment and approval for the equipment and recipient.</p>
+  </section>`)
 }
 function customer(order){
   return '<div class="grid">'+Object.entries(titles).map(([kind,title])=>{
@@ -177,10 +188,15 @@ async function refresh(message='',poll=false){
     $('logout').hidden=false
     if(poll&&version===current)return
     version=current
-    notice.textContent=message+(staff?'Internal review · Only verified releases are shared.':'Only published updates for your assigned equipment are shown.')
+    const staffNote=data.platform?'Signed in with Microsoft':'Internal review · Only verified releases are shared.'
+    notice.textContent=message+(staff?staffNote:'Only published updates for your assigned equipment are shown.')
     const reopen=view.querySelector('#team')?.open
-    view.innerHTML=order?selector(orders)+(staff?overview(detail):teamPanel(order,team,esc)+(order.invitation?'':customer(order))+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>'):
-      '<section class="panel"><h2>No equipment assigned</h2><p>Ask your organization administrator to assign access. If requested, share this account ID with your project contact.</p><code>'+esc(data.account)+'</code></section>'
+    if(staff){
+      view.innerHTML=platformPanel(data.platform,!!order)+(order?selector(orders)+overview(detail):'')
+    }else{
+      view.innerHTML=order?selector(orders)+teamPanel(order,team,esc)+(order.invitation?'':customer(order))+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>':
+        '<section class="panel"><h2>No equipment assigned</h2><p>Ask your organization administrator to assign access. If requested, share this account ID with your project contact.</p><code>'+esc(data.account)+'</code></section>'
+    }
     if($('orders'))$('orders').onchange=e=>{scope=e.target.value;clear();refresh()}
     if(staff){
       view.querySelectorAll('form[data-kind]').forEach(bind)
@@ -226,7 +242,7 @@ async function refresh(message='',poll=false){
       })
     }
   }catch(err){
-    if(turn===epoch)login(err.status===401?'Sign in to view your assigned orders.':'Access unavailable. Refresh or sign in again.')
+    if(turn===epoch)login(err.status===401?(staff?'Sign in to open My Overview.':'Sign in to view your assigned orders.'):'Access unavailable. Refresh or sign in again.')
   }
 }
 if(setup){
@@ -251,6 +267,10 @@ if(setup){
     else if(!document.hidden&&!connected&&!$('login'))refresh()
   })
   setInterval(()=>{if(connected&&!document.hidden&&!writing&&!$('issued-password'))refresh('',true)},15000)
-  if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>refresh()).catch(()=>login('Sign-in failed or no active assignment.'))
+  if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>refresh()).catch(err=>{
+    const message=err.message==='staff_access_required'?'Microsoft sign-in succeeded. This account has no active staff access.':
+      err.status===401?'Microsoft sign-in could not be verified. Please sign in again.':'Sign-in service unavailable. Please try again.'
+    login(message)
+  })
   else refresh()
 }

@@ -272,7 +272,38 @@ test('OIDC signed flow · authorization code with PKCE, callback replay, wrong t
     assert.equal((await login(claim)).statusCode,401)
   }
   assert.equal((await login({},true)).statusCode,401)
-  assert.equal((await login({oid:randomUUID()})).statusCode,403)
+  const oid=randomUUID(),email='platform@example.test'
+  const platform={tenant,client,principal:oid,role:'M01',email,verified:true}
+  const noAccess=await login({oid})
+  assert.equal(noAccess.statusCode,403)
+  assert.equal(noAccess.data.error,'staff_access_required')
+  for(const change of [{role:'MS08'},{rights:['MS03']},{scope:B.scope},{verified:false}]){
+    await assert.rejects(f.act('grant-platform',{...platform,...change}))
+  }
+  for(const change of [{tenant:randomUUID()},{client:randomUUID()}]){
+    await f.act('grant-platform',{...platform,...change})
+    assert.equal((await login({oid})).statusCode,403)
+  }
+  const target=await f.act('grant-platform',platform)
+  await assert.rejects(f.act('grant-platform',platform))
+  assert.equal((await login({oid:randomUUID(),preferred_username:email})).statusCode,403)
+  const accepted=await login({oid})
+  assert.equal(accepted.statusCode,200)
+  const admin={cookie:accepted.headers['Set-Cookie'][0].split(';')[0]}
+  const home={action:'portal-orders'}
+  assert.deepEqual(await call(admin,home),{orders:[],platform:{role:'M01',email}})
+  await call(admin,{action:'portal-grant-platform',...platform},400)
+  await view(admin,B.scope,401)
+  await call(admin,{action:'portal-change',scope:B.scope,kind:'CS01',revision:0,operation:'record'},401)
+  await call(admin,{action:'portal-issue',scope:B.scope,contact:randomUUID()},401)
+  await call(admin,{action:'portal-team',scope:B.scope},401)
+  await call(admin,{action:'portal-customer'},401)
+  await call(buyer,home,401)
+  await f.act('revoke-platform',{...platform,target})
+  await call(admin,home,401)
+  assert.equal((await login({oid})).statusCode,403)
+  await f.act('grant-platform',platform)
+  await call(admin,home,401)
   const result=await login()
   assert.equal(result.statusCode,200)
   const who={cookie:result.headers['Set-Cookie'][0].split(';')[0]}

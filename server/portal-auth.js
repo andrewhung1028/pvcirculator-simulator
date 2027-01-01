@@ -61,8 +61,10 @@ export async function authenticate(db,body,ctx) {
     SELECT $1,$2,$3,$4,least(now()+interval '30 minutes',to_timestamp($5)) WHERE EXISTS (
       SELECT FROM public.pv_portal_staff g JOIN public.pv_portal_scopes s ON s.id=g.scope
       WHERE g.tenant=$2 AND g.principal=$4 AND NOT s.disabled AND NOT g.revoked AND g.expires>now()
+    ) OR EXISTS (
+      SELECT FROM public.pv_staff_current p WHERE p.tenant=$2 AND p.client_id=$3 AND p.principal=$4
     ) RETURNING expires`,[hash(key),tenant,client,claims.oid,claims.exp])
-  requireThat(rows.length)
+  requireThat(rows.length,403,'staff_access_required')
   await db.query('DELETE FROM public.pv_portal_sessions WHERE digest=$1',[session])
   setCookie([cookie('employee',key,1800),cookie('login','',0)])
   return {ok:true}

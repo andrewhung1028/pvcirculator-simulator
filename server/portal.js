@@ -54,8 +54,20 @@ async function assignments(db,ctx,id){
     WHERE u.digest=$1 AND u.tenant=$2 AND u.client_id=$3 AND u.expires>clock_timestamp()
     AND NOT s.disabled AND NOT g.revoked AND g.expires>clock_timestamp() AND ($4::uuid IS NULL OR s.id=$4)
     ORDER BY o.order_ref,o.equipment,s.audience`,[key,tenant,client,id||null])
-  guard(rows.length,401,'login_required')
+  // The platform role never supplies a scoped assignment, even for a known order ID.
+  if(id)guard(rows.length,401,'login_required')
   return rows
+}
+async function staffHome(db,ctx){
+  const orders=await assignments(db,ctx)
+  const {tenant,client}=directory(ctx)
+  const {rows:[platform]}=await db.query(`SELECT p.role_code AS role,p.email
+    FROM public.pv_portal_sessions u JOIN public.pv_staff_current p
+    ON (p.tenant,p.client_id,p.principal)=(u.tenant,u.client_id,u.principal)
+    WHERE u.digest=$1 AND u.tenant=$2 AND u.client_id=$3 AND u.expires>clock_timestamp()`,
+    [ticket(ctx,'employee'),tenant,client])
+  guard(orders.length||platform,401,'login_required')
+  return platform?{orders,platform}:{orders}
 }
 async function snapshot(db,ctx,scope){
   const [order]=await assignments(db,ctx,scope)
@@ -119,7 +131,7 @@ export async function portal(db,body,ctx){
   switch(body.action){
     case 'portal-login':case 'portal-signout':case 'portal-return':return authenticate(db,body,ctx)
     case 'portal-customer':return customer(db,ctx)
-    case 'portal-orders':return {orders:await assignments(db,ctx)}
+    case 'portal-orders':return staffHome(db,ctx)
     case 'portal-issue':case 'portal-team':case 'portal-member':case 'portal-overview':case 'portal-change':
       guard(uuid(body.scope),400,'invalid_scope')
       body={...body,scope:body.scope.toLowerCase()}

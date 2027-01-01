@@ -1,7 +1,7 @@
 // Built pages, isolated database, test-only identity provider and a virtual WebAuthn device.
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
-import {generateKeyPairSync,sign} from 'node:crypto'
+import {generateKeyPairSync,sign,randomUUID} from 'node:crypto'
 import {chromium} from 'playwright'
 import {fixtures,origin,hash} from '../tests/portal-fixtures.js'
 
@@ -14,7 +14,7 @@ const tenant=f.env.PVC_ENTRA_TENANT_ID,client=f.env.PVC_ENTRA_CLIENT_ID
 const issuer='https://login.microsoftonline.com/'+tenant+'/v2.0'
 const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048})
 const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
-let params
+let params,identity=staff.principal
 const browser=await chromium.launch({args:['--enable-unsafe-swiftshader'],executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined})
 const real=globalThis.fetch
 globalThis.fetch=async(url,init)=>{
@@ -26,7 +26,7 @@ globalThis.fetch=async(url,init)=>{
   assert.equal(body.get('redirect_uri'),origin+'/portal.html')
   assert.equal(Buffer.from(hash(body.get('code_verifier')),'hex').toString('base64url'),params.get('code_challenge'))
   const now=Math.floor(Date.now()/1000)
-  const claims={iss:issuer,sub:'staff',aud:client,oid:staff.principal,tid:tenant,nonce:params.get('nonce'),iat:now,exp:now+3600}
+  const claims={iss:issuer,sub:'staff',aud:client,oid:identity,tid:tenant,nonce:params.get('nonce'),iat:now,exp:now+3600}
   const input=encode({alg:'RS256',kid:'isolated'})+'.'+encode(claims)
   const signature=sign('sha256',Buffer.from(input),privateKey).toString('base64url')
   return Response.json({id_token:input+'.'+signature,token_type:'Bearer',access_token:'test-only',expires_in:1800})
@@ -93,6 +93,26 @@ try{
   assert(!(await p.locator('body').innerText()).includes(password))
   await logout(p)
   console.log('PASS · Staff · shared entry, test OIDC, scoped issue, one-time display and logout')
+  identity=randomUUID()
+  const platform={tenant,client,principal:identity,email:'admin@example.test',verified:true,role:'M01'}
+  await p.locator('#login').click()
+  await p.getByText('Microsoft sign-in succeeded. This account has no active staff access.').waitFor()
+  const targetId=await f.act('grant-platform',platform)
+  await open(p)
+  await p.locator('#staff-login').click()
+  await p.getByText('Manufacturer Administrator',{exact:true}).waitFor()
+  await p.getByText('No orders assigned',{exact:true}).waitFor()
+  assert.equal(await p.locator('#orders,[data-issue],#team,form').count(),0)
+  assert.doesNotMatch(await p.locator('body').innerText(),/Haven|SO-US|buyer@|Review queue|My account ID/)
+  await shot(p,'M01-Overview')
+  await p.setViewportSize({width:375,height:800})
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await shot(p,'M01-Mobile')
+  await f.act('revoke-platform',{...platform,target:targetId})
+  await p.locator('#refresh').click()
+  await p.locator('#login').waitFor()
+  assert.equal(await p.locator('.staff-profile').count(),0)
+  console.log('PASS · Microsoft staff · unassigned, M01 overview only, no customer data, live revocation')
   const g=await clientPage(390)
   const cdp=await g.context().newCDPSession(g)
   await cdp.send('WebAuthn.enable')

@@ -13,7 +13,25 @@ function check(value){if(!value)throw Error('invalid_control_record')}
 export async function administer(db,b,operator){
   check(reference(operator)&&reference(b.authority))
   let target=randomUUID(),result
-  if(b.operation==='open'){
+  if(b.operation==='grant-platform'||b.operation==='revoke-platform'){
+    // Offline only. The Microsoft object ID is the identity. Email is a display label.
+    check(uuid(b.tenant)&&uuid(b.client)&&uuid(b.principal)&&b.role==='M01')
+    check(b.scope===undefined&&b.rights===undefined&&b.roles===undefined)
+    const identity=[b.tenant,b.client,b.principal]
+    if(b.operation==='grant-platform'){
+      check(b.verified===true&&typeof b.email==='string'&&b.email.length<=254&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email))
+      await db.query(`INSERT INTO public.pv_staff_platform(id,tenant,client_id,principal,email,role_code)
+        VALUES ($1,$2,$3,$4,$5,'M01')`,[target,...identity,b.email.toLowerCase()])
+    }else{
+      check(uuid(b.target))
+      target=b.target
+      const {rows}=await db.query(`UPDATE public.pv_staff_platform SET revoked_at=clock_timestamp()
+        WHERE tenant=$1 AND client_id=$2 AND principal=$3 AND id=$4 AND revoked_at IS NULL RETURNING id`,[...identity,target])
+      check(rows.length===1)
+    }
+    // A role change must not elevate a browser session opened before approval.
+    await db.query('DELETE FROM public.pv_portal_sessions WHERE tenant=$1 AND client_id=$2 AND principal=$3',identity)
+  }else if(b.operation==='open'){
     check([b.organization,b.site,b.order,b.equipment].every(reference))
     check(!b.planned || validDay(b.planned))
     check(typeof b.committed==='boolean')
@@ -92,6 +110,11 @@ export async function administer(db,b,operator){
   return result||target
 }
 export async function verifyGrants(db){
+  const {rows:[platform]}=await db.query(`SELECT
+    NOT has_table_privilege('web_app','public.pv_staff_platform','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    AND has_table_privilege('web_app','public.pv_staff_current','SELECT')
+    AND NOT has_table_privilege('web_app','public.pv_staff_current','INSERT,UPDATE,DELETE') AS limited`)
+  check(platform.limited)
   const {rows}=await db.query(`SELECT relname, array_agg(priv ORDER BY priv) AS grants FROM pg_class
     CROSS JOIN unnest(ARRAY['DELETE','INSERT','REFERENCES','SELECT','TRIGGER','TRUNCATE','UPDATE']) priv
     WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname LIKE 'pv_portal_%'
@@ -109,7 +132,7 @@ async function main(mode){
     const result=await transaction(pool,async db=>{
       if(mode==='rehearse'||mode==='install'){
         await db.query("SET LOCAL lock_timeout='2s'")
-        for(const file of ['portal','customer-roles','equipment-access'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
+        for(const file of ['portal','customer-roles','equipment-access','staff-access'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
       }
       await verifyGrants(db)
       if(mode==='rehearse')throw rollback
