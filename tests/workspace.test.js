@@ -36,3 +36,12 @@ test('Invited and active customers see different modules as permissions change',
   delete data.order
   assert.deepEqual(ids(sections(data)),['tasks','alerts','recent','account'])
 })
+test('Customer handover requires document view permission and an active assignment',()=>{
+  const data={staff:false,order:{...order,phase:'pre',access:{roles:['R03'],rights:[31]}}}
+  assert(!ids(sections(data)).includes('documents'))
+  data.order.access.rights=[30]
+  const view=sections(data)
+  assert.equal(view.find(x=>x.id==='documents').title,'Digital Handover')
+  assert.equal(view.find(x=>x.id==='orders').title,'Order Progress')
+  assert(!ids(sections({staff:false,order:{...order,invitation:{}}})).includes('documents'))
+})

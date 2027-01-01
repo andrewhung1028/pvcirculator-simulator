@@ -47,11 +47,11 @@ async function pageFor(who,width=1440){
       return route.fulfill({status:r.statusCode,headers,json:r.data})
     }
     const name=url.pathname.slice(1)||'index.html'
-    if(name.endsWith('.gz')||!/^[\w.-]+$/.test(name)||!existsSync('dist/'+name))return route.abort()
+    if(/\.(bin|gz)$/.test(name)||!/^[\w.-]+$/.test(name)||!existsSync('dist/'+name))return route.abort()
     await route.fulfill({path:'dist/'+name,headers:{'Content-Security-Policy':csp}})
   })
   const page=await context.newPage()
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(20000)
   page.on('pageerror',err=>errors.push(err.message))
   page.on('dialog',d=>{errors.push('Unexpected dialog');d.dismiss()})
   await page.goto(origin+'/')
@@ -90,6 +90,20 @@ try{
     const p=await pageFor(who)
     const menu=await p.locator('#task-pane [data-area]').evaluateAll(bs=>bs.map(b=>b.dataset.area))
     assert.deepEqual(menu,allowed,id+' '+phase)
+    const lead=p.locator('.ws-priority')
+    if(id.startsWith('M'))assert.equal(await lead.count(),0)
+    else{
+      const summary=await lead.innerText()
+      assert.match(summary,/Order Progress/)
+      assert.match(summary,/42\.50%/)
+      assert.doesNotMatch(summary,/65\.00|Private/)
+      assert.match(summary,/Digital Handover/)
+      assert.match(summary,/Equipment Operation Manual/)
+      assert.match(summary,/Maintenance & Repair Manual/)
+      assert.match(summary,phase==='post'?/Delivery accepted/:/Before handover/)
+      assert.equal(await p.locator('#work-zone').isVisible(),false)
+      assert(await lead.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('#workspace-body').getBoundingClientRect().bottom))
+    }
     assert.equal((await p.locator('#task-pane').boundingBox()).width,360)
     const area=x=>'[data-area="'+x+'"]'
     await p.click(area('tasks'))
@@ -104,9 +118,15 @@ try{
     await p.selectOption('#hmi-speed','4')
     const start=await p.locator('#hmi-clock').textContent()
     await p.click('#hmi-materials')
-    for(const x of [...allowed.slice(1),'orders']){
+    for(const x of [...allowed.filter(x=>x!=='tasks'),'orders']){
       await p.click(area(x))
       assert.equal(await p.locator('#work-strip [aria-selected=true]').getAttribute('data-switch'),x)
+      if(x==='documents'){
+        const handover=await p.locator('#work-documents').innerText()
+        assert.match(handover,/Equipment Operation Manual/)
+        assert.match(handover,/Maintenance & Repair Manual/)
+        assert.equal(await p.locator('#work-documents a').count(),0)
+      }
       if(x==='staff')await p.frameLocator('#people').locator('#name').waitFor()
       if(x==='organization')await p.locator('[data-directory] li').first().waitFor()
     }
@@ -145,6 +165,7 @@ try{
   async function verify(phase){
     const daily=['tasks','alerts','recent']
     const period=phase==='pre'?0:1
+    const batch=[]
     for(let i=0;i<12;i++){
       const principal=randomUUID(),id='M'+String(i+1).padStart(2,'0')
       const data=make(i,{level:'4',scope:f.A.scope,phase:String(period)})
@@ -167,9 +188,11 @@ try{
         assert.equal('committed' in order,rights.includes(55))
       }
       const workflow=rights.includes(55)?['delivery','reviews',...(rights.includes(40)?['history']:[])]:[]
-      await exercise({cookie},id,phase,[...daily,...(i===0?['staff']:[]),'customers','orders',...(i===0?['activation']:[]),...workflow,'account'],75)
-      await call(root,change(principal,null,i===0?2:1,'revoke'))
-      await call(cookie,home,401)
+      batch.push(async()=>{
+        await exercise({cookie},id,phase,[...daily,...(i===0?['staff']:[]),'customers','orders',...(i===0?['activation']:[]),...workflow,'account'],75)
+        await call(root,change(principal,null,i===0?2:1,'revoke'))
+        await call(cookie,home,401)
+      })
     }
     for(const [id,user] of Object.entries(users)){
       const rights=indices(matrix[phase][id][1])
@@ -181,9 +204,14 @@ try{
       await call(user.cookie,list,401)
       await call(user.cookie,{action:'portal-team',scope:f.A.scope},manages?200:403)
       await call(user.cookie,{action:'portal-team',scope:f.B.scope},403)
-      const modules=['documents','training','support','history'].filter((_,i)=>rights.some(j=>Math.floor(j/5)===[6,5,7,8][i]))
-      await exercise(user,id,phase,[...daily,'equipment','orders',...modules,...(manages?['organization']:[]),'account'],45)
+      const modules=['training','support','history'].filter((_,i)=>rights.some(j=>Math.floor(j/5)===[5,7,8][i]))
+      batch.push(()=>exercise(user,id,phase,['orders',...(rights.includes(30)?['documents']:[]),...daily,'equipment',...modules,...(manages?['organization']:[]),'account'],45))
     }
+    await Promise.all(Array.from({length:3},async()=>{while(batch.length)await batch.shift()()}))
+  }
+  let version=0
+  for(const [user,operation] of [[f.pm,'record'],[f.pm,'submit'],[f.qa,'verify'],[f.pm,'publish'],[f.pm,'record']]){
+    await post(user,'portal-change',{kind:'CS01',operation,scope:f.A.scope,value:version===4?'65':'42.5',revision:version++,evidence:'Private progress test'})
   }
   await verify('pre')
   const source=await f.A.source('CS06',{switched:true,sat:'test SAT',s035:'test handover',ms04:'MS04',p21:'P21',g08:'G08'})
