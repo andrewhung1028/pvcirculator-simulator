@@ -1,4 +1,7 @@
-import {customerSummary,contents} from './workspace-content.js'
+import {staffHome,staffPanel} from './staff-home.js'
+import {readBook,saveManual,showLibrary} from './manuals.js'
+import {home,customerPanel} from './customer-home.js'
+import {contents} from './workspace-content.js'
 import matrix from '../server/staff-matrix.json' with {type:'json'}
 import {$,api,icon,esc,notify,fragment} from './ui.js'
 import {sections} from './workspace-data.js'
@@ -122,16 +125,36 @@ export function workspace({mobile,refresh,closeSide,profile}){
     const region=o?'<strong>'+esc(o.organization)+'</strong><small>'+esc(o.equipment+' · '+o.order_ref)+'</small>':
       '<strong>'+(platform?.role==='M01'?'Platform administration':staff?'No orders assigned':'No equipment assigned')+'</strong>'+
       (platform?.role==='M01'?'<small>No orders assigned</small>':'')
+    const select=orders.length>1?'<select aria-label="Order and equipment" id="workspace-scope">'+
+      orders.map(x=>'<option value="'+esc(x.id)+'" '+(scope===x.id?'selected':'')+'>'+esc([x.organization,x.site,x.order_ref,x.equipment,x.audience].join(' · '))+'</option>').join('')+'</select>':''
     const picker='<div class="ws-scope" title="'+esc(label)+'">'+icon(o?'box':'shield',20)+'<div>'+region+'</div>'+
-      (orders.length>1?icon('down',16)+'<select aria-label="Order and equipment" id="workspace-scope">'+orders.map(x=>'<option value="'+esc(x.id)+'" '+(scope===x.id?'selected':'')+'>'+esc([x.organization,x.site,x.order_ref,x.equipment,x.audience].join(' · '))+'</option>').join('')+'</select>':'')+'</div>'
-    const action=(x,compact)=>'<button data-area="'+x.id+'" aria-pressed="false" title="'+esc(x.caption||x.title)+'">'+icon(x.icon,compact?19:18)+
-      (compact?esc(x.title):'<span>'+esc(x.title)+'<small>'+esc(x.caption)+'</small></span>'+icon('prev',15))+'</button>'
-    const lead=!staff&&o?.access?customerSummary(o,!!item('documents')):''
-    const more=items.slice(3).filter(x=>x.id!=='account'&&(!lead||!['orders','documents'].includes(x.id)))
-    list.innerHTML=picker+lead+'<div class="ws-daily">'+items.slice(0,3).map(x=>action(x,true)).join('')+'</div><div class="ws-menu">'+
-      more.map(x=>action(x,false)).join('')+'</div>'
+      (select?icon('down',16)+select:'')+'</div>'
+    const moreOpen=list.querySelector('.ch-more')?.open
+    pane.classList.add('customer-home')
+    pane.querySelector('[data-manual-help]')?.remove()
+    {
+      const head=pane.querySelector('.task-tools')
+      head.insertAdjacentHTML('afterbegin','<button data-area="guide" data-manual-help>'+icon('help',17)+'Help &amp; Guide</button>')
+    }
+    list.innerHTML=staff?staffHome(data,items,picker):home(data,items,picker,select)
+    const more=list.querySelector('.ch-more')
+    if(more&&moreOpen)more.open=true
     $('ws-user').innerHTML='<button data-area="account" aria-label="My Account">'+icon('account',24)+'<span><strong>My Account</strong><small>'+esc(name)+'</small></span><b id="workspace-tag">'+esc(staff?(role?role+' · Active':'Staff'):'Customer')+'</b>'+icon('prev',14)+'</button>'
   }
+  pane.addEventListener('click',e=>{
+    const book=e.target.closest('[data-read]')
+    if(book&&item('documents')){
+      open('documents')
+      readBook(panel('documents').querySelector('[data-library]'),book.dataset.read)
+    }
+    if(e.target.closest('[data-quick-plc]'))open('plc')
+    if(e.target.closest('[data-manual-access]')){
+      open('guide')
+      const target=$('work-guide').querySelector('details')
+      target.open=true
+      target.scrollIntoView({block:'nearest'})
+    }
+  })
   function paint(){
     for(const button of pane.querySelectorAll('[data-area]')){
       const id=button.dataset.area
@@ -163,10 +186,16 @@ export function workspace({mobile,refresh,closeSide,profile}){
       panels.append(el)
     }
     const scroll=el.querySelector('.work-body')?.scrollTop||0
-    const expanded=el.querySelector('details')?.open
-    el.innerHTML='<div class="work-head">'+icon(x.icon,20)+'<h2>'+esc(x.title)+'</h2></div><div class="work-body">'+contents(x,data,items)+'</div>'
+    const expanded=Array.from(el.querySelectorAll('details'),d=>d.open)
+    const content=(data.staff?staffPanel:customerPanel)(id,data,items)||contents(x,data,items)
+    el.innerHTML='<div class="work-head">'+icon(x.icon,20)+'<h2>'+esc(x.title)+'</h2></div><div class="work-body">'+content+'</div>'
+    if(id==='documents')showLibrary(el.querySelector('[data-library]'),data)
+    if(!data.staff||id==='guide'||id==='documents'){
+      el.classList.add('customer-tool')
+      if(id!=='guide')el.querySelector('.work-head').insertAdjacentHTML('beforeend','<button class="tab-help" data-jump="guide" aria-label="Open workspace guide" title="Help &amp; Guide">'+icon('help',19)+'</button>')
+    }
     el.querySelector('.work-body').scrollTop=scroll
-    if(expanded&&el.querySelector('details'))el.querySelector('details').open=true
+    el.querySelectorAll('details').forEach((d,i)=>{if(i<expanded.length)d.open=expanded[i]})
     if(id==='account')profile(el.querySelector('[data-profile]'),data.user,data.staff)
     if(id==='organization'){
       const place=el.querySelector('[data-directory]')
@@ -180,8 +209,9 @@ export function workspace({mobile,refresh,closeSide,profile}){
     if(id==='plc'){if(hmi.hidden)$('plc-toggle').click();face='plc';layout();return}
     if(!data||!item(id))return
     if(!opened.includes(id)){opened.push(id);fill(id)}
-    else if(id==='organization'||id==='account')fill(id)
+    else if(id==='organization'||id==='account'||(id==='documents'&&!panel(id).querySelector('[data-book]')))fill(id)
     if(current!==id)wide=false
+
     current=id
     hiddenZone=false
     setTasks('open')
@@ -204,9 +234,16 @@ export function workspace({mobile,refresh,closeSide,profile}){
   zone.onclick=e=>{
     const b=e.target.closest('button')
     if(!b)return
+    if(b.dataset.file)saveManual(b,data)
     if(b.dataset.switch){open(b.dataset.switch);strip.querySelector('[aria-selected=true]').focus({preventScroll:true})}
     if(b.dataset.dismiss)drop(b.dataset.dismiss)
     if(b.dataset.jump)open(b.dataset.jump)
+    if(b.hasAttribute('data-home')){
+      minimize()
+      $('workspace-body').scrollTop=0
+      const picker=$('workspace-scope')
+      if(picker)picker.focus({preventScroll:true})
+    }
     if(b.hasAttribute('data-hide'))minimize()
     if(b.dataset.scroll)strip.scrollBy({left:Number(b.dataset.scroll)*strip.clientWidth*.72})
   }
@@ -244,6 +281,8 @@ export function workspace({mobile,refresh,closeSide,profile}){
     busy=loggedIn=false
     data=null;items=[];version=''
     for(const el of [list,$('ws-user'),tabs,strip])el.replaceChildren()
+    pane.querySelector('[data-manual-help]')?.remove()
+    pane.classList.remove('customer-home')
     people.removeAttribute('src');people.removeAttribute('srcdoc')
     panels.replaceChildren(staffPane)
     $('pane-sub').textContent=''
@@ -265,10 +304,15 @@ export function workspace({mobile,refresh,closeSide,profile}){
       if(!kind)requested='open'
       kind=staff?'staff':'customer'
       if(key!==version){
+        const switched=scope!==order?.id
         scope=order?.id||''
         data=next;version=key;items=sections(next)
         for(const old of [...opened])if(!item(old))drop(old)
         menu()
+        if(switched){
+          $('workspace-body').scrollTop=0
+          for(const el of panels.querySelectorAll('.work-body'))el.scrollTop=0
+        }
         for(const id of opened)fill(id)
         paint()
         if(incoming){const target=incoming;incoming='';open(target)}

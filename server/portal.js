@@ -1,3 +1,4 @@
+import {matches,library,download} from './handover.js'
 import {manageStaff} from './staff-directory.js'
 import {authorizedContacts,issuePassword} from './equipment-access.js'
 import {cleanOrder,team} from './customer-team.js'
@@ -44,7 +45,8 @@ async function customer(db,ctx){
     ) entry),'[]'::jsonb) AS orders
     FROM public.pv_ces_sessions u WHERE u.digest=$1 AND u.customer IS NOT NULL AND u.expires>clock_timestamp()`,[session])
   guard(data,401,'login_required')
-  return {account:data.account,orders:data.orders.map(cleanOrder)}
+  return {account:data.account,orders:data.orders.map(cleanOrder).map(o=>
+    matches(o)&&o.access?.rights.includes(30)?{...o,manualPack:true}:o)}
 }
 async function assignments(db,ctx,id){
   const {tenant,client}=directory(ctx),key=ticket(ctx,'employee')
@@ -61,7 +63,7 @@ async function assignments(db,ctx,id){
     if(!permissions)return o
     // Retain assignment labels for the scope picker, not delivery terms.
     if(!permissions.includes(55)){delete o.planned;delete o.committed}
-    return {...o,permissions}
+    return {...o,permissions,...(matches(o)&&permissions.includes(30)?{manualPack:true}:{})}
   })
 }
 async function staffHome(db,ctx){
@@ -151,6 +153,25 @@ export async function portal(db,body,ctx){
     case 'portal-login':case 'portal-signout':case 'portal-return':return authenticate(db,body,ctx)
     case 'portal-customer':return customer(db,ctx)
     case 'portal-orders':return staffHome(db,ctx)
+    case 'portal-handover':{
+      // Platform administrators can preview the generic model pack only.
+      if(body.mode==='catalogue'){
+        const {platform}=await staffHome(db,ctx)
+        guard(platform?.role==='M01'&&(!platform.actions||platform.actions.includes(34))&&!body.scope&&!body.file)
+        return {library:library(),preview:true}
+      }
+      guard(uuid(body.scope)&&['staff','customer'].includes(body.mode),400,'invalid_scope')
+      const staff=body.mode==='staff'
+      const orders=staff?await assignments(db,ctx,body.scope):(await customer(db,ctx)).orders
+      const order=orders.find(o=>o.id===body.scope)
+      const rights=staff?order?.permissions:order?.access?.rights
+      guard(rights?.includes(30))
+      if(body.file!==undefined){
+        guard(matches(order)&&rights.includes(31))
+        return download(body.file)
+      }
+      return {library:matches(order)?library():null,canDownload:rights.includes(31)}
+    }
     case 'portal-issue':case 'portal-team':case 'portal-member':case 'portal-overview':case 'portal-change':
       guard(uuid(body.scope),400,'invalid_scope')
       body={...body,scope:body.scope.toLowerCase()}

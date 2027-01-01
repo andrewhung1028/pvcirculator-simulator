@@ -25,9 +25,13 @@ export function sections({staff,platform,account,order:o,detail:d}){
     .map(c=>titles[c.kind]+' · '+(c.blocked?'Source unavailable':c.pending?.reason||c.reason)):updates
   const activity=staff?(d?.history||[]).slice(0,8).map(h=>titles[h.kind]+' · '+h.operation+' · '+new Date(h.created).toLocaleDateString('en-GB')):updates
   add('tasks','My Tasks','tasks','',tasks.length?tasks:['No pending actions in this scope.'],admin?adminGuide:[])
+  list[0].pending=tasks.length
   add('alerts','Notifications','bell','',alerts.length?alerts:['No current alerts in this scope.'])
   add('recent','Activity','clock','',activity.length?activity:['No recent updates in this scope.'])
   if(staff){
+    add('guide','Help & Guide','help','Using the staff workspace')
+    if(o?.permissions?.includes(30)||admin&&(!platform.actions||platform.actions.includes(34)))
+      add('documents','Manuals & Handover','folder','Review customer materials')
     if(admin||platform?.delegate)add('staff','Staff & Roles','users','Microsoft identities and role assignments',
       [platform.email,admin?'M01 includes MS08 staff administration.':'MS08 is limited to the delegated department.'],[adminGuide[0],adminGuide[4]])
     add('customers','Customers & Sites','building','Organizations, sites and ownership',
@@ -50,10 +54,11 @@ export function sections({staff,platform,account,order:o,detail:d}){
     if(access)add('equipment','Equipment','box','Assigned equipment and site',[...assigned,phase])
     if(o)add('orders',o.invitation?'Equipment invitation':'Order Progress','truck',o.invitation?'Equipment invitation':'Progress, milestones and handover',
       [...assigned,...(o.invitation?tasks:updates.length?updates:['No published updates.'])])
-    for(const [i,id,title,icon,caption] of [[6,'documents','Digital Handover','folder','Equipment manuals and acceptance'],[5,'training','Training','training','Training permissions'],[7,'support','Technical Support','support','Service permissions'],[8,'history','History','history','Record permissions']]){
+    for(const [i,id,title,icon,caption] of [[6,'documents','Manuals & Handover','folder','Equipment manuals and acceptance'],[5,'training','Training','training','Training permissions'],[7,'support','Technical Support','support','Service permissions'],[8,'history','History','history','Record permissions']]){
       if(i===6?access?.rights.includes(30):permitted(i))add(id,title,icon,caption,[o.equipment+' · '+phase,'Permitted actions · '+['View','Download','Edit','Approve','Manage'].filter((_,j)=>access.rights.includes(i*5+j)).join(' · '),'This view shows your permissions only.'])
     }
     if(o?.management)add('organization','Organization','building','Sites, members and permissions',assigned)
+    add('guide','Help & Guide','help','How to use this workspace')
     add('account','My Account','account','Passkey and current access',['Customer ID · '+account,access?.roles.join(' · '),!o?'No equipment assigned.':null].filter(Boolean))
   }
   return list

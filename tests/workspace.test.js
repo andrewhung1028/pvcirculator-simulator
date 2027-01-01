@@ -7,7 +7,7 @@ const ids=items=>items.map(x=>x.id)
 
 test('M01 role guidance stays separate from pending work and never implies an order',()=>{
   const items=sections({staff:true,platform:{role:'M01',email:'staff@example.test'}})
-  assert.equal(items.length,11)
+  assert.equal(items.length,13)
   assert.match(items[0].lines[0],/No pending/)
   assert(items[0].guide.some(x=>x.includes('M04')))
   assert.match(items.find(x=>x.id==='orders').lines[0],/No orders/)
@@ -26,7 +26,7 @@ test('Order staff see only their own eligible work and no platform administratio
 })
 test('Invited and active customers see different modules as permissions change',()=>{
   const data={account:'user',staff:false,order:{...order,invitation:{}}}
-  assert.deepEqual(ids(sections(data)),['tasks','alerts','recent','orders','account'])
+  assert.deepEqual(ids(sections(data)),['tasks','alerts','recent','orders','guide','account'])
   data.order={...order,phase:'pre',access:{roles:['R03'],rights:[30,31,40]}}
   const keys=ids(sections(data))
   assert(keys.includes('documents')&&keys.includes('history'))
@@ -34,14 +34,14 @@ test('Invited and active customers see different modules as permissions change',
   data.order.management=1
   assert(ids(sections(data)).includes('organization'))
   delete data.order
-  assert.deepEqual(ids(sections(data)),['tasks','alerts','recent','account'])
+  assert.deepEqual(ids(sections(data)),['tasks','alerts','recent','guide','account'])
 })
 test('Customer handover requires document view permission and an active assignment',()=>{
   const data={staff:false,order:{...order,phase:'pre',access:{roles:['R03'],rights:[31]}}}
   assert(!ids(sections(data)).includes('documents'))
   data.order.access.rights=[30]
   const view=sections(data)
-  assert.equal(view.find(x=>x.id==='documents').title,'Digital Handover')
+  assert.equal(view.find(x=>x.id==='documents').title,'Manuals & Handover')
   assert.equal(view.find(x=>x.id==='orders').title,'Order Progress')
   assert(!ids(sections({staff:false,order:{...order,invitation:{}}})).includes('documents'))
 })
