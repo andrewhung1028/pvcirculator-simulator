@@ -36,12 +36,14 @@ const [motionIndices,overview,processDetail]=await Promise.all([
 const parts={}
 for(const key of ['shell','hinges','joint'])parts[key]=await asset('mobile-v5-'+key+'.gz')
 const bundle={bundle:true,minify:true,format:'esm',target:'es2022',legalComments:'eof'}
+await build({...bundle,entryPoints:['web/componentWorker.js'],outfile:'dist/decoder.js'})
 await build({...bundle,entryPoints:['web/mobile/show.js'],outfile:'dist/mobile.js',define:{
   __MOBILE_DC__:JSON.stringify(await asset('mobile-dc10.gz')),
   __MOBILE_PARTS__:JSON.stringify(parts)
 }})
 await build({...bundle,entryPoints:['web/showroom.js','web/app.css','web/portal.js','web/portal.css','web/staff-access.js','web/staff-access.css'],
   outdir:'dist',external:['*.woff2','/v-*'],define:{
+    __DECODER__:JSON.stringify(await asset('decoder.js')),
     __LINE__:JSON.stringify(line),
     __MOTION__:JSON.stringify(motionIndices),
     __RENDERED__:JSON.stringify(overview),

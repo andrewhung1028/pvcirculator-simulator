@@ -19,7 +19,7 @@ import {createIntake30} from './intake30.js'
 import {createJunction30} from './junction30.js'
 import {createBrush30} from './brush30.js'
 import {extrusionMaterial} from './processStyle.js'
-import {componentSteps,componentSurfaces} from './components30.js'
+import {channels,componentSteps,componentSurfaces} from './components30.js'
 import {createMachines30} from './machines30.js'
 import {createFrame30} from './frame30.js'
 import {projectX,available,stopsFor,panelTimes,palletView,palletLift,palletSize} from './process.js'
@@ -569,10 +569,14 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const junction=current==='Premium'||!!installed?.junction
     if(active?.fine===fine&&active.junction===junction){
       // A click promotes the same download and finishes pending work now.
-      if(!background)active.background=false
+      if(!background&&active.background){
+        active.background=false
+        startDecoder(active)
+      }
       return
     }
     if(!retry&&failed?.fine===fine&&failed.junction===junction)return
+    active?.decoder?.stop()
     const job=active={fine,junction,background}
     failed=null
     fetchComponents(job)
@@ -584,6 +588,32 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     })
   }
   let motionBytes
+  // A click can promote an in-flight preload. A builder that has already
+  // started in idle slices just finishes in place, without a second decoder.
+  function startDecoder(job){
+    if(!job.shared||innerWidth<1024||typeof Worker==='undefined'||typeof __DECODER__==='undefined')return
+    let worker,timer,finish
+    try{worker=new Worker(__DECODER__)}catch{return}
+    const result=new Promise(resolve=>{finish=resolve})
+    function stop(data){
+      if(!worker)return
+      clearTimeout(timer)
+      worker.terminate()
+      worker=null
+      finish(data)
+    }
+    worker.onmessage=e=>stop(e.data)
+    worker.onerror=e=>{e.preventDefault();stop()}
+    worker.onmessageerror=()=>stop()
+    // Keep both original buffers available for Premium, retry and fallback.
+    job.shared.then(base=>worker?.postMessage({base,motion:motionBytes,channels})).catch(()=>stop())
+    job.decoder={stop,decode(extra){
+      if(!worker)return
+      timer=setTimeout(stop,2500)
+      try{worker.postMessage({extra})}catch{stop()}
+      return result
+    }}
+  }
   async function loadMotion(){
     if(motionBytes)return
     const bytes=await source30.motion()
@@ -605,14 +635,22 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       // where the shared vertices can arrive before the initial paint.
       const auxiliary=fine?source30(true,junction,job.background?'low':'high'):
         new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,120)))
+          .then(()=>job.zoomFrame)
           .then(()=>active===job?loadMotion():undefined)
-      if(fine&&!installed)prepareShaders()
+      if(fine){
+        job.shared=shared
+        if(!job.background)startDecoder(job)
+        if(!installed)prepareShaders()
+      }
       const [base,extra]=await Promise.all([shared,auxiliary])
+      job.shared=null
       // A later configuration or view can supersede this request. Reuse
       // overview attributes only if their station layout still matches.
       if(active!==job)return
       const reuse=fine&&!installed?.fine&&installed?.junction===junction
-      const steps=componentSteps(base,extra,reuse?details:null,motionBytes)
+      const prepared=job.decoder&&await job.decoder.decode(extra)
+      if(active!==job)return
+      const steps=componentSteps(base,extra,reuse?details:null,motionBytes,prepared)
       let result
       do{
         if(job.background)await idle()
@@ -620,6 +658,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
         const until=performance.now()+8
         do{result=steps.next()}while(!result.done&&(!job.background||performance.now()<until))
       }while(!result.done)
+      // A previously issued motion request may have finished during decoding.
+      if(motionBytes&&prepared?.pending.length)result.value.attachMotion(motionBytes)
       install(result.value)
       installed=job
       if(job.background)prepareShaders()
@@ -631,6 +671,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       if(!job.background)failed=job
       console.warn('Could not load 3.0 components',error)
     }finally{
+      job.decoder?.stop()
+      job.decoder=job.shared=null
       if(active===job){active=null;dirty=true}
     }
   }
@@ -767,7 +809,21 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   view()
   let processMode=false,previewTime=0
-  function zoom(factor){cam.zoom=clamp(cam.zoom*factor,cam.detail?.15:.38,processMode?(cam.detail?detailLimit:12):6);dirty=true}
+  async function zoomFrames(){
+    // One update for the zoom, one for the painted view, one to process
+    // a click on that view. Repeated wheel events never extend the window.
+    for(let frame=0;frame<3;frame++)await new Promise(requestAnimationFrame)
+  }
+  function zoom(factor){
+    cam.zoom=clamp(cam.zoom*factor,cam.detail?.15:.38,processMode?(cam.detail?detailLimit:12):6)
+    dirty=true
+    // Zoom is the first hint that a desktop visitor is inspecting a new line.
+    // Only fetch here. A click or the normal background job reuses the bytes.
+    if(innerWidth>=1024&&modern&&!processMode&&active&&!active.fine&&!active.zoomFrame&&!navigator.connection?.saveData){
+      active.zoomFrame=zoomFrames()
+      source30(true,active.junction,'auto').catch(()=>{})
+    }
+  }
   // Only the nearest visible solid can be picked. The transparent frame
   // remains see-through, just as it is for Process detail inspection.
   function surfaceAt(e){
@@ -906,6 +962,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     if(!missing){
       if(!modern||!active?.background){
         if(active)scheduled=null
+        active?.decoder?.stop()
         active=null
       }
       failed=null

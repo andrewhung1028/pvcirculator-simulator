@@ -1,6 +1,11 @@
-import {surfaceLayers,decodeIndices} from './surfaceData.js'
+import {decodeIndices,surfaceLayers} from './surfaceData.js'
+import {bufferBuilder} from './componentBuffers.js'
 import * as T from 'three'
 import {extrusionMaterial} from './processStyle.js'
+
+// The original Three.js sRGB conversion is separable by channel. Share all
+// 256 exact byte results with the decoder without bundling Three.js twice.
+export const channels=Uint8Array.from({length:256},(_,i)=>Math.round(255*new T.Color(i).b))
 
 // Compact, anonymous display surfaces. Neither the engineering tree nor
 // product identifiers, constraints or STEP files are required by the viewer.
@@ -14,9 +19,10 @@ export function componentSurfaces(buffer,extra,previous,motion){
   return result.value
 }
 
-export function* componentSteps(buffer,extra,previous,motion){
-  const {shapes,sets,bounds,unpack}=surfaceLayers(buffer,extra,!!previous,motion)
-  const cache=[],geometries={},detail=[],pending=[]
+export function* componentSteps(buffer,extra,previous,motion,prepared){
+  const builder=prepared??bufferBuilder(surfaceLayers(buffer,extra,!!previous,motion),previous,motion,channels)
+  const {sets,bounds,pending}=builder
+  const geometries={},detail=[]
   // Direct Process entry uses the full indices even during camera motion.
   // Fill just the inactive index buffers later, preserving part selections.
   function attachMotion(bytes){
@@ -39,51 +45,9 @@ export function* componentSteps(buffer,extra,previous,motion){
   const cabinet=sheet.clone()
   cabinet.opacity=.15
   function merge(key,name,list){
-    let count=0,n=0,m=0
-    for(const [id] of list){
-      count+=shapes[id][1];n+=shapes[id][2];m+=shapes[id][3]
-    }
-    const geo=new T.BufferGeometry(),size=count*3
-    const Index=count>65535?Uint32Array:Uint16Array
-    const fine=new T.BufferAttribute(new Index(n),1),coarse=new T.BufferAttribute(new Index(m),1)
-    const xyz=new Float32Array(size),color=new Uint8Array(size),normals=new Int8Array(size)
-    const pieces=[],ink=new T.Color()
-    const prior=previous?.geometries[key][name]
-    let cursor=0,fi=0,ci=0,oldCursor=0
-    for(const [id,hue,x,y,z,a,b,c,d,e,f,g,h,i] of list){
-      const {p,normal,indices,near,far,count,prefix,motionOffset}=cache[id]??=unpack(id)
-      // The overview vertices form the prefix of each part. Reuse their
-      // final GPU values, only transforming the additional Process vertices.
-      if(prefix!==undefined){
-        const start=3*oldCursor,end=start+3*prefix,at=3*cursor
-        xyz.set(prior.attributes.position.array.subarray(start,end),at)
-        normals.set(prior.attributes.normal.array.subarray(start,end),at)
-        color.set(prior.attributes.color.array.subarray(start,end),at)
-        const src=prior.index.array
-        for(let j=0;j<far;j++,ci++)coarse.array[ci]=src[ci]+cursor-oldCursor
-      }
-      ink.setHex(hue)
-      const r=Math.round(255*ink.r),s=Math.round(255*ink.g),t=Math.round(255*ink.b)
-      for(let j=0,v=(cursor+(prefix??0))*3;j<p.length;j+=3,v+=3){
-        const u=p[j],w=p[j+1],k=p[j+2]
-        xyz[v]=(x+a*u+b*w+c*k)*.001
-        xyz[v+1]=(y+d*u+e*w+f*k)*.001
-        xyz[v+2]=(z+g*u+h*w+i*k)*.001
-        const l=normal[j],o=normal[j+1],q=normal[j+2]
-        normals[v]=Math.round(a*l+b*o+c*q)
-        normals[v+1]=Math.round(d*l+e*o+f*q)
-        normals[v+2]=Math.round(g*l+h*o+i*q)
-        color[v]=r;color[v+1]=s;color[v+2]=t
-      }
-      for(let j=0;j<near;j++)fine.array[fi++]=indices[j]+cursor
-      if(!motion&&motionOffset!==undefined){
-        pending.push([motionOffset,far,coarse.array,ci,cursor])
-        ci+=far
-      }else if(prefix===undefined)for(let j=near;j<near+far;j++)coarse.array[ci++]=indices[j]+cursor
-      oldCursor+=prefix??count
-      pieces.push([fi/3,ci/3,cursor,cursor+count])
-      cursor+=count
-    }
+    const {xyz,color,normals,high,low,pieces}=builder.merge?builder.merge(key,name,list):list
+    const geo=new T.BufferGeometry()
+    const fine=new T.BufferAttribute(high,1),coarse=new T.BufferAttribute(low,1)
     const pos=new T.BufferAttribute(xyz,3)
     geo.setAttribute('position',pos)
     geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
@@ -167,6 +131,6 @@ export function* componentSteps(buffer,extra,previous,motion){
     if(bay==='box'&&!sets.box)groups.box=null
     else groups[bay]=yield* build(bay==='mill2'?'mill':bay)
   }
-  cache.length=0
+  builder.clear?.()
   return {groups,setDetail,geometries,attachMotion}
 }

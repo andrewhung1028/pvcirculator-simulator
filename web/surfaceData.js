@@ -76,7 +76,10 @@ export function surfaceData(buffer,motion){
 // The second stream appends vertices and supplies the high-detail indices.
 // The original single-file format remains valid for offline presentations.
 export function surfaceLayers(buffer,extra,reuse=false,motion){
-  const base=surfaceData(buffer,motion)
+  return combineSurfaces(surfaceData(buffer,motion),extra,reuse)
+}
+
+export function combineSurfaces(base,extra,reuse=false){
   if(!extra)return base
   const fine=surfaceData(extra)
   const shapes=base.shapes.map((shape,i)=>{

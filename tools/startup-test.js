@@ -115,6 +115,66 @@ try{
   for(const file of ['rendered','components','motion'])assert.equal(count(file),1,file)
   console.log('PASS first-frame Process completes before motion-only indices, including zoom and return')
   requests.length=0
+  // Hold the shared layer until after a real zoom repaint. Zoom alone
+  // must not switch modes. A blocked decoder must reuse the same downloads.
+  await page.addInitScript(()=>{
+    window.decoderStarts=window.decodedLines=0
+    window.Worker=class extends Worker{
+      constructor(url,options){
+        const decoder=String(url).endsWith('-decoder.js')
+        if(decoder){
+          window.decoderStarts++
+          if(sessionStorage.getItem('test-decoder')==='blocked')throw new DOMException('Worker blocked','SecurityError')
+        }
+        super(url,options)
+        if(decoder)this.addEventListener('message',event=>{
+          if(event.data?.sets?.intake)window.decodedLines++
+        })
+      }
+    }
+  })
+  for(const mode of ['zoom','blocked','stay']){
+    let releaseBase
+    const pendingBase=new Promise(resolve=>{releaseBase=resolve})
+    await page.route('**/*-rendered.bin',async route=>{
+      await pendingBase
+      await route.continue()
+    },{times:1})
+    await page.evaluate(mode=>sessionStorage.setItem('test-decoder',mode),mode)
+    const requested=page.waitForRequest('**/*-components.bin')
+    await page.goto(url,{waitUntil:'domcontentloaded'})
+    await page.waitForFunction(()=>document.querySelector('#loading').hidden&&document.querySelector('#pins .pin:not([hidden])')?.style.transform)
+    await page.evaluate(async()=>{
+      const pin=document.querySelector('#pins .pin:not([hidden])')
+      const prev=pin.style.transform
+      document.querySelector('#in').click()
+      while(prev===pin.style.transform)await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      document.querySelector('#out').click()
+    })
+    await requested
+    assert.equal(await page.getAttribute('#rendered','aria-pressed'),'true')
+    assert.ok(await page.isHidden('#component-load'))
+    if(mode!=='stay'){
+      await page.evaluate(()=>document.querySelector('#process').click())
+      await page.waitForSelector('#component-load:visible')
+    }
+    releaseBase()
+    if(mode==='stay'){
+      await shown('rendered-3d')
+      await shown('process-ready')
+      assert.ok(await page.isVisible('#stage canvas'))
+      assert.equal(await page.getAttribute('#rendered','aria-pressed'),'true')
+      await page.click('#process')
+    }
+    await shown('process-3d')
+    assert.ok(await page.isVisible('#stage canvas'))
+    for(const file of ['components','rendered'])assert.equal(count(file),1,file)
+    assert.equal(await page.evaluate(()=>window.decoderStarts),mode==='stay'?0:1)
+    assert.equal(await page.evaluate(()=>window.decodedLines),mode==='zoom'?1:0)
+    console.log('PASS desktop zoom and Process, '+mode)
+    requests.length=0
+  }
   // Force fine data to arrive first. Switching back mid-download must
   // leave Rendered usable and must not issue a second request for either.
   let release
@@ -185,7 +245,9 @@ try{
   console.log('PASS Premium preloads the additional junction after its Rendered frame')
   requests.length=0
   await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{value:{saveData:true}}))
-  await page.goto(url)
+  await page.goto(url,{waitUntil:'domcontentloaded'})
+  await page.waitForFunction(()=>document.querySelector('#loading').hidden)
+  await page.evaluate(()=>document.querySelector('#in').click())
   await shown('rendered-3d')
   await page.hover('#process')
   await page.waitForTimeout(220)

@@ -1,4 +1,6 @@
-import {componentSurfaces} from '../web/components30.js'
+import {channels,componentSteps,componentSurfaces} from '../web/components30.js'
+import {prepareBuffers,prepareShared} from '../web/componentBuffers.js'
+import {Color} from 'three'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -18,16 +20,35 @@ test('Rendered and Process preserve every indexed position and normal in triangl
   const extra=[gunzipSync(rest),gunzipSync(boxFine)]
   const full=surfaceLayers(base,extra,false,motion)
   const direct=componentSurfaces(base,extra,null,motion)
+  // Exercise the same transfer as the desktop worker, including shared
+  // references from pending motion patches back into the low index arrays.
+  const {data,transfer}=prepareBuffers(prepareShared(base),extra,null,channels)
+  const payload=structuredClone(data,{transfer})
+  assert.ok(transfer.every(buffer=>buffer.byteLength===0))
+  const steps=componentSteps(base,extra,null,null,payload)
+  let next
+  do{next=steps.next()}while(!next.done)
+  const desktop=next.value
+  desktop.setDetail(null,false)
+  for(const bay of Object.values(overview.sets))for(const list of Object.values(bay)){
+    for(const [,hue] of list){
+      const expected=new Color(hue).toArray().map(v=>Math.round(v*255))
+      assert.deepEqual([channels[hue>>16&255],channels[hue>>8&255],channels[hue&255]],expected)
+    }
+  }
   const early=componentSurfaces(base,extra)
   early.setDetail(null,false)
   direct.setDetail(null,true)
   for(const [bay,meshes] of Object.entries(direct.geometries)){
     for(const [name,mesh] of Object.entries(meshes)){
-      const temp=early.geometries[bay][name]
-      assert.deepEqual(temp.index.array,mesh.index.array,name+' full detail while motion is pending')
-      for(const field of ['position','normal','color'])assert.deepEqual(temp.attributes[field].array,mesh.attributes[field].array)
+      for(const scene of [early,desktop]){
+        const temp=scene.geometries[bay][name]
+        assert.deepEqual(temp.index.array,mesh.index.array,name+' full detail while motion is pending')
+        for(const field of ['position','normal','color'])assert.deepEqual(temp.attributes[field].array,mesh.attributes[field].array)
+      }
     }
   }
+  desktop.attachMotion(motion)
   early.attachMotion(motion)
   const upgraded=componentSurfaces(base,extra,componentSurfaces(base,null,null,motion),motion)
   const standard=componentSurfaces(base[0],extra[0],componentSurfaces(base[0],null,null,motion),motion)
@@ -37,10 +58,12 @@ test('Rendered and Process preserve every indexed position and normal in triangl
     standard.setDetail(null,fine)
     direct.setDetail(null,fine)
     early.setDetail(null,fine)
+    desktop.setDetail(null,fine)
     upgraded.setDetail(null,fine)
     for(const [bay,meshes] of Object.entries(direct.geometries)){
       for(const [name,mesh] of Object.entries(meshes)){
         const live=upgraded.geometries[bay][name]
+        assert.deepEqual(desktop.geometries[bay][name].index.array,mesh.index.array,name+' after worker transfer')
         assert.deepEqual(early.geometries[bay][name].index.array,mesh.index.array,name+' after motion download')
         if(bay!=='box'){
           const shared=standard.geometries[bay][name]
