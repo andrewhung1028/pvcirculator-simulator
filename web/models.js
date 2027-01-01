@@ -1,11 +1,13 @@
 // Keep the original layout and inquiry keys separate from the visitor-facing names.
 // FAQ v1.1 and the 2.3 design manual rate the three 3.0 lines at one standard 60-cell panel per minute.
 // Omit unconfirmed ratings. Simulator timing and Quick Estimate are not model specifications.
+// 3.0 recommended panel sizes (mm), reviewed against the r3 frame-removal geometry.
+const panels30={length:[1550,2250],width:[905,1100]}
 export const models=[
-  {version:'2.2',plan:'Premium',label:'Premium'},
-  {version:'3.0',plan:'Premium',label:'Premium',ratedPanelsPerHour:60},
-  {version:'3.0',plan:'Basic',label:'Standard',ratedPanelsPerHour:60},
-  {version:'3.0',plan:'Economic',label:'Economic',ratedPanelsPerHour:60}
+  {version:'2.2',plan:'Premium',label:'Premium',ratedPanelsPerHour:60},
+  {version:'3.0',panelRange:panels30,plan:'Premium',label:'Premium',ratedPanelsPerHour:60},
+  {version:'3.0',panelRange:panels30,plan:'Basic',label:'Standard',ratedPanelsPerHour:60},
+  {version:'3.0',panelRange:panels30,plan:'Economic',label:'Economic',ratedPanelsPerHour:60}
 ]
 
 // PV Circulator 2.3 design manual, version comparison. Shredding is downstream.

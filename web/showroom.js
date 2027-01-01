@@ -1,3 +1,4 @@
+import {showSpecs} from './specifications.js'
 import {mobileTour} from './mobile/mobile.js'
 import {bindPreferences,marketReady,market} from './preferences.js'
 import {accounts} from './account.js'
@@ -499,6 +500,7 @@ const mobile=mobileTour({
   },
   leave(){if(!lineStarted)loadLine();overview()}
 })
+$('specs-open').onclick=()=>showSpecs(mobile.active?{mobile:true}:state,market)
 const client=customer({state,reset,select,openBooking,closeBooking,mobile})
 const tours=guided({state,getScene:()=>scene,select,overview,refresh})
 function page(name){

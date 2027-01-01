@@ -219,7 +219,7 @@ export function mobileTour({enter,leave,ask}){
     mode=next;track=isDeploy?deploy:line;last=-1
     playing=resume||isDeploy&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!dialog.open&&track.time<track.duration
     document.body.classList.toggle('deploy',isDeploy)
-    all('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.id===mode)))
+    all('#mode button[aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',String(b.id===mode)))
     document.querySelector('[data-view=operator]').hidden=false
     document.querySelector('[data-view=service]').hidden=mode==='process'
     $('sub').textContent=isDeploy?'Deployment':'Illustrative cycle · Animation time only'
@@ -373,7 +373,7 @@ export function mobileTour({enter,leave,ask}){
     bind($('measure-close'),closeSide)
     const book=$('book').onclick
     bind($('book'),()=>{pause();closeSide();book()})
-    for(const b of all('#mode button'))bind(b,()=>display(b.id))
+    for(const b of all('#mode button[aria-pressed]'))bind(b,()=>display(b.id))
     for(const b of all('[data-view]'))bind(b,()=>{pause();overview(b.dataset.view)})
     bind($('play'),play);bind($('reset'),()=>seek(0))
     bind($('fit'),()=>overview())
