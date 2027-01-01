@@ -146,12 +146,12 @@ export function createHandler(env = process.env, connect = createDatabase) {
       }
       const staff = salesIdentity(h.authorization, env.CES_SALES_KEY)
       db ??= connect(env)
-      const result = await handle(db, body, { staff, sandbox:false, origin:h.origin, cookie:h.cookie, setCookie:value=>res.setHeader('Set-Cookie',value) })
+      const result = await handle(db, body, { staff, env, sandbox:false, origin:h.origin, cookie:h.cookie, setCookie:value=>res.setHeader('Set-Cookie',value) })
       send(200, result)
     } catch (error) {
       // Return application errors only. Never include DB errors, credentials,
       // request bodies or stack traces in responses or logs.
-      if ([400, 401, 403, 404, 405, 413, 415, 429, 502].includes(error?.status) &&
+      if ([400, 401, 403, 404, 405, 409, 413, 415, 429, 502].includes(error?.status) &&
           /^[a-z_]{1,32}$/.test(error.message)) {
         if (error.status === 429) res.setHeader('Retry-After', '60')
         return send(error.status, { error: error.message })

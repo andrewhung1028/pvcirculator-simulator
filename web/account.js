@@ -23,7 +23,8 @@ export function accounts(state,client){
     if(user){
       show('My account',`<div id="profile" class="stack">
         <strong>${esc(user.name)} · Simulation</strong>
-        <p class="note">Your customer account saves one showroom configuration. It has no access to operating equipment.</p>
+        <p class="note">Review approved order updates for your assigned equipment or save a showroom configuration.</p>
+        <a class="button primary" href="/portal.html">Customer Portal</a>
         <div class="roi-output"><div class="spec">Current line <b>${modelName(state)}</b></div>
         <div class="spec">Saved line <b>${user.saved?modelName(user.saved):'None'}</b></div></div>
         <button id="save-line" class="primary">${user.saved?'Replace saved configuration':'Save current configuration'}</button>
@@ -48,9 +49,10 @@ export function accounts(state,client){
       return
     }
     show('Customer sign in',`<div id="signin" class="stack">
-      <p>Save your PV Circulator configuration and return to it later.</p>
+      <p>Review assigned orders or save your PV Circulator configuration.</p>
       <button id="login" class="primary">Sign in with a passkey</button>
       <button id="register">Create a customer account</button>
+      <a class="button" href="/portal.html?staff">Staff · My Overview</a>
       <p class="note">Use a passkey on a personal device. Keep access to your passkey to sign in again. Sessions last up to 8 hours.</p>
       <p class="note">You can explore and simulate without an account. Customer sign-in does not grant machine access.</p>
     </div>`)

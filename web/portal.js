@@ -1,0 +1,204 @@
+import {startAuthentication} from '@simplewebauthn/browser'
+
+const $=id=>document.getElementById(id)
+const view=$('view'), notice=$('notice')
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const titles={CS01:'Overall project progress',CS02:'Manufacturing progress',CS03:'Project milestones',
+  CS04:'Estimated delivery date',CS05:'Delivery readiness',CS06:'Formal equipment delivery'}
+const labels={record:'Record change',submit:'Submit for review',verify:'Verify',approve:'Approve release',
+  publish:'Publish to customer',withdraw:'Withdraw',discard:'Discard draft',return:'Return for correction'}
+const time=x=>new Date(x).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})
+const args=new URLSearchParams(location.hash.slice(1))
+const callback=args.has('code')||args.has('error')
+const staff=callback||new URLSearchParams(location.search).has('staff')
+if(location.hash)history.replaceState(null,'','/portal.html'+(staff?'?staff':''))
+$('title').textContent=staff?'My Overview':'Customer Portal'
+$('switch').textContent=staff?'Customer Portal':'Staff sign-in'
+$('switch').href=staff?'/portal.html':'/portal.html?staff'
+document.title=$('title').textContent+' | PV Circulator'
+let scope='',epoch=0,connected=false,version='',writing=false
+
+async function api(action,body={}){
+  const response=await fetch('/api/ces',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({...body,action}),signal:AbortSignal.timeout(14000),cache:'no-store'})
+  const data=await response.json()
+  if(!response.ok)throw Object.assign(Error(data.error),{status:response.status})
+  return data
+}
+function clear(){
+  epoch++
+  connected=false
+  version=''
+  view.replaceChildren()
+  $('logout').hidden=true
+  notice.textContent='Checking access…'
+}
+function login(message){
+  clear()
+  notice.textContent=message
+  view.innerHTML='<section class="panel"><h2>'+(staff?'Staff access':'Your equipment')+'</h2><p>'+
+    (staff?'Use your assigned company account to review orders.':'Sign in to review published updates for your assigned orders.')+
+    '</p><button id="login" class="primary">'+(staff?'Sign in with Microsoft 365':'Sign in with a passkey')+
+    '</button></section>'
+  $('login').onclick=async e=>{
+    e.target.disabled=true
+    try{
+      if(staff){
+        const {url}=await api('portal-login')
+        if(new URL(url).origin!=='https://login.microsoftonline.com')throw Error()
+        location.assign(url)
+      }else{
+        const {options}=await api('account-options',{register:false})
+        await api('account-verify',{response:await startAuthentication({optionsJSON:options})})
+        await refresh()
+      }
+    }catch{login('Sign-in unavailable. Check your account and try again.')}
+  }
+}
+const name=o=>[o.organization,o.site,o.order_ref,o.equipment,o.audience].map(esc).join(' · ')
+const selector=orders=>{
+  const order=orders.find(o=>o.id===scope)
+  return '<section class="panel"><div class="bar"><h2>'+esc(order.equipment)+'</h2><strong>'+esc(order.order_ref)+'</strong></div><p>'+
+    [order.organization,order.site,order.audience].map(esc).join(' · ')+'</p><label '+(orders.length===1?'hidden':'')+
+    '>Switch order or equipment<select id="orders">'+orders.map(o=>
+    '<option value="'+esc(o.id)+'" '+(o.id===scope?'selected':'')+'>'+name(o)+'</option>').join('')+'</select></label></section>'
+}
+function customer(order){
+  return '<div class="grid">'+Object.entries(titles).map(([kind,title])=>{
+    const item=order.updates.find(x=>x.kind===kind)
+    const meter=item&&['CS01','CS02','CS05'].includes(kind)?
+      '<progress aria-label="'+title+'" max="100" value="'+parseFloat(item.display)+'"></progress>':''
+    return '<article><h3>'+title+'</h3>'+(item?
+      '<p class="value">'+esc(item.display)+'</p>'+meter+'<p class="muted">Published '+time(item.published)+' · v'+item.revision+'</p>':
+      '<p class="muted">No published update</p>')+'</article>'
+  }).join('')+'</div>'
+}
+function fields(c,sources){
+  const k=c.kind
+  let inputs=''
+  if(['CS01','CS02'].includes(k))inputs='<label>Verified progress (%)<input type="number" name="value" min="0" max="100" step="0.000001" required></label>'
+  else{
+    if(k==='CS04')inputs='<label>Revised delivery date<input type="date" name="date" required></label>'+
+      '<label><input type="checkbox" name="committed"> Contract commitment</label>'+
+      '<label><input type="checkbox" name="major"> Material impact</label>'
+    const list=sources.filter(s=>s.kind===(k==='CS04'?'MS07':k))
+    inputs+='<label>'+(k==='CS04'?'MS07 reference for commitments':'Verified source')+
+      '<select name="source" '+(k==='CS04'?'':'required')+'><option value="">Select evidence</option>'+
+      list.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.evidence)+'</option>').join('')+'</select></label>'
+  }
+  return '<div class="inputs">'+inputs+'</div>'
+}
+function card(c,sources){
+  const p=c.pending,d=c.draft,urgent=['progress decrease','major delay'].includes(c.reason)
+  const info=p?'<p><strong>Locked · PUB'+p.level+'</strong> · '+esc(p.stage)+'</p><p class="value">'+esc(p.display)+
+    '</p><p>Source '+esc(p.evidence)+' · Submitted '+time(p.submitted)+'</p><p>'+esc(p.reason)+' · '+esc(p.submission)+'</p>'+
+    (p.cause?'<p class="alert">'+esc(p.cause)+' · '+esc(p.actionPlan)+'</p>':'')+
+    (p.verification?'<p>Verification · '+esc(p.verification)+'</p>':'')+
+    (p.approval?'<p>Approval · '+esc(p.approval)+'</p>':''):''
+  const draft=d?'<p><strong>Draft · '+d.count+' change'+(d.count===1?'':'s')+'</strong> · '+esc(d.display)+
+    (c.delta!==null?' ('+(c.delta>0?'+':'')+c.delta.toFixed(2)+' pp)':'')+'</p><p class="'+(urgent?'alert':'muted')+'">'+
+    esc(c.reason)+(d.late!==undefined?' · '+d.late+' days':'')+' · '+esc(d.evidence)+'</p>':''
+  const canRecord=c.options.includes('record')&&(!['CS03','CS05','CS06'].includes(c.kind)||sources.some(x=>x.kind===c.kind))
+  const options=c.options.filter(op=>op!=='record'||canRecord).sort((a,b)=>Number(a==='record')-Number(b==='record'))
+  const priority=options.find(o=>['submit','verify','approve','publish'].includes(o))
+  const actions=options.length?'<details class="work" '+(priority?'open':'')+'><summary>'+esc(priority?labels[priority]:canRecord?'Record change':'Review actions')+'</summary><form data-kind="'+c.kind+'" data-revision="'+c.revision+'"><label>Next action<select name="operation">'+
+    options.map(op=>'<option value="'+op+'" '+(op===(priority||(canRecord?'record':options[0]))?'selected':'')+'>'+labels[op]+'</option>').join('')+'</select></label>'+
+    (canRecord?fields(c,sources):'')+
+    (urgent?'<div class="resolution"><label>Cause<input name="cause" maxlength="150" required></label><label>Corrective action<input name="actionPlan" maxlength="150" required></label></div>':'')+
+    '<label>Evidence or decision reference<input required name="evidence" maxlength="150"></label><button class="primary">Continue</button></form></details>':(c.options.includes('record')?'<p class="muted">Awaiting verified source</p>':'')
+  return '<article><div class="bar"><small>'+c.kind+'</small><span class="tag '+(p?'active':'')+'">'+
+    (p?'Awaiting '+esc(p.stage):d?'Draft':c.visible&&!c.hidden?'Published':'No release')+'</span></div><h3>'+titles[c.kind]+'</h3><p class="muted">Customer sees · '+
+    (c.visible&&!c.hidden?esc(c.visible.display):'No update')+'</p>'+
+    (c.visible&&!c.hidden&&['CS01','CS02','CS05'].includes(c.kind)?'<progress aria-label="Current" max="100" value="'+parseFloat(c.visible.display)+'"></progress>':'')+info+draft+
+    (c.next?'<p class="muted">Weekly review from '+time(c.next)+'</p>':'')+
+    (c.blocked||c.hidden?'<p class="alert">Access or evidence changed. Review the record before release.</p>':'')+
+    actions+'</article>'
+}
+function overview({order,cards,sources,history,readers}){
+  const urgent=cards.filter(c=>[c.reason,c.pending?.reason].some(x=>['progress decrease','major delay'].includes(x)))
+  const eligible=cards.filter(c=>c.options.some(o=>['submit','verify','approve','publish'].includes(o)))
+  return '<section class="panel"><div class="bar"><h2>Review queue</h2><span class="tag">'+esc(order.roles.join(' · '))+
+   '</span></div><p>'+eligible.length+' ready for your action · '+cards.filter(c=>c.pending).length+' in review · '+urgent.length+' exceptions</p>'+
+   (!readers?'<p class="alert">No active customer assignment. Publication is blocked.</p>':'')+
+   urgent.map(c=>'<p class="alert">'+titles[c.kind]+' · '+esc(c.pending?.cause?c.pending.reason:c.reason)+' · Review impact and recovery plan.</p>').join('')+
+   '</section><div class="grid">'+cards.map(c=>card(c,sources)).join('')+'</div>'+
+   '<details><summary>Recent change history</summary><div class="scroll"><table><thead><tr><th>Time</th><th>Outcome</th><th>Action</th><th>Value</th><th>Reference</th><th>Assignment</th></tr></thead><tbody>'+
+   history.map(h=>'<tr><td>'+time(h.created)+'</td><td>'+esc(h.kind)+' · #'+h.revision+(h.edition?' · v'+h.edition:'')+'</td><td>'+esc(h.operation)+'</td><td>'+esc(h.display)+
+    '</td><td>'+esc(h.evidence)+'</td><td>'+esc(h.actor)+'</td></tr>').join('')+'</tbody></table></div></details>'
+}
+function bind(form){
+  const op=form.elements.operation
+  function update(){
+    for(const [selector,operation] of [['.inputs','record'],['.resolution','submit']]){
+      const section=form.querySelector(selector)
+      if(section){
+        section.hidden=op.value!==operation
+        for(const input of section.querySelectorAll('input,select'))input.disabled=section.hidden
+      }
+    }
+    const button=form.querySelector('button')
+    button.textContent=labels[op.value]
+    button.className=['withdraw','return','discard'].includes(op.value)?'danger':'primary'
+  }
+  op.onchange=update
+  update()
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(writing)return
+    const b=Object.fromEntries(new FormData(form))
+    if(['withdraw','publish','discard','return','approve','submit'].includes(b.operation)&&
+      !confirm(labels[b.operation]+' · '+titles[form.dataset.kind]+'?\n'+$('orders').selectedOptions[0].textContent))return
+    writing=true
+    view.inert=true
+    epoch++
+    try{
+      await api('portal-change',{...b,scope,kind:form.dataset.kind,revision:Number(form.dataset.revision),
+        committed:!!b.committed,major:!!b.major})
+      await refresh('Saved. ')
+    }catch(err){
+      const msg=err.status===409?'A newer version exists. Check it before retrying. ':
+        err.status===400?'Check the values and evidence. ':err.status===403?'Access or evidence unavailable. ':'No confirmation. Check history before retrying. '
+      await refresh(msg)
+      notice.scrollIntoView({block:'center'})
+    }finally{writing=false;view.inert=false}
+  }
+}
+async function refresh(message='',poll=false){
+  const turn=++epoch
+  if(!poll)notice.textContent='Checking access…'
+  try{
+    const data=await api(staff?'portal-orders':'portal-customer')
+    if(turn!==epoch)return
+    const {orders}=data, order=orders.find(o=>o.id===scope)||orders[0]
+    scope=order?.id||''
+    const detail=staff&&scope?await api('portal-overview',{scope}):null
+    if(turn!==epoch)return
+    const current=JSON.stringify([data,scope,detail])
+    connected=true
+    $('logout').hidden=false
+    if(poll&&version===current)return
+    version=current
+    notice.textContent=message+(staff?'Internal review · Only verified releases are shared.':'Only published updates for your assigned equipment are shown.')
+    view.innerHTML=order?selector(orders)+(staff?overview(detail):customer(order)+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>'):
+      '<section class="panel"><h2>No equipment assigned</h2><p>Share this account ID with your project contact for access verification.</p><code>'+esc(data.account)+'</code></section>'
+    if($('orders'))$('orders').onchange=e=>{scope=e.target.value;clear();refresh()}
+    view.querySelectorAll('form').forEach(bind)
+  }catch(err){
+    if(turn===epoch)login(err.status===401?'Sign in to view your assigned orders.':'Access unavailable. Refresh or sign in again.')
+  }
+}
+$('refresh').onclick=()=>refresh()
+$('logout').onclick=async()=>{
+  clear()
+  try{await api(staff?'portal-signout':'account-logout');login('Signed out.')}
+  catch{login('Sign-out was not confirmed. Refresh and try again.')}
+}
+window.addEventListener('pagehide',clear)
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&connected)clear()
+  else if(!document.hidden&&!connected&&!$('login'))refresh()
+})
+setInterval(()=>{if(connected&&!document.hidden&&!writing)refresh('',true)},15000)
+if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>refresh()).catch(()=>login('Sign-in failed or no active assignment.'))
+else refresh()

@@ -1,0 +1,128 @@
+import {authenticate, directory, requireThat as guard, ticket, uuid} from './portal-auth.js'
+import {outcomes, choices, compare, transition} from './portal-policy.js'
+
+export async function transaction(db,fn){
+  if(typeof db.transaction==='function')return db.transaction(fn)
+  const client=await db.connect()
+  try{
+    await client.query('BEGIN')
+    const result=await fn(client)
+    await client.query('COMMIT')
+    return result
+  }catch(error){
+    await client.query('ROLLBACK')
+    throw error
+  }finally{client.release()}
+}
+// All changes to a scoped ACL, evidence or publication use the same lock.
+export const lockScope=(db,id)=>db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id])
+const labels='s.id, o.organization, o.site, o.order_ref, o.equipment, s.audience'
+const visible=`SELECT v.kind,v.edition AS revision,v.display,v.published FROM (
+  SELECT DISTINCT ON (kind) kind,revision,edition,display,published,source,scope
+  FROM public.pv_portal_public WHERE scope=s.id ORDER BY kind,revision DESC
+) v LEFT JOIN public.pv_portal_sources e ON e.id=v.source AND e.scope=v.scope
+WHERE v.display IS NOT NULL AND (v.source IS NULL OR e.revoked=false)`
+
+async function customer(db,ctx){
+  const session=ticket(ctx,'session')
+  guard(session,401,'login_required')
+  // Resolve the passkey, membership and latest visible versions in a single statement.
+  const {rows:[data]}=await db.query(`SELECT u.customer AS account,coalesce((
+    SELECT jsonb_agg(entry) FROM (
+      SELECT ${labels},coalesce((SELECT jsonb_agg(item) FROM (${visible}) item),'[]'::jsonb) AS updates
+      FROM public.pv_portal_readers g JOIN public.pv_portal_scopes s ON s.id=g.scope
+      JOIN public.pv_portal_orders o ON s.machine=o.id
+      WHERE g.customer=u.customer AND g.expires>clock_timestamp() AND NOT g.revoked AND NOT s.disabled
+      ORDER BY o.order_ref,o.equipment,s.audience
+    ) entry),'[]'::jsonb) AS orders
+    FROM public.pv_ces_sessions u WHERE u.digest=$1 AND u.customer IS NOT NULL AND u.expires>clock_timestamp()`,[session])
+  guard(data,401,'login_required')
+  return data
+}
+async function assignments(db,ctx,id){
+  const {tenant,client}=directory(ctx),key=ticket(ctx,'employee')
+  guard(key,401,'login_required')
+  const {rows}=await db.query(`SELECT ${labels},o.planned::text,o.committed,g.id AS grant_id,g.principal,g.roles,g.rights
+    FROM public.pv_portal_sessions u JOIN public.pv_portal_staff g ON u.tenant=g.tenant AND u.principal=g.principal
+    JOIN public.pv_portal_scopes s ON s.id=g.scope JOIN public.pv_portal_orders o ON o.id=s.machine
+    WHERE u.digest=$1 AND u.tenant=$2 AND u.client_id=$3 AND u.expires>clock_timestamp()
+    AND NOT s.disabled AND NOT g.revoked AND g.expires>clock_timestamp() AND ($4::uuid IS NULL OR s.id=$4)
+    ORDER BY o.order_ref,o.equipment,s.audience`,[key,tenant,client,id||null])
+  guard(rows.length,401,'login_required')
+  return rows
+}
+async function snapshot(db,ctx,scope){
+  const [order]=await assignments(db,ctx,scope)
+  const {tenant}=directory(ctx)
+  const actor={id:order.grant_id,principal:order.principal,rights:order.rights}
+  const {rows:active}=await db.query(`SELECT id FROM public.pv_portal_staff
+    WHERE scope=$1 AND tenant=$2 AND NOT revoked AND expires>clock_timestamp()`,[scope,tenant])
+  const {rows:sources}=await db.query('SELECT id,kind,evidence,facts FROM public.pv_portal_sources WHERE scope=$1 AND NOT revoked',[scope])
+  const {rows:heads}=await db.query(`SELECT DISTINCT ON (kind) kind,revision,state FROM public.pv_portal_log
+    WHERE scope=$1 ORDER BY kind,revision DESC`,[scope])
+  const {rows:[clock]}=await db.query(`SELECT clock_timestamp() AS instant, EXISTS (SELECT FROM public.pv_portal_readers
+    WHERE scope=$1 AND NOT revoked AND expires>clock_timestamp()) AS readers`,[scope])
+  const now=new Date(clock.instant).toISOString()
+  return {actor,order,active,sources,heads,now,readers:clock.readers}
+}
+async function overview(db,ctx,id){
+  const {actor,order,sources,heads,now,readers,active}=await snapshot(db,ctx,id)
+  const cards=outcomes.map(kind=>{
+    const {state={},revision=0}=heads.find(h=>h.kind===kind)||{}
+    const revoked=x=>!!x?.source && !sources.some(src=>src.id===x.source)
+    const blocked=x=>revoked(x)||x?.grants.some(g=>!active.some(a=>a.id===g))
+    const options=choices(kind,state,actor,now).filter(op=>{
+      if(op==='submit')return !blocked(state.draft)
+      if(['verify','approve','publish'].includes(op))return !blocked(state.pending)&&(op!=='publish'||readers)
+      return true
+    })
+    return {kind,revision,...state,...compare(kind,state,now),options,hidden:revoked(state.visible),
+      blocked:!!(blocked(state.pending)||blocked(state.draft))}
+  })
+  const {rows:history}=await db.query(`SELECT l.kind,l.revision,l.created,l.operation,l.evidence,l.actor,p.edition,
+    CASE WHEN l.operation='record' THEN l.state->'draft'->>'display' ELSE p.display END AS display
+    FROM public.pv_portal_log l LEFT JOIN public.pv_portal_public p USING(scope,kind,revision)
+    WHERE l.scope=$1 ORDER BY l.created DESC,l.revision DESC LIMIT 100`,[id])
+  return {order,cards,readers,history,sources:sources.map(({id,kind,evidence})=>({id,kind,evidence}))}
+}
+async function write(db,ctx,b){
+  const {scope,kind}=b
+  guard(outcomes.includes(kind)&&Number.isSafeInteger(b.revision),400,'invalid_report')
+  await lockScope(db,scope)
+  const {actor,active,sources,order,heads,now,readers}=await snapshot(db,ctx,scope)
+  const prior=heads.find(h=>h.kind===kind)
+  guard((prior?.revision||0)===b.revision,409,'stale_version')
+  const revision=b.revision+1
+  const state=transition(kind,prior?.state||{},b,actor,active,sources,order,now)
+  const publishing=b.operation==='publish'
+  if(publishing)guard(readers,403,'audience_required')
+  await db.query(`INSERT INTO public.pv_portal_log(scope,kind,revision,actor,operation,evidence,state,created)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,[scope,kind,revision,actor.id,b.operation,b.evidence,JSON.stringify(state),now])
+  if(publishing||b.operation==='withdraw'){
+    const display=state.visible?.display||null
+    const {rows:[receipt]}=await db.query(`INSERT INTO public.pv_portal_public(scope,kind,revision,published,display,source,edition)
+      SELECT $1,$2,$3,$4,$5,$6,coalesce(max(edition),0)+1 FROM public.pv_portal_public WHERE scope=$1 AND kind=$2
+      RETURNING edition`,[scope,kind,revision,now,display,state.visible?.source||null])
+    const {rows}=await db.query(`SELECT p.* FROM public.pv_portal_scopes s CROSS JOIN LATERAL (${visible}) p
+      WHERE s.id=$1 AND NOT s.disabled AND p.kind=$2`,[scope,kind])
+    guard(publishing?rows.length===1 && rows[0].revision===receipt.edition && rows[0].display===display:!rows.length,503,'readback_failed')
+  }
+  return {ok:true,revision}
+}
+export async function portal(db,body,ctx){
+  guard(ctx.origin==='https://www.pvcirculator.com'||(ctx.sandbox&&new URL(ctx.origin).hostname==='localhost'))
+  switch(body.action){
+    case 'portal-login':case 'portal-signout':case 'portal-return':return authenticate(db,body,ctx)
+    case 'portal-customer':return customer(db,ctx)
+    case 'portal-orders':return {orders:await assignments(db,ctx)}
+    case 'portal-overview':case 'portal-change':
+      guard(uuid(body.scope),400,'invalid_scope')
+      body={...body,scope:body.scope.toLowerCase()}
+      return transaction(db,async conn=>{
+        if(body.action==='portal-change')return write(conn,ctx,body)
+        await lockScope(conn,body.scope)
+        return overview(conn,ctx,body.scope)
+      })
+    default:guard(false,400,'invalid_action')
+  }
+}
