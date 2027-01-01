@@ -1,4 +1,4 @@
-import {surfaceLayers} from './surfaceData.js'
+import {surfaceLayers,decodeIndices} from './surfaceData.js'
 import * as T from 'three'
 import {extrusionMaterial} from './processStyle.js'
 
@@ -7,16 +7,31 @@ import {extrusionMaterial} from './processStyle.js'
 // The two index streams share vertices. Only the viewed bay needs fine detail.
 // Foreground loads and the offline viewer drain the same builder in one pass.
 // Background loads can yield between meshes without changing their order.
-export function componentSurfaces(buffer,extra,previous){
-  const steps=componentSteps(buffer,extra,previous)
+export function componentSurfaces(buffer,extra,previous,motion){
+  const steps=componentSteps(buffer,extra,previous,motion)
   let result
   do{result=steps.next()}while(!result.done)
   return result.value
 }
 
-export function* componentSteps(buffer,extra,previous){
-  const {shapes,sets,bounds,unpack}=surfaceLayers(buffer,extra,!!previous)
-  const cache=[],geometries={},detail=[]
+export function* componentSteps(buffer,extra,previous,motion){
+  const {shapes,sets,bounds,unpack}=surfaceLayers(buffer,extra,!!previous,motion)
+  const cache=[],geometries={},detail=[],pending=[]
+  // Direct Process entry uses the full indices even during camera motion.
+  // Fill just the inactive index buffers later, preserving part selections.
+  function attachMotion(bytes){
+    const decoded=new Map()
+    for(const [offset,count,array,start,base] of pending){
+      let indices=decoded.get(offset)
+      if(!indices){
+        indices=new Uint32Array(count)
+        decodeIndices(bytes,offset,indices)
+        decoded.set(offset,indices)
+      }
+      for(let j=0;j<count;j++)array[start+j]=base+indices[j]
+    }
+    pending.length=0
+  }
   const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.58,side:T.DoubleSide})
   const rail=extrusionMaterial(metal)
   const sheet=metal.clone()
@@ -36,7 +51,7 @@ export function* componentSteps(buffer,extra,previous){
     const prior=previous?.geometries[key][name]
     let cursor=0,fi=0,ci=0,oldCursor=0
     for(const [id,hue,x,y,z,a,b,c,d,e,f,g,h,i] of list){
-      const {p,normal,indices,near,far,count,prefix}=cache[id]??=unpack(id)
+      const {p,normal,indices,near,far,count,prefix,motionOffset}=cache[id]??=unpack(id)
       // The overview vertices form the prefix of each part. Reuse their
       // final GPU values, only transforming the additional Process vertices.
       if(prefix!==undefined){
@@ -61,7 +76,10 @@ export function* componentSteps(buffer,extra,previous){
         color[v]=r;color[v+1]=s;color[v+2]=t
       }
       for(let j=0;j<near;j++)fine.array[fi++]=indices[j]+cursor
-      if(prefix===undefined)for(let j=near;j<near+far;j++)coarse.array[ci++]=indices[j]+cursor
+      if(!motion&&motionOffset!==undefined){
+        pending.push([motionOffset,far,coarse.array,ci,cursor])
+        ci+=far
+      }else if(prefix===undefined)for(let j=near;j<near+far;j++)coarse.array[ci++]=indices[j]+cursor
       oldCursor+=prefix??count
       pieces.push([fi/3,ci/3,cursor,cursor+count])
       cursor+=count
@@ -70,7 +88,7 @@ export function* componentSteps(buffer,extra,previous){
     geo.setAttribute('position',pos)
     geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
     geo.setAttribute('color',new T.BufferAttribute(color,3,true))
-    geo.setIndex(coarse)
+    geo.setIndex(pending.length?fine:coarse)
     // Keep pivots and shadow cutoffs identical before and after the upgrade.
     const bound=bounds?.[key+' '+name]
     if(bound){
@@ -139,7 +157,7 @@ export function* componentSteps(buffer,extra,previous){
     const includes=key=>focus instanceof Set?focus.has(key):focus===key
     const mills=includes('bed1')||includes('bed2')
     for(const [key,geo,high,low] of detail){
-      const active=whole||includes(key)||key==='mill'&&mills
+      const active=pending.length||whole||includes(key)||key==='mill'&&mills
       geo.setIndex(active?high:low)
     }
   }
@@ -150,5 +168,5 @@ export function* componentSteps(buffer,extra,previous){
     else groups[bay]=yield* build(bay==='mill2'?'mill':bay)
   }
   cache.length=0
-  return {groups,setDetail,geometries}
+  return {groups,setDetail,geometries,attachMotion}
 }

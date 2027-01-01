@@ -1,7 +1,23 @@
+export function decodeIndices(bytes,ptr,indices,highWater=false){
+  let last=0
+  for(let j=0;j<indices.length;j++){
+    let b=0,value=0,shift=0
+    do{
+      b=bytes[ptr++]
+      value|=(b&127)<<shift
+      shift+=7
+    }while(b&128)
+    const index=last+((value>>>1)^-(value&1))
+    indices[j]=index
+    last=highWater?Math.max(last,index+1):index
+  }
+  return ptr
+}
+
 // Premium adds the junction station without changing any shared shape IDs.
-export function surfaceData(buffer){
+export function surfaceData(buffer,motion){
   if(Array.isArray(buffer)){
-    const [common,junction]=buffer.map(surfaceData)
+    const [common,junction]=buffer.map(data=>surfaceData(data,motion))
     const shapes=Array.from({length:Math.max(common.shapes.length,junction.shapes.length)},
       (_,i)=>common.shapes[i]??junction.shapes[i])
     return {shapes,bounds:common.bounds,sets:{...common.sets,...junction.sets},
@@ -49,27 +65,18 @@ export function surfaceData(buffer){
       ptr=norm+3*count
     }
     const indices=new Uint32Array(near+far)
-    let last=0
-    for(let j=0;j<indices.length;j++){
-      let b=0,value=0,shift=0
-      do{
-        b=bytes[ptr++]
-        value|=(b&127)<<shift
-        shift+=7
-      }while(b&128)
-      const index=last+((value>>>1)^-(value&1))
-      indices[j]=index
-      last=highWater?Math.max(last,index+1):index
-    }
-    return {p,normal,indices,near,far,count,tail:bytes.subarray(ptr)}
+    const motionOffset=shapes[i][8]
+    if(motionOffset===undefined)ptr=decodeIndices(bytes,ptr,indices,highWater)
+    else if(motion)decodeIndices(motion,motionOffset,indices)
+    return {p,normal,indices,near,far,count,motionOffset,tail:bytes.subarray(ptr)}
   }
   return {shapes,sets,bounds,unpack}
 }
 
 // The second stream appends vertices and supplies the high-detail indices.
 // The original single-file format remains valid for offline presentations.
-export function surfaceLayers(buffer,extra,reuse=false){
-  const base=surfaceData(buffer)
+export function surfaceLayers(buffer,extra,reuse=false,motion){
+  const base=surfaceData(buffer,motion)
   if(!extra)return base
   const fine=surfaceData(extra)
   const shapes=base.shapes.map((shape,i)=>{
@@ -97,7 +104,7 @@ export function surfaceLayers(buffer,extra,reuse=false){
     normal.set(a.normal);normal.set(b.normal,a.normal.length)
     indices.set(b.indices)
     indices.set(a.indices,b.near)
-    return {p,normal,indices,count,near:b.near,far:a.far}
+    return {p,normal,indices,count,near:b.near,far:a.far,motionOffset:a.motionOffset}
   }
   return {...base,shapes,unpack}
 }

@@ -4,7 +4,7 @@ import {componentSurfaces} from '../web/components30.js'
 
 // Split by the indices actually used in Rendered, without decimating triangles.
 // Preserve each vertex on its original integer grid and keep triangle order.
-function stream(){
+function stream(motion){
   const shapes=[],chunks=[]
   let offset=0
   function add(id,shape,ids,near,far,scale,remap,mask){
@@ -41,7 +41,8 @@ function stream(){
         last=value
       }
     }
-    let ptr=6*unique+3*count,last=0
+    const indexStart=6*unique+3*count
+    let ptr=indexStart,last=0
     for(const list of [near,far])for(const index of list){
       const next=remap?remap[index]:index,delta=next-last
       // Only the fine stream follows the original vertex numbering.
@@ -51,6 +52,15 @@ function stream(){
       bytes[ptr++]=value
     }
     shapes[id]=[offset,count,near.length,far.length,scale,unique,rp,!!mask]
+    // Motion only needs the overview triangles. A direct Process view can
+    // draw at full detail before those indices arrive. Keep rollers inline
+    // because their full-detail perimeter is used even while panning.
+    if(motion&&!near.length&&far.length){
+      shapes[id].push(motion.length)
+      motion.chunks.push(bytes.subarray(indexStart,ptr))
+      motion.length+=ptr-indexStart
+      ptr=indexStart
+    }
     chunks.push(references.subarray(0,rp),bytes.subarray(0,ptr))
     offset+=ptr+rp
     if(mask){
@@ -72,7 +82,8 @@ function stream(){
 export function splitSurfaces(source){
   const raw=gunzipSync(source)
   const {shapes,sets,unpack}=surfaceData(raw)
-  const core=[stream(),stream()],junction=[stream(),stream()],rollers=new Set(),bounds={}
+  const motion={chunks:[],length:0}
+  const core=[stream(motion),stream()],junction=[stream(),stream()],rollers=new Set(),bounds={}
   const {box,...common}=sets
   const junctionIds=new Set(Object.values(box).flat().map(([id])=>id))
   for(const groups of Object.values(common))for(const list of Object.values(groups)){
@@ -100,5 +111,5 @@ export function splitSurfaces(source){
     base.add(i,shape,first,round?fine:[],coarse,scale,remap)
     extra.add(i,shape,rest,round?[]:fine,[],scale,null,round?null:used)
   }
-  return [core[0].pack(common,bounds),core[1].pack(),junction[0].pack({box}),junction[1].pack()]
+  return [core[0].pack(common,bounds),core[1].pack(),junction[0].pack({box}),junction[1].pack(),gzipSync(Buffer.concat(motion.chunks),{level:9})]
 }

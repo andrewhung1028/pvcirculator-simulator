@@ -9,25 +9,39 @@ import {surfaceLayers} from '../web/surfaceData.js'
 
 test('Rendered and Process preserve every indexed position and normal in triangle order',()=>{
   const source=readFileSync('web/static/components.gz')
-  const [first,rest,box,boxFine]=splitSurfaces(source)
-  assert.ok(first.length<source.length/2)
+  const [first,rest,box,boxFine,movement]=splitSurfaces(source)
+  const motion=gunzipSync(movement)
+  assert.ok(first.length+movement.length<source.length/2)
   const base=[gunzipSync(first),gunzipSync(box)]
   const original=surfaceLayers(gunzipSync(source))
-  const overview=surfaceLayers(base)
+  const overview=surfaceLayers(base,null,false,motion)
   const extra=[gunzipSync(rest),gunzipSync(boxFine)]
-  const full=surfaceLayers(base,extra)
-  const direct=componentSurfaces(base,extra)
-  const upgraded=componentSurfaces(base,extra,componentSurfaces(base))
-  const standard=componentSurfaces(base[0],extra[0],componentSurfaces(base[0]))
+  const full=surfaceLayers(base,extra,false,motion)
+  const direct=componentSurfaces(base,extra,null,motion)
+  const early=componentSurfaces(base,extra)
+  early.setDetail(null,false)
+  direct.setDetail(null,true)
+  for(const [bay,meshes] of Object.entries(direct.geometries)){
+    for(const [name,mesh] of Object.entries(meshes)){
+      const temp=early.geometries[bay][name]
+      assert.deepEqual(temp.index.array,mesh.index.array,name+' full detail while motion is pending')
+      for(const field of ['position','normal','color'])assert.deepEqual(temp.attributes[field].array,mesh.attributes[field].array)
+    }
+  }
+  early.attachMotion(motion)
+  const upgraded=componentSurfaces(base,extra,componentSurfaces(base,null,null,motion),motion)
+  const standard=componentSurfaces(base[0],extra[0],componentSurfaces(base[0],null,null,motion),motion)
   assert.equal(standard.groups.box,null)
   assert.ok(upgraded.groups.box)
   for(const fine of [false,true]){
     standard.setDetail(null,fine)
     direct.setDetail(null,fine)
+    early.setDetail(null,fine)
     upgraded.setDetail(null,fine)
     for(const [bay,meshes] of Object.entries(direct.geometries)){
       for(const [name,mesh] of Object.entries(meshes)){
         const live=upgraded.geometries[bay][name]
+        assert.deepEqual(early.geometries[bay][name].index.array,mesh.index.array,name+' after motion download')
         if(bay!=='box'){
           const shared=standard.geometries[bay][name]
           assert.deepEqual(shared.index.array,mesh.index.array)

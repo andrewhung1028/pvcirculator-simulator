@@ -24,7 +24,7 @@
       ]
     },
     {
-      "source": "/v-([0-9a-f]{16})-(components|rendered|junction|junction-detail).bin",
+      "source": "/v-([0-9a-f]{16})-(components|rendered|motion|junction|junction-detail).bin",
       "headers": [
         { "key": "Content-Encoding", "value": "br" },
         { "key": "Content-Type", "value": "application/octet-stream" }

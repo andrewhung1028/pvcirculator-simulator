@@ -176,31 +176,31 @@ function prepareRenderer(){
 }
 
 export async function createScene(container,pins,onMaterial,initialVersion){
-  // Start the GPU work while the line is still streaming. Yield the first
-  // frame to the page shell even on a warm cache.
-  const [bytes,prepared]=await Promise.all([
-    gzipBytes(__LINE__),
-    new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))).then(prepareRenderer)
-  ])
-  // Once the critical transfer finishes, overlap the observation-window
-  // download with CPU geometry setup. Fine detail waits for the first paint.
+  // Start the shared vertex transfer while the GPU and main line load.
+  // The small line file and the first paint keep priority on slow links.
   const requests=new Map()
+  function get(file,priority){
+    if(!requests.has(file.br)){
+      const request=componentBytes(file,priority).catch(error=>{
+        requests.delete(file.br)
+        throw error
+      })
+      requests.set(file.br,request)
+    }
+    return requests.get(file.br)
+  }
   function layer(fine,junction=false,priority='auto'){
     const files=fine?__FINE__:__RENDERED__
-    function get(file){
-      if(!requests.has(file.br)){
-        const request=componentBytes(file,priority).catch(error=>{
-          requests.delete(file.br)
-          throw error
-        })
-        requests.set(file.br,request)
-      }
-      return requests.get(file.br)
-    }
-    return junction?Promise.all(files.map(get)):get(files[0])
+    return junction?Promise.all(files.map(file=>get(file,priority))):get(files[0],priority)
   }
+  layer.motion=()=>get(__MOTION__,'low')
   layer.release=()=>requests.clear()
-  if(initialVersion==='3.0')layer(false).catch(()=>{})
+  const line=gzipBytes(__LINE__)
+  if(initialVersion==='3.0')layer(false,false,'low').catch(()=>{})
+  const [bytes,prepared]=await Promise.all([
+    line,
+    new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))).then(prepareRenderer)
+  ])
   const payload=lineData(bytes)
   payload.push(layer)
   return buildPresentation(container,pins,payload,onMaterial,prepared)
@@ -550,9 +550,11 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     lighting.environment=environment
     lighting.add(processLights.clone())
     lighting.children[0].visible=true
-    for(const root of [assembly,layers[1].group,layers[2].group,floor]){
-      render.compile(root,camera,lighting)
-    }
+    try{
+      for(const root of [assembly,layers[1].group,layers[2].group,floor]){
+        if(root)render.compile(root,camera,lighting)
+      }
+    }catch(error){console.warn('Process shader warmup skipped',error)}
   }
   function prepareProcess(base){
     if(base!==installed||active||processMode||!modern||document.body.classList.contains('mobile-tour')){
@@ -581,15 +583,41 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       else setTimeout(resolve,0)
     })
   }
+  let motionBytes
+  async function loadMotion(){
+    if(motionBytes)return
+    const bytes=await source30.motion()
+    if(motionBytes)return
+    motionBytes=new Uint8Array(bytes)
+    // A Process click may have overtaken an in-flight Rendered request.
+    // Attach to the current assembly, even if the caller was superseded.
+    if(installed?.fine){
+      details.attachMotion(motionBytes)
+      if(installed.junction)source30.release()
+      dirty=true
+    }
+  }
   async function fetchComponents(job){
     const {fine,junction}=job
     try{
-      const [base,extra]=await Promise.all([source30(false,junction),fine?source30(true,junction,job.background?'low':'auto'):null])
+      const shared=source30(false,junction)
+      let base,extra
+      if(fine){
+        const detail=source30(true,junction,job.background?'low':'high')
+        if(!installed)prepareShaders()
+        ;[base,extra]=await Promise.all([shared,detail])
+      }else{
+        // Overlap the motion file with a slow shared transfer, but give
+        // the first interactive frame a chance to switch straight to Process.
+        await Promise.race([shared,new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,160)))])
+        if(active!==job)return
+        ;[base]=await Promise.all([shared,loadMotion()])
+      }
       // A later configuration or view can supersede this request. Reuse
       // overview attributes only if their station layout still matches.
       if(active!==job)return
       const reuse=fine&&!installed?.fine&&installed?.junction===junction
-      const steps=componentSteps(base,extra,reuse?details:null)
+      const steps=componentSteps(base,extra,reuse?details:null,motionBytes)
       let result
       do{
         if(job.background)await idle()
@@ -599,11 +627,9 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       }while(!result.done)
       install(result.value)
       installed=job
-      if(job.background){
-        try{prepareShaders()}catch(error){console.warn('Process shader warmup skipped',error)}
-      }
+      if(job.background)prepareShaders()
       if(fine)performance.mark('process-ready')
-      if(fine&&junction)source30.release()
+      if(fine&&junction&&motionBytes)source30.release()
     }catch(error){
       if(active!==job)return
       // A speculative failure must not block Rendered or the next click.
@@ -1096,6 +1122,14 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       if(!painted.has(mark)){
         painted.add(mark)
         requestAnimationFrame(()=>performance.mark(mark))
+      }
+      if(!motionBytes&&!installed.motionQueued){
+        const job=installed
+        job.motionQueued=true
+        requestAnimationFrame(()=>{
+          // Full triangles remain usable even if this optional request fails.
+          if(installed===job)loadMotion().catch(error=>console.warn('Motion indices unavailable',error))
+        })
       }
       // Queue once per fully rendered assembly, including a later Premium
       // upgrade. The frame above gets to the screen before network work.

@@ -17,18 +17,19 @@ async function asset(name,bytes){
   await writeFile('dist/'+file,bytes)
   return '/'+file
 }
-const [rendered,fine,box,boxFine]=splitSurfaces(await readFile('web/static/components.gz'))
+const [rendered,fine,box,boxFine,motion]=splitSurfaces(await readFile('web/static/components.gz'))
 const packed=packLine(JSON.parse(gunzipSync(await readFile('web/static/line.gz'))))
 const line=await asset('line.gz',gzipSync(packed,{level:9}))
 // Serve Brotli through the browser's native streaming decoder. Keep a gzip
 // variant for plain static mirrors without the Content-Encoding rule.
 async function model(name,bytes){
   const br=await promisify(brotliCompress)(gunzipSync(bytes),{
-    params:{[constants.BROTLI_PARAM_QUALITY]:10}
+    params:{[constants.BROTLI_PARAM_QUALITY]:10,[constants.BROTLI_PARAM_LGWIN]:24}
   })
   return {br:await asset(name+'.bin',br),gz:await asset(name+'.gz',bytes)}
 }
-const [overview,processDetail]=await Promise.all([
+const [motionIndices,overview,processDetail]=await Promise.all([
+  model('motion',motion),
   Promise.all([model('rendered',rendered),model('junction',box)]),
   Promise.all([model('components',fine),model('junction-detail',boxFine)])
 ])
@@ -42,6 +43,7 @@ await build({...bundle,entryPoints:['web/mobile/show.js'],outfile:'dist/mobile.j
 await build({...bundle,entryPoints:['web/showroom.js','web/app.css','web/portal.js','web/portal.css','web/staff-access.js','web/staff-access.css'],
   outdir:'dist',external:['*.woff2','/v-*'],define:{
     __LINE__:JSON.stringify(line),
+    __MOTION__:JSON.stringify(motionIndices),
     __RENDERED__:JSON.stringify(overview),
     __FINE__:JSON.stringify(processDetail),
     __MOBILE_JS__:JSON.stringify(await asset('mobile.js')),

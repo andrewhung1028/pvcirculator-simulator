@@ -14,6 +14,7 @@ try{
   assert.match(first.headers()['cache-control'],/no-store/)
   await shown('rendered-3d')
   assert.equal(count('line'),1)
+  assert.equal(count('motion'),1)
   assert.equal(count('rendered'),1)
   await shown('process-ready')
   assert.equal(count('components'),1)
@@ -74,6 +75,45 @@ try{
   await page.waitForSelector('#stage canvas:visible')
   assert.equal(count('components'),attempts)
   console.log('PASS retry and reuse of Process detail')
+  requests.length=0
+  // Click while the shared bytes are still on the wire. Keep the
+  // motion-only stream stalled until the full Process frame is visible.
+  let share,move
+  const sharedGate=new Promise(resolve=>share=resolve)
+  const motionGate=new Promise(resolve=>move=resolve)
+  await page.route('**/*-rendered.bin',async route=>{
+    await sharedGate
+    await route.continue()
+  },{times:1})
+  await page.route('**/*-motion.bin',async route=>{
+    await motionGate
+    await route.continue()
+  },{times:1})
+  const fineRequest=page.waitForRequest('**/*-components.bin')
+  const motionRequest=page.waitForRequest('**/*-motion.bin')
+  const motionResponse=page.waitForResponse('**/*-motion.bin')
+  await page.goto(url,{waitUntil:'domcontentloaded'})
+  await page.waitForFunction(()=>document.querySelector('#loading').hidden)
+  await page.evaluate(()=>document.querySelector('#process').click())
+  await fineRequest
+  share()
+  await shown('process-3d')
+  await motionRequest
+  assert.ok(await page.isVisible('#stage canvas'))
+  assert.ok(await page.isHidden('#component-load'))
+  await page.click('#in')
+  await page.click('#rendered')
+  await shown('rendered-3d')
+  move()
+  await (await motionResponse).finished()
+  await page.click('#process')
+  await page.waitForSelector('#stage canvas:visible')
+  assert.ok(await page.evaluate(()=>{
+    const end=performance.getEntriesByName('process-3d')[0].startTime
+    return performance.getEntriesByType('resource').find(r=>r.name.endsWith('-motion.bin')).startTime>=end
+  }))
+  for(const file of ['rendered','components','motion'])assert.equal(count(file),1,file)
+  console.log('PASS first-frame Process completes before motion-only indices, including zoom and return')
   requests.length=0
   // Force fine data to arrive first. Switching back mid-download must
   // leave Rendered usable and must not issue a second request for either.
@@ -164,6 +204,7 @@ try{
   await page.goto(url+'?model=mobile')
   await page.waitForSelector('#mobile-busy',{state:'hidden'})
   assert.equal(count('line'),0)
+  assert.equal(count('motion'),0)
   assert.equal(count('rendered'),0)
   assert.equal(count('components'),0)
   assert.equal(count('mobile-dc10'),1)
