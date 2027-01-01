@@ -72,7 +72,7 @@ function displayMap(){
 }
 
 export async function loadAssembly(environment){
-  const res=await fetch('/mobile-dc04.gz')
+  const res=await fetch('/mobile-dc09.gz')
   if(!res.ok)throw Error('Mobile assembly unavailable')
   const buf=await res.arrayBuffer()
   const layers=unpack(new Uint8Array(buf)[0]===31?

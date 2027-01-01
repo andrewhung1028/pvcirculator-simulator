@@ -13,9 +13,23 @@ const limits=o=>new T.Box3().setFromObject(o,true)
 test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation layers',async t=>{
   const fetch=globalThis.fetch
   t.after(()=>{globalThis.fetch=fetch})
-  globalThis.fetch=async path=>new Response(readFileSync('web/static'+path))
+  globalThis.fetch=async path=>{
+    assert.equal(path,'/mobile-dc09.gz')
+    return new Response(readFileSync('web/static'+path))
+  }
   const model=await loadAssembly(new T.Texture())
   const {layers,bridge,shell,style}=model
+  // The DC09 assembly contains 5,530 solid and 26 surface occurrences.
+  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),5556)
+  for(const g of [layers.Intake,layers.Deframe,layers.Transport,layers.Exit]){
+    for(const m of g.children){
+      const {index,attributes:{position}}=m.geometry
+      assert.equal(index.count%3,0)
+      assert.ok(index.array.every(i=>i<position.count))
+      assert.ok(position.array.every(Number.isFinite))
+    }
+  }
+
   const count=g=>g.children.reduce((a,m)=>a+(m.userData.parts||0),0)
   assert.deepEqual([count(layers.Intake),count(layers.Deframe),count(layers.Transport),count(layers.Milling),count(layers.Exit)],[540,951,654,853,284])
   assert.equal(count(layers.dust),240)
