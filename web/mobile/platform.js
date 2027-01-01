@@ -1,6 +1,7 @@
 import {createAGV} from '../agv.js'
 import * as T from 'three'
 import {ease} from './lift.js'
+import {liftPosition,frameHeight} from './infeed-position.js'
 
 // DC04 exports the tray and both crossed links as one fused solid.
 // At rest keep that solid untouched. For the animation separate the folded
@@ -24,7 +25,7 @@ export function infeedAt(p){
   const carried=.065*(1-ease(.06,.065,p))
   const forkTop=.292+carried-.020*ease(.065,.068,p)
   const retreat=3.6*ease(.068,.08,p)
-  const rise=.779*ease(.11,.20,p)-.05*ease(.99,1.10,p)
+  const rise=liftPosition(p)
   return {rise,z,carried,forkTop,vehicleZ:z-.69-retreat,
     visible:p<.08,opacity:1-ease(.077,.08,p)}
 }
@@ -78,8 +79,17 @@ export function platform(deck,x,infeed){
   const sheets=new T.Group()
   stack.add(sheets)
   for(let i=0;i<(infeed?4:20);i++){
-    const pitch=infeed?.05:.01
-    box(sheets,infeed?1.63:1.617,pitch-.001,infeed?.99:.953,pitch*(i+.5),0,steel)
+    const pitch=infeed?(.20-frameHeight)/3:.01
+    if(infeed&&i===3){
+      // Show the next frame at the same datum as the tracked panel.
+      const y=.20-frameHeight/2
+      box(sheets,1.584,.009,.954,y+.005,0,steel)
+      for(const side of [-1,1]){
+        box(sheets,1.584,frameHeight,.022,y,side*.488,steel)
+        const end=box(sheets,.023,frameHeight,.998,y,0,steel)
+        end.position.x=side*.803
+      }
+    }else box(sheets,infeed?1.63:1.617,pitch-.001,infeed?.99:.953,pitch*(i+.5),0,steel)
   }
   return progress=>{
     const state=infeed?infeedAt(progress):exchange(progress)

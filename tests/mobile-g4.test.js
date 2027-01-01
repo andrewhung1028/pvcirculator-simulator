@@ -1,3 +1,4 @@
+import {frameHeight,index,indexPlan,liftPosition} from '../web/mobile/infeed-position.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
@@ -107,4 +108,37 @@ test('S01 AGV sets down the complete load before fork withdrawal, lift and pushe
  assert.equal(nextAction(11.5),12.8)
  assert.ok(poseAt(progressAt(13.8)).down>0)
  assert.deepEqual(at(0),infeedAt(0))
+})
+
+test('S01 lift uses constant speed on panel one, measured pitch for re-index and I052 for the final datum',()=>{
+ const at=t=>infeedAt(progressAt(t)).rise
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' vs '+b)
+ for(let i=0;i<=130;i++)near(at(11.5+i/100),.779*i/130)
+ for(const t of [12.8,13.33,14.14,17.9,18.23])near(at(t),.779)
+ for(const t of [20,27,35.71,36.37,36.38])near(at(t),.729)
+ const phase=t=>cycleState(progressAt(t)).parallel.join(' ')
+ assert.match(phase(36.37),/Wait for new S02/)
+ assert.match(phase(36.38),/Fast lift/)
+ assert.equal(nextAction(36.97),37.14)
+ assert.match(phase(37.14),/Slow approach/)
+ assert.equal(nextAction(37.14),37.64)
+ assert.match(phase(37.64),/Lift stopped/)
+ near(at(37.14)-at(36.38),.076)
+ near(at(37.64)-at(37.14),.010)
+ near(at(37.64)-at(12.8),frameHeight)
+ const thinner=indexPlan(.028),early=indexPlan(.036,.060)
+ assert.ok(thinner.slowAt<index.slowAt)
+ near(liftPosition(2.2,thinner),liftPosition(2.2))
+ near(liftPosition(2.2,early),.789)
+ assert.equal(indexPlan(null).fastDistance,0)
+})
+test('S01 holds the lowered head before belt-ready advance and raises it before full retraction',()=>{
+ const check=poseAt(progressAt(nextAction(13.33)))
+ assert.equal(check.down,1)
+ assert.equal(check.push,0)
+ for(const t of [.30,.40,.5,.84,.85])assert.equal(poseAt(t).down,1)
+ assert.equal(poseAt(.5).push,1)
+ assert.equal(poseAt(.88).push,.96)
+ assert.equal(poseAt(.91).down,0)
+ assert.equal(poseAt(.96).push,0)
 })

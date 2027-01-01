@@ -1,5 +1,6 @@
 import {bindMotion,poseAt} from './motion.js'
 import {platform,exchange,infeedAt} from './platform.js'
+import {frameHeight,index} from './infeed-position.js'
 import {modelData} from './assets.js'
 import {loadFine} from './detail4.js'
 import {pusherPhase} from './timing.js'
@@ -307,7 +308,7 @@ box(cells,0x17385e,0,.006,0,1.567,.003,.94)
 for(let i=-4;i<=4;i++)box(cells,0xbbcad1,i*.157,.008,0,.003,.001,.94)
 for(let i=-2;i<=2;i++)box(cells,0xbbcad1,0,.008,i*.157,1.567,.001,.003)
 box(back,0xe1e6ea,0,.009,0,1.567,.001,.94)
-for(let i=0;i<4;i++)box(rails,steel,0,0,0,i<2?.023:1.584,.036,i<2?.998:.022)
+for(let i=0;i<4;i++)box(rails,steel,0,0,0,i<2?.023:1.584,frameHeight,i<2?.998:.022)
 const beam=box(presentation,0x00d393,0,0,0,.008,.423,.97)
 beam.material=new T.MeshBasicMaterial({color:0x00b592,transparent:true,opacity:.34,depthWrite:false})
 beam.castShadow=beam.receiveShadow=false
@@ -351,7 +352,7 @@ export function processAt(progress){
  sheet.position.set(s.x,bed+.005+.013*framed+.035*s.lift+.086*s.grip,progress>=6?pallet.z:delivery.z)
  film.trial(s.down,s.push)
  const sampling=mode==='process'&&station!==7&&progress>=.22&&progress<=.30
- frameRay.visible=optical&&progress>=.20&&progress<=.30
+ frameRay.visible=optical&&((progress>=.20&&progress<=.30)||(progress>=index.stopAt&&progress<2.14))
  gapRay.visible=sampling
  if(sampling){
    const head=1.5925-.135*s.down,surface=bed+.0275

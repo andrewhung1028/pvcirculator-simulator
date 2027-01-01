@@ -2,6 +2,7 @@ import {releaseAt} from './s04-release.js'
 import {timing,referenceLength,stagePosition,stageTicks} from '../timing.js'
 import {replayFeed} from './s04-feed.js'
 import {stepAt,checkpoints} from './g4.js'
+import {index} from './infeed-position.js'
 
 // The compressed handoff and pallet exchange are illustration times.
 const premium=timing('Premium',referenceLength,'2.2')
@@ -61,8 +62,12 @@ export function cycleState(p){
     if(!active.includes(station))active.push(station)
     parallel.push(event)
   }
-  if(p>=.22&&p<1)also(1,p<.3?'S02-01 · Stops ready':'S02-02 · Belt takeover')
-  if(p>=1&&p<1.16)also(0,'S01-04 · Wait for next acceptance')
+  if(p>=.22&&p<1)also(1,p<.28?'S02-01 · Stops ready':p<.50?'S02-02 · Belt ready':
+    p<.84?'S02-02 · Check I323-IN and travel':'S02-02 · Sheet taken')
+  if(p>=1&&p<1.10)also(0,'S01-09 · Short return')
+  if(p>=1.10&&p<2)also(0,'S01-04 · Wait for new S02 acceptance')
+  if(p>=2&&p<2.14)also(0,p<index.slowAt?'S01-05 · Fast lift · Previous frame thickness':
+    p<index.stopAt?'S01-05 · Slow approach to I052':'S01-05 · Next frame detected · Lift stopped')
   if(p>=1.37&&p<1.74)parallel.push('S02-10 scan · S02-11 optical · '+(p<1.42?'S02-12 raise':p<1.65?'S02-13 size':'S02-14 return'))
   if(p>=1.81&&p<2)also(2,p<1.82?'S03-01 · Both stops ready':'S03-02 · D903 entry')
   if(p>=2.8&&p<3)also(3,'S04-01 · Matched takeover')
@@ -111,6 +116,7 @@ export const phase=p=>cycleState(p).title
 
 // Seek to the next action boundary, rounded up to the slider's resolution.
 // Include in-pass transitions too, e.g. contact, image start and exit grip.
+checkpoints.push(1.10,index.slowAt,index.stopAt,2.14)
 const edgeTimes=[.951,1.061,1.3395,1.453,1.6571645,1.9892465].map(x=>
   starts[4]+windows[4][4][1]/100+(x-.7765)*1000/replayFeed(0).speed)
 for(const t of [...edgeTimes, ...[3,4].flatMap(i=>[77,1490].map(mm=>

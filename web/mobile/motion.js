@@ -21,7 +21,7 @@ function mill(j,p){
 }
 export function poseAt(p){
   const mills=[mill(0,p),mill(1,p)]
-  const down=pulse(p,.22,.30,.85,.91),push=pulse(p,.30,.50,.91,.96)-.04*pulse(p,.84,.85,.91,.96)
+  const down=pulse(p,.22,.28,.85,.91),push=pulse(p,.30,.50,.91,.96)-.04*pulse(p,.84,.85,.91,.96)
   const sync=syncAt(p)
   const x=p<1.07?inlet+.35*ease(p,.30,.50)+(measure-inlet-.35)*ease(p,.50,1.07):
     p<2?measure+(frame-measure)*ease(p,1.82,1.97):
