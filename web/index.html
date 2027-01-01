@@ -25,11 +25,26 @@
   link.crossOrigin='anonymous'
   link.href=document.currentScript.dataset.line
   document.head.append(link)
-}</script>
+}
+// A deployment can rotate the bundle between the document and script requests.
+// Retry the uncached entry once, without resetting the visitor's URL or session.
+function retryEntry(event){
+  if(event.target.id!=='showroom-entry')return
+  removeEventListener('error',retryEntry,true)
+  const current=document.createElement('script')
+  current.type='module'
+  current.src='/showroom.js'
+  current.onerror=()=>{
+    const status=document.getElementById('loading')
+    if(status)status.textContent='Unable to load the showroom. Please refresh the page.'
+  }
+  document.head.append(current)
+}
+addEventListener('error',retryEntry,true)</script>
 <link rel="icon" href="/brand.svg">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/Manrope.woff2">
 <link rel="stylesheet" href="/app.css">
-<script type="module" src="/showroom.js"></script>
+<script type="module" id="showroom-entry" src="/showroom.js"></script>
 </head>
 <body>
 <header>

@@ -43,7 +43,7 @@ function limit(group, max) {
 const service=createServer(async(req,res)=>{
   const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
   try{
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'sha256-c8fZBKsvy+Am6IOU9vzt3HP9ReayaP3RmodVHAWewsE='; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'sha256-sgKH1heUQJy3TZVSTChK1H6Ss2d6JpE1SEhUiWofwh0='; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')

@@ -23,6 +23,13 @@ try{
   assert.ok(files.length>=7)
   for(const [name,n] of files)assert.equal(n,0,name)
   console.log('PASS one line preload, no Process download and cached repeat')
+  requests.length=0
+  await page.route('**/*-showroom.js',r=>r.fulfill({status:404}),{times:1})
+  await page.goto(url)
+  await shown('rendered-3d')
+  assert.equal(requests.filter(path=>path===url+'showroom.js').length,1)
+  assert.equal(await page.locator('#stage canvas').count(),1)
+  console.log('PASS stale HTML during a rollout uses the current bundle once')
   await page.route('**/*-components.bin',r=>r.abort(),{times:1})
   await page.click('#process')
   await page.waitForSelector('#component-load button:visible')
