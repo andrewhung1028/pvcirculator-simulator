@@ -1,3 +1,4 @@
+import {authorizedContacts,issuePassword} from './equipment-access.js'
 import {cleanOrder,team} from './customer-team.js'
 import {authenticate, directory, requireThat as guard, ticket, uuid} from './portal-auth.js'
 import {outcomes, choices, compare, transition} from './portal-policy.js'
@@ -87,7 +88,7 @@ async function overview(db,ctx,id){
     CASE WHEN l.operation='record' THEN l.state->'draft'->>'display' ELSE p.display END AS display
     FROM public.pv_portal_log l LEFT JOIN public.pv_portal_public p USING(scope,kind,revision)
     WHERE l.scope=$1 ORDER BY l.created DESC,l.revision DESC LIMIT 100`,[id])
-  return {order,cards,readers,history,sources:sources.map(({id,kind,evidence})=>({id,kind,evidence}))}
+  return {order,cards,readers,history,activation:await authorizedContacts(db,order),sources:sources.map(({id,kind,evidence})=>({id,kind,evidence}))}
 }
 async function write(db,ctx,b){
   const {scope,kind}=b
@@ -119,7 +120,7 @@ export async function portal(db,body,ctx){
     case 'portal-login':case 'portal-signout':case 'portal-return':return authenticate(db,body,ctx)
     case 'portal-customer':return customer(db,ctx)
     case 'portal-orders':return {orders:await assignments(db,ctx)}
-    case 'portal-team':case 'portal-member':case 'portal-overview':case 'portal-change':
+    case 'portal-issue':case 'portal-team':case 'portal-member':case 'portal-overview':case 'portal-change':
       guard(uuid(body.scope),400,'invalid_scope')
       body={...body,scope:body.scope.toLowerCase()}
       return transaction(db,async conn=>{
@@ -134,6 +135,10 @@ export async function portal(db,body,ctx){
           guard(rows.length)
           for(const row of rows)await lockScope(conn,row.scope)
         }else await lockScope(conn,body.scope)
+        if(body.action==='portal-issue'){
+          const [order]=await assignments(conn,ctx,body.scope)
+          return issuePassword(conn,order,body)
+        }
         return body.action==='portal-overview'?overview(conn,ctx,body.scope):team(conn,ctx,body)
       })
     default:guard(false,400,'invalid_action')

@@ -1,4 +1,4 @@
-import {startAuthentication,startRegistration} from '@simplewebauthn/browser'
+import {signInPanel,staffLogin,customerLogin} from './signin.js'
 import {$,api,notify,show,dialog,esc} from './ui.js'
 import {modelName,modelFor} from './models.js'
 import {resetCampaign} from './marketing.js'
@@ -19,7 +19,7 @@ export function accounts(state,client){
     return customer
   }
   async function open(){
-    const user=await check()
+    const user=await check().catch(()=>null)
     if(user){
       show('My account',`<div id="profile" class="stack">
         <strong>${esc(user.name)} · Simulation</strong>
@@ -29,6 +29,7 @@ export function accounts(state,client){
         <div class="spec">Saved line <b>${user.saved?modelName(user.saved):'None'}</b></div></div>
         <button id="save-line" class="primary">${user.saved?'Replace saved configuration':'Save current configuration'}</button>
         ${user.saved?'<button id="restore-line">Review saved configuration</button>':''}
+        <a class="button" href="/portal.html?staff">Staff sign-in</a>
         <button id="logout">Sign out</button></div>`)
       $('save-line').onclick=async()=>{
         try{const {plan,version,plus}=state;await api('account-save',{config:{plan,version,plus}});await open();notify('Configuration saved.')}
@@ -48,34 +49,20 @@ export function accounts(state,client){
       }
       return
     }
-    show('Sign in',`<div id="signin" class="stack">
-      <p>Customers use a personal passkey. Staff sign in with Microsoft 365.</p>
-      <button id="login" class="primary">Sign in with a passkey</button>
-      <button id="register">Create a customer account</button>
-      <a class="button" href="/portal.html?staff">Staff · Microsoft 365</a>
-      <p class="note">Use a passkey on a personal device. Keep access to your passkey to sign in again. Sessions last up to 8 hours.</p>
-      <p class="note">You can explore and simulate without an account. Customer sign-in does not grant machine access.</p>
-    </div>`)
+    show('Sign in',signInPanel)
     const panel=$('signin')
-    if(!window.PublicKeyCredential||location.hostname==='127.0.0.1'){
-      panel.textContent='Open www.pvcirculator.com in a browser that supports passkeys.'
-      return
-    }
-    async function authorize(register){
+    async function authorize(staff){
       panel.inert=true
       try{
-        const {options}=await api('account-options',{register})
-        if(!panel.isConnected)return
-        const response=await (register?startRegistration:startAuthentication)({optionsJSON:options})
-        if(!panel.isConnected)return
-        await api('account-verify',{response})
-        if(panel.isConnected)await open()
+        if(staff)await staffLogin(api,panel)
+        else if(!window.PublicKeyCredential)notify('Use a browser that supports passkeys.')
+        else if(await customerLogin(api,panel))location.assign('/portal.html')
       }catch(e){
-        if(panel.isConnected)notify(e.name==='NotAllowedError'?'Passkey prompt cancelled or unavailable.':'Could not verify a passkey. Please try again.')
+        if(panel.isConnected)notify(e.name==='NotAllowedError'?'Passkey prompt cancelled or unavailable.':'Sign-in unavailable. Please try again.')
       }finally{panel.inert=false}
     }
     $('login').onclick=()=>authorize(false)
-    $('register').onclick=()=>authorize(true)
+    $('staff-login').onclick=()=>authorize(true)
   }
   button.onclick=()=>open().catch(()=>notify('Account service unavailable. Please try again.'))
   check().catch(()=>{})

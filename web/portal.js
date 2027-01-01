@@ -1,5 +1,6 @@
 import {teamPanel,bindTeam} from './customer-access.js'
-import {startAuthentication} from '@simplewebauthn/browser'
+import {staffLogin,customerLogin,firstTime,microsoft} from './signin.js'
+import {activate,issuePanel} from './activate.js'
 
 const $=id=>document.getElementById(id)
 const view=$('view'), notice=$('notice')
@@ -12,6 +13,7 @@ const time=x=>new Date(x).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'
 const args=new URLSearchParams(location.hash.slice(1))
 const callback=args.has('code')||args.has('error')
 const staff=callback||new URLSearchParams(location.search).has('staff')
+const setup=!staff&&new URLSearchParams(location.search).has('activate')
 if(location.hash)history.replaceState(null,'','/portal.html'+(staff?'?staff':''))
 $('title').textContent=staff?'My Overview':'Customer Portal'
 $('switch').textContent=staff?'Customer Portal':'Staff sign-in'
@@ -35,24 +37,19 @@ function clear(){
   notice.textContent='Checking access…'
 }
 function login(message){
+  scope=''
   clear()
   notice.textContent=message
   view.innerHTML='<section class="panel"><h2>'+(staff?'Staff access':'Your equipment')+'</h2><p>'+
     (staff?'Use your assigned company account to review orders.':'Sign in to review published updates for your assigned orders.')+
-    '</p><button id="login" class="primary">'+(staff?'Sign in with Microsoft 365':'Sign in with a passkey')+
-    '</button></section>'
+    '</p>'+(staff?'<button id="login" class="microsoft">'+microsoft+'</button>':
+      '<button id="login" class="primary">Sign in with a passkey</button>'+firstTime)+'</section>'
   $('login').onclick=async e=>{
-    e.target.disabled=true
+    const button=e.currentTarget
+    button.disabled=true
     try{
-      if(staff){
-        const {url}=await api('portal-login')
-        if(new URL(url).origin!=='https://login.microsoftonline.com')throw Error()
-        location.assign(url)
-      }else{
-        const {options}=await api('account-options',{register:false})
-        await api('account-verify',{response:await startAuthentication({optionsJSON:options})})
-        await refresh()
-      }
+      if(staff)await staffLogin(api,button)
+      else if(await customerLogin(api,button))await refresh()
     }catch{login('Sign-in unavailable. Check your account and try again.')}
   }
 }
@@ -115,10 +112,10 @@ function card(c,sources){
     (c.blocked||c.hidden?'<p class="alert">Access or evidence changed. Review the record before release.</p>':'')+
     actions+'</article>'
 }
-function overview({order,cards,sources,history,readers}){
+function overview({order,cards,sources,history,readers,activation}){
   const urgent=cards.filter(c=>[c.reason,c.pending?.reason].some(x=>['progress decrease','major delay'].includes(x)))
   const eligible=cards.filter(c=>c.options.some(o=>['submit','verify','approve','publish'].includes(o)))
-  return '<section class="panel"><div class="bar"><h2>Review queue</h2><span class="tag">'+esc(order.roles.join(' · '))+
+  return issuePanel(activation,esc,time)+'<section class="panel"><div class="bar"><h2>Review queue</h2><span class="tag">'+esc(order.roles.join(' · '))+
    '</span></div><p>'+eligible.length+' ready for your action · '+cards.filter(c=>c.pending).length+' in review · '+urgent.length+' exceptions</p>'+
    (!readers?'<p class="alert">No active customer assignment. Publication is blocked.</p>':'')+
    urgent.map(c=>'<p class="alert">'+titles[c.kind]+' · '+esc(c.pending?.cause?c.pending.reason:c.reason)+' · Review impact and recovery plan.</p>').join('')+
@@ -183,9 +180,31 @@ async function refresh(message='',poll=false){
     notice.textContent=message+(staff?'Internal review · Only verified releases are shared.':'Only published updates for your assigned equipment are shown.')
     const reopen=view.querySelector('#team')?.open
     view.innerHTML=order?selector(orders)+(staff?overview(detail):teamPanel(order,team,esc)+(order.invitation?'':customer(order))+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>'):
-      '<section class="panel"><h2>No equipment assigned</h2><p>Share this account ID with your project contact for access verification.</p><code>'+esc(data.account)+'</code></section>'
+      '<section class="panel"><h2>No equipment assigned</h2><p>Ask your organization administrator to assign access. If requested, share this account ID with your project contact.</p><code>'+esc(data.account)+'</code></section>'
     if($('orders'))$('orders').onchange=e=>{scope=e.target.value;clear();refresh()}
-    if(staff)view.querySelectorAll('form').forEach(bind)
+    if(staff){
+      view.querySelectorAll('form[data-kind]').forEach(bind)
+      view.querySelectorAll('[data-issue]').forEach(button=>{
+        const item=detail.activation[button.dataset.issue]
+        button.onclick=async()=>{
+          if(writing||!confirm('Issue an initial password for '+item.email+' on '+order.equipment+'?'))return
+          const request=++epoch
+          writing=true
+          view.inert=true
+          try{
+            const info=await api('portal-issue',{scope,contact:item.id,previous:item.issue})
+            if(request!==epoch)return
+            view.innerHTML='<section class="panel"><h2>Initial password</h2><p>Provide these details only to '+esc(item.email)+
+              ', separately from the email verification code. This password is shown once.</p><p>Equipment account<br><code id="issued-account">'+esc(info.account)+
+              '</code></p><p>Initial password<br><code id="issued-password">'+esc(info.password)+'</code></p><p>Expires '+time(info.expires)+
+              ' · Switching tabs or leaving this page hides the password.</p><button id="done" class="primary">Done</button></section>'
+            $('done').onclick=()=>{clear();refresh()}
+            version=''
+          }catch{if(request===epoch)await refresh('Password not confirmed. Check the latest issue before retrying. ')}
+          finally{writing=false;view.inert=false}
+        }
+      })
+    }
     if(!staff&&order){
       if(reopen&&$('team'))$('team').open=true
       bindTeam(view,order,team,esc,async fields=>{
@@ -210,18 +229,28 @@ async function refresh(message='',poll=false){
     if(turn===epoch)login(err.status===401?'Sign in to view your assigned orders.':'Access unavailable. Refresh or sign in again.')
   }
 }
-$('refresh').onclick=()=>refresh()
-$('logout').onclick=async()=>{
-  clear()
-  try{await api(staff?'portal-signout':'account-logout');login('Signed out.')}
-  catch{login('Sign-out was not confirmed. Refresh and try again.')}
+if(setup){
+  $('refresh').hidden=true
+  $('title').textContent='First sign-in'
+  document.title='First sign-in | PV Circulator'
+  document.querySelector('main').classList.add('setup')
+  activate(view,notice,api)
+  window.addEventListener('pagehide',clear)
+  window.addEventListener('pageshow',e=>{if(e.persisted)activate(view,notice,api)})
+}else{
+  $('refresh').onclick=()=>{clear();refresh()}
+  $('logout').onclick=async()=>{
+    clear()
+    try{await api(staff?'portal-signout':'account-logout');login('Signed out.')}
+    catch{login('Sign-out was not confirmed. Refresh and try again.')}
+  }
+  window.addEventListener('pagehide',clear)
+  window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&connected)clear()
+    else if(!document.hidden&&!connected&&!$('login'))refresh()
+  })
+  setInterval(()=>{if(connected&&!document.hidden&&!writing&&!$('issued-password'))refresh('',true)},15000)
+  if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>refresh()).catch(()=>login('Sign-in failed or no active assignment.'))
+  else refresh()
 }
-window.addEventListener('pagehide',clear)
-window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&connected)clear()
-  else if(!document.hidden&&!connected&&!$('login'))refresh()
-})
-setInterval(()=>{if(connected&&!document.hidden&&!writing)refresh('',true)},15000)
-if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>refresh()).catch(()=>login('Sign-in failed or no active assignment.'))
-else refresh()

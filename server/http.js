@@ -81,7 +81,7 @@ export async function handle(db, body, context = {}) {
     return portal(db,body,context)
   }
   const {staff=null,sandbox=false}=context
-  if(['account','account-options','account-verify','account-save','account-logout'].includes(body?.action)){
+  if(['account','account-activation','account-options','account-verify','account-save','account-logout'].includes(body?.action)){
     const {account}=await import('./account.js')
     return account(db,body,context)
   }

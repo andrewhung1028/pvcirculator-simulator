@@ -165,10 +165,11 @@ test('panel recipe returns only display fields, with a verified weight before an
 
 test('customer sessions are origin bound and independent of sales and visitor grants',async()=>{
   const call=make()
-  const start=await call({action:'account-options',register:true})
+  assert.equal((await call({action:'account-options',register:true})).statusCode,401)
+  const start=await call({action:'account-options',register:false})
   assert.equal(start.statusCode,200)
-  assert.equal(start.data.options.rp.id,'www.pvcirculator.com')
-  assert.equal(start.data.options.authenticatorSelection.userVerification,'required')
+  assert.equal(start.data.options.rpId,'www.pvcirculator.com')
+  assert.equal(start.data.options.userVerification,'required')
   const [cookie]=start.headers['Set-Cookie']
   assert.match(cookie,/^__Host-pvc-challenge=.+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=180; Secure$/)
   assert.equal((await call({action:'account-verify',response:{}},{cookie})).statusCode,401)

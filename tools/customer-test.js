@@ -1,5 +1,4 @@
-// Only run against the in-memory test server. Chrome's test authenticator
-// exercises both WebAuthn ceremonies without creating a real passkey.
+// Only run against the in-memory test server. Customer authentication is exercised in signin-browser.js.
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -15,19 +14,9 @@ try{
  await p.route('**/line.gz',r=>r.abort())
  p.on('pageerror',e=>errors.push(e.message))
  p.on('response',r=>{if(r.url().endsWith('/api/ces')&&!r.ok())errors.push([r.request().postDataJSON().action,r.status()])})
- const cdp=await p.context().newCDPSession(p)
- await cdp.send('WebAuthn.enable')
- await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
  const click=s=>p.click(s)
  const readMetric=s=>p.locator(s).innerText()
  const wait=s=>p.waitForSelector(s)
- await p.goto(origin+'/?utm_source=qr&utm_medium=display',{waitUntil:'domcontentloaded'})
- await click('#account');await click('#register');await click('#save-line')
- await wait('#restore-line')
- await click('#logout');await click('#account');await click('#login');await wait('#restore-line')
- assert.match(await p.innerText('#profile'),/Saved line\s*3\.0 Standard/)
- await click('#logout')
- console.log('PASS passkey registration, save, logout, sign in and restore')
  for(const source of ['qr','linkedin','apollo']){
    await p.evaluate(()=>sessionStorage.clear())
    await p.goto(origin+'/?utm_source='+source+'&utm_campaign=us-trial',{waitUntil:'domcontentloaded'})

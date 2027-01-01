@@ -47,3 +47,11 @@ code{font-size:13px;user-select:all;overflow-wrap:anywhere}
 .roleoptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
 .roleoptions label,.teamline label{font-weight:600;font-size:14px}
 #role-editor{scroll-margin:24px}
+.setup{max-width:480px}
+.setup input:not([type=checkbox]){width:100%;font-size:16px}
+.setup form button{width:100%;min-height:48px}
+.first-time a{font-weight:750}
+.microsoft{display:flex;align-items:center;justify-content:center;gap:11px;border-color:#858585;border-radius:5px;font:500 15px "Segoe UI",Arial,sans-serif;color:#272727;min-height:49px}
+.setup form+a{display:block;text-align:center;margin-top:18px;font-weight:700}
+.setup form input:not([type=checkbox]){margin-top:5px}
+.setup form{gap:16px}

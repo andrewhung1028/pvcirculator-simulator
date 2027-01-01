@@ -68,19 +68,29 @@ try{
   await cdp.send('WebAuthn.enable')
   await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',
     hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
-  // Register a browser-generated credential through the existing passkey API.
-  const reg=await guest.evaluate(async()=>{
-    const post=(action,data={})=>fetch('/api/ces',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action,...data})}).then(r=>r.json())
-    const {options}=await post('account-options',{register:true})
-    const key=await navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(options)})
-    await post('account-verify',{response:key.toJSON()})
-    const {account}=await post('portal-customer')
-    await post('account-logout')
-    return account
-  })
-  assert.ok(reg)
-  await f.A.grant(reg)
+  const target=f.A,issuer=f.pm
+  const contact=await target.control('prepare-activation',{issuer:issuer.id,org:target.org,firstOwner:false,verified:true,
+    ms03:'Order',email:'member@setup.example',expires:new Date(Date.now()+3600000).toISOString()})
+  const issued=await f.http({action:'portal-issue',contact:contact.id,scope:target.scope},issuer.cookie)
+  assert.equal(issued.statusCode,200)
+  await guest.locator('a[href*="activate"]').click()
+  await guest.locator('#equipment').fill(issued.data.account)
+  await guest.locator('#initial').fill(issued.data.password)
+  await guest.locator('form button').click()
+  await guest.locator('#proof').fill(contact.verificationCode)
+  assert.equal(await guest.locator('#admin').count(),0)
+  await guest.locator('form button').click()
+  await guest.getByText('No equipment assigned').waitFor()
+  assert.equal(await guest.locator('#orders').count(),0)
+  const {rows:[member]}=await f.db.query('SELECT reader FROM pv_role_current WHERE customer=$1',[contact.id])
+  const invitation=await f.http({action:'portal-member',scope:target.scope,operation:'invite',current:'pre',
+    phase:'pre',revision:0,reader:member.reader,roles:['R03']},f.buyer.cookie)
+  assert.equal(invitation.statusCode,200)
+  await refresh(guest)
+  await guest.getByText('Accept invitation',{exact:true}).click()
+  await guest.getByText('Access updated.',{exact:false}).waitFor()
+  await guest.locator('#logout').click()
+  await guest.getByText('Signed out.').waitFor()
   await guest.locator('#login').click()
   await guest.getByText('SO-2027-001',{exact:true}).waitFor()
   const pm=await pageFor(f.pm,true)
@@ -167,7 +177,7 @@ try{
   assert.doesNotMatch(await buyer.locator('body').innerText(),/34\.40|SO-2027-001|Organization A/)
   await f.A.revoke('staff',f.pm.id)
   await pm.locator('#refresh').click()
-  await pm.getByText('Sign in with Microsoft 365').waitFor()
+  await pm.getByText('Sign in with Microsoft').waitFor()
   assert.doesNotMatch(await pm.locator('body').innerText(),/38\.60|SO-2027-001/)
   assert.deepEqual(errors,[])
   console.log('PASS · 6 isolated browser contexts · weekly / early / rollback / 100% / delay · staff review / verification / publication / merging / customer isolation / revocation / virtual passkey registration, login and logout · no external requests')

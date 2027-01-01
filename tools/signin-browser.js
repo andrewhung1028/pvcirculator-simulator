@@ -1,0 +1,154 @@
+// Built pages, isolated database, test-only identity provider and a virtual WebAuthn device.
+import assert from 'node:assert/strict'
+import {readFileSync,existsSync} from 'node:fs'
+import {generateKeyPairSync,sign} from 'node:crypto'
+import {chromium} from 'playwright'
+import {fixtures,origin,hash} from '../tests/portal-fixtures.js'
+
+const f=await fixtures()
+const target=await f.makeScope({equipment:'PVC-22-US-001',organization:'Haven',order:'SO-US'})
+const staff=await f.employee(target,['report'],['M04'])
+const approval=await target.control('prepare-activation',{firstOwner:true,org:target.org,issuer:staff.id,
+  verified:true,ms02:'Owner nomination',ms03:'Approved equipment',email:'buyer@haven.example',expires:new Date(Date.now()+3600000).toISOString()})
+const tenant=f.env.PVC_ENTRA_TENANT_ID,client=f.env.PVC_ENTRA_CLIENT_ID
+const issuer='https://login.microsoftonline.com/'+tenant+'/v2.0'
+const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+let params
+const browser=await chromium.launch({args:['--enable-unsafe-swiftshader'],executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined})
+const real=globalThis.fetch
+globalThis.fetch=async(url,init)=>{
+  if(String(url).endsWith('openid-configuration'))return Response.json({issuer,authorization_endpoint:issuer+'/authorize',
+    token_endpoint:issuer+'/token',jwks_uri:issuer+'/keys',id_token_signing_alg_values_supported:['RS256']})
+  if(String(url)===issuer+'/keys')return Response.json({keys:[{...publicKey.export({format:'jwk'}),kid:'isolated',alg:'RS256',use:'sig'}]})
+  assert.equal(String(url),issuer+'/token')
+  const body=new URLSearchParams(init.body)
+  assert.equal(body.get('redirect_uri'),origin+'/portal.html')
+  assert.equal(Buffer.from(hash(body.get('code_verifier')),'hex').toString('base64url'),params.get('code_challenge'))
+  const now=Math.floor(Date.now()/1000)
+  const claims={iss:issuer,sub:'staff',aud:client,oid:staff.principal,tid:tenant,nonce:params.get('nonce'),iat:now,exp:now+3600}
+  const input=encode({alg:'RS256',kid:'isolated'})+'.'+encode(claims)
+  const signature=sign('sha256',Buffer.from(input),privateKey).toString('base64url')
+  return Response.json({id_token:input+'.'+signature,token_type:'Bearer',access_token:'test-only',expires_in:1800})
+}
+const csp=JSON.parse(readFileSync('vercel.json')).headers[0].headers.find(h=>h.key==='Content-Security-Policy').value
+const errors=[]
+const shot=async(p,name,element=p)=>{
+  if(process.env.PORTAL_CAPTURE)await element.screenshot({path:process.env.PORTAL_CAPTURE+'/'+name+'.png'})
+}
+let lastCustomer
+async function clientPage(width){
+  const context=await browser.newContext({viewport:{width,height:852},serviceWorkers:'block'})
+  await context.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url())
+    if(url.origin+url.pathname===issuer+'/authorize'){
+      params=url.searchParams
+      assert.equal(params.get('redirect_uri'),origin+'/portal.html')
+      assert.equal(params.get('code_challenge_method'),'S256')
+      return route.fulfill({contentType:'text/html',body:'<script>location.replace('+JSON.stringify(origin+'/portal.html#code=test&state='+params.get('state'))+')</script>'})
+    }
+    if(url.origin!==origin)return route.abort()
+    if(url.pathname==='/api/ces'){
+      const body=req.postDataJSON()
+      const r=await f.http(body,await req.headerValue('cookie')||'')
+      if(body.action==='portal-customer'&&r.statusCode===200)lastCustomer=r.data
+      const headers={...r.headers}
+      if(headers['Set-Cookie'])headers['Set-Cookie']=headers['Set-Cookie'].join('\n')
+      return route.fulfill({status:r.statusCode,headers,json:r.data})
+    }
+    const file=url.pathname.slice(1)||'index.html'
+    if(file.endsWith('.gz'))return route.abort() // Skip unrelated 3D assets.
+    if(!/^[\w.-]+$/.test(file)||!existsSync('dist/'+file))return route.abort()
+    return route.fulfill({path:'dist/'+file,headers:{'Content-Security-Policy':csp}})
+  })
+  const p=await context.newPage()
+  p.on('pageerror',err=>errors.push(err.message))
+  p.on('dialog',d=>d.accept())
+  p.setDefaultTimeout(12000)
+  return p
+}
+async function open(p){
+  await p.goto(origin,{waitUntil:'domcontentloaded'})
+  await p.locator('#account').click()
+  await p.locator('#signin').waitFor()
+  assert.equal(await p.locator('#register').count(),0)
+  assert(await p.locator('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth&&e.getBoundingClientRect().right<=innerWidth))
+}
+async function logout(p){
+  await p.locator('#logout').click()
+  await p.getByText('Signed out.').waitFor()
+}
+try{
+  const p=await clientPage(1366)
+  await open(p)
+  await shot(p,'Sign-in',p.locator('dialog'))
+  await p.getByRole('button',{name:'Sign in with Microsoft'}).click()
+  await p.getByText('Issue initial password',{exact:true}).click()
+  const account=await p.locator('#issued-account').innerText()
+  const password=await p.locator('#issued-password').innerText()
+  assert.equal(account,'pvc-22-US-001@pvcirculator.com')
+  assert.equal(password.length,24)
+  await p.locator('#done').click()
+  await p.getByText('Reissue initial password',{exact:true}).waitFor()
+  assert(!(await p.locator('body').innerText()).includes(password))
+  await logout(p)
+  console.log('PASS · Staff · shared entry, test OIDC, scoped issue, one-time display and logout')
+  const g=await clientPage(390)
+  const cdp=await g.context().newCDPSession(g)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',
+    hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
+  await open(g)
+  await shot(g,'Mobile',g.locator('dialog'))
+  await g.getByText('Use your equipment account').click()
+  await g.locator('#equipment').waitFor()
+  await shot(g,'First-sign-in')
+  await g.locator('#equipment').fill(account)
+  await g.locator('#initial').fill('invalid')
+  await g.locator('form button').click()
+  await g.getByText(/Check your equipment/).waitFor()
+  await g.locator('#initial').fill(password)
+  await g.locator('form button').click()
+  await g.locator('#admin').check()
+  await shot(g,'Personal-passkey')
+  await g.locator('#proof').fill(approval.verificationCode)
+  await g.locator('form button').click()
+  const check=async()=>{
+    await g.getByText('SO-US',{exact:true}).waitFor()
+    assert.equal(lastCustomer.account,approval.id)
+    assert.deepEqual(lastCustomer.orders.map(o=>o.id),[target.scope])
+    assert.deepEqual(lastCustomer.orders[0].access.roles,['OWN','R01'])
+    assert(!lastCustomer.orders[0].access.special.some(x=>!x.endsWith('.0')))
+  }
+  await check()
+  await g.goto(origin,{waitUntil:'domcontentloaded'})
+  await g.locator('#account').click()
+  await g.locator('#save-line').click()
+  await g.locator('#restore-line').waitFor()
+  await g.goto(origin+'/portal.html')
+  await check()
+  assert.equal((await f.http({action:'account-activation',equipment:account,password})).statusCode,401)
+  await logout(g)
+  console.log('PASS · First sign-in · equipment, email proof, personal passkey, Owner + R01, no reuse')
+  await open(g)
+  await g.locator('#login').click()
+  await check()
+  await g.goto(origin,{waitUntil:'domcontentloaded'})
+  await g.locator('#account').click()
+  await g.locator('#restore-line').waitFor()
+  assert.match(await g.innerText('#profile'),/Saved line\s*3\.0 Standard/)
+  await g.goto(origin+'/portal.html')
+  await check()
+  const {rows:[reader]}=await f.db.query('SELECT id FROM pv_portal_readers WHERE customer=$1',[approval.id])
+  await target.revoke('readers',reader.id)
+  await g.locator('#refresh').click()
+  await g.getByText('No equipment assigned').waitFor()
+  assert.equal(lastCustomer.orders.length,0)
+  await logout(g)
+  assert.deepEqual(errors,[])
+  console.log('PASS · Returning customer · shared entry, verified passkey, same identity, saved configuration, revocation and logout')
+}finally{
+  globalThis.fetch=real
+  await browser.close()
+  await f.db.close()
+}

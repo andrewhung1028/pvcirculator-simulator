@@ -32,8 +32,10 @@
 
 - 頁首 Quick Estimate 沿用 Business Case 地區、處理費單位及預設月處理量。若所在市場無對應資料，快速估算預選美國加州作為參考地區，可自行切換，不改變展間市場與量測單位。快速估算以單台每小時 60 片、每班 8 小時、每天最多 3 班、每月最多 30 天計算，月上限 43,200 片。一般處理量沿用當地標準工作日，三班滿載後依額外時數增加工作天數。官網回傳的薪資、雇主負擔和職災保險按單台工時換算，場地與維護取單台費用，其他收支維持官網基準。獲利上限由 43,200 片的單台月 EBITDA 計算，最高點用未取整金額反推。完整報告仍按官網當地標準工時計算，可能包含多條線。各機型共用 Standard 財務基準。View Full Business Case 帶入地區、月處理量、處理費和比較方案。
 - 原有 PLC Monitor 底列仍可開啟完整試算器。展間載入官網前端計算表單，使用 PV Circonomy 的 calculator-data、calculate 與 follow-up，參數、計算與報告資料庫由官網維護。只有訪客自行送出 Email my business case 表單才會要求儲存及寄送。排演環境停用寄送。測試請勿向正式服務寄信。
-- 右上人像可在 www.pvcirculator.com 建立客戶通行密鑰，登入後可儲存一組機型設定。每個帳號使用一把 Passkey，需自行保留或同步，尚無遺失後補發機制。登入 8 小時到期，登出立即撤銷工作階段。登入不會取得 MOU、員工、業務或實機授權，也不會驗證 Email。共用機請使用 kiosk 模式。
-- 在排演服務跑 `node tools/customer-test.js` 可使用測試驗證器與記憶體資料庫測試登入、三組 UTM、預約後的選型授權與試算。瀏覽器通行密鑰測試使用 localhost。
+- 右上 Sign in 共用入口提供同仁 Microsoft、客戶首次設備帳號啟用及回訪個人 Passkey 登入。無公開註冊。客戶可儲存一組機型設定，工作階段 8 小時到期，登出立即失效。Passkey 需自行保留或同步，尚無遺失補發機制。登入不授予實機操作權。共用機請使用 kiosk 模式。
+- 既有角色資料庫先由管理員在交易中套用一次 `server/equipment-access.sql`。新站依序安裝 schema、portal、customer-roles、equipment-access。沿用授權工作站 `node tools/portal-admin.js apply` 從標準輸入讀取核准資料。先核對訂單、廠區、設備、可見範圍及指定同仁權限，再執行 `prepare-activation`。提供原有 authority、scope、organization、order、site、equipment、audience，以及 org 企業識別碼、issuer 指定 M01 或 M04 授權識別碼、verified=true、email、firstOwner、ms03 依據與 expires 授權截止時間（UTC）。首位 Owner 另需 ms02 依據。已有個人帳號跨設備沿用 reader 核准作業。
+- 工作站回傳的 verificationCode 由核准人單獨交至指定企業信箱，無自動寄信。核准最長 7 天。指定同仁在 My Overview 的 Equipment account setup 發放初始密碼，另途交付。密碼只顯示一次，最長 24 小時，重發、完成或撤銷即失效。核准人可用 `cancel-activation` 及 target 核准識別碼取消未完成的啟用。已完成者走正式成員撤權。一般新成員需獲邀並接受才能查看設備。
+- 建置後執行 `node tools/signin-browser.js` 以隔離資料庫、虛擬驗證器和測試身分服務驗證登入、儲存與取回設定。另在排演服務使用 `node tools/customer-test.js` 測試三組 UTM、預約後的選型授權與試算。
 
 - PLC Monitor 預設為 Simulation，沒有實機連線。Recovery → Estimate ROI 顯示目前模擬累計、配方與估計月回收量。訪客確認月處理片數後，將片數帶到站內的 Business Case。試算以 Standard（原 Basic）為比較基準。
 - Configure 左欄為 2.2 Premium、2.0 Mobile，右欄為 3.0 Premium、Standard、Economic。公開頁底部提供 Compare models 和 View line in 3D。後端保留配置 PDF 服務。規格異動時更新 tools/sheets.py 版本日，以安裝 ReportLab 的 Python 執行該檔，核對八份 PDF 並一併提交。

@@ -1,3 +1,4 @@
+import {nominate} from '../server/equipment-access.js'
 // Workstation only. JSON on stdin, never a web route. Apply one approved change per invocation.
 import {randomUUID} from 'node:crypto'
 import {readFileSync,realpathSync} from 'node:fs'
@@ -11,7 +12,7 @@ import {reference,validDay,validateSource} from '../server/portal-policy.js'
 function check(value){if(!value)throw Error('invalid_control_record')}
 export async function administer(db,b,operator){
   check(reference(operator)&&reference(b.authority))
-  let target=randomUUID()
+  let target=randomUUID(),result
   if(b.operation==='open'){
     check([b.organization,b.site,b.order,b.equipment].every(reference))
     check(!b.planned || validDay(b.planned))
@@ -31,6 +32,16 @@ export async function administer(db,b,operator){
       check(typeof b.expires==='string'&&b.expires.endsWith('Z')&&Date.parse(b.expires)>Date.now())
     }
     switch(b.operation){
+      case 'prepare-activation':
+        result=await nominate(db,b,target)
+        break
+      case 'cancel-activation':{
+        check(uuid(b.target))
+        target=b.target
+        const {rows}=await db.query('UPDATE public.pv_setup_contact SET revoked=true WHERE id=$1 AND scope=$2 AND completed IS NULL AND NOT revoked RETURNING id',[target,b.scope])
+        check(rows.length===1)
+        break
+      }
       case 'staff':
         check(uuid(b.tenant)&&uuid(b.principal)&&Array.isArray(b.roles)&&Array.isArray(b.rights))
         check([...b.roles,...b.rights].every(reference))
@@ -78,7 +89,7 @@ export async function administer(db,b,operator){
   }
   await db.query(`INSERT INTO public.pv_portal_control(id,operator_name,operation,target,authority)
     VALUES ($1,$2,$3,$4,$5)`,[randomUUID(),operator,b.operation,target,b.authority])
-  return target
+  return result||target
 }
 export async function verifyGrants(db){
   const {rows}=await db.query(`SELECT relname, array_agg(priv ORDER BY priv) AS grants FROM pg_class
@@ -98,7 +109,7 @@ async function main(mode){
     const result=await transaction(pool,async db=>{
       if(mode==='rehearse'||mode==='install'){
         await db.query("SET LOCAL lock_timeout='2s'")
-        for(const file of ['portal','customer-roles'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
+        for(const file of ['portal','customer-roles','equipment-access'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
       }
       await verifyGrants(db)
       if(mode==='rehearse')throw rollback

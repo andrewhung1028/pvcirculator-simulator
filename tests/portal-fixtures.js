@@ -12,7 +12,7 @@ export async function fixtures(clock=null){
   const db=new PGlite(),tenant=uuid(),client=uuid()
   const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',PVC_ENTRA_TENANT_ID:tenant,
     PVC_ENTRA_CLIENT_ID:client,PVC_ENTRA_CLIENT_SECRET:secret(),CES_SALES_KEY:secret()}
-  await db.exec('CREATE ROLE web_app;'+['schema','portal','customer-roles'].map(f=>readFileSync(new URL('../server/'+f+'.sql',import.meta.url),'utf8')).join('\n')+
+  await db.exec('CREATE ROLE web_app;'+['schema','portal','customer-roles','equipment-access'].map(f=>readFileSync(new URL('../server/'+f+'.sql',import.meta.url),'utf8')).join('\n')+
     'GRANT SELECT,INSERT ON pv_ces_customers TO web_app; GRANT UPDATE (saved,counter) ON pv_ces_customers TO web_app; GRANT SELECT,INSERT,DELETE ON pv_ces_sessions TO web_app;')
   await verifyGrants(db)
   // Use the same least-privilege role as the website for HTTP requests.

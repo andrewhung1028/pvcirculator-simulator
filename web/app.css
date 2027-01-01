@@ -1029,3 +1029,20 @@ dialog:has(#mobile-cinema){max-width:min(95vw,1180px);width:100%}
 }
 @media(max-width:345px){.mobile-tour #mode button{font-size:10px;padding-inline:4px}}
 .mobile-tour.with-plc #indicators{display:none}
+
+dialog:has(#signin){max-width:min(418px,94vw)}
+dialog:has(#signin) .dialoghead{border:0;padding:18px 16px 0 25px}
+dialog:has(#signin) #dialogtitle{font-size:23px;letter-spacing:-.7px}
+dialog:has(#signin) #body{padding:16px 25px 22px}
+#signin section{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#signin section+section{margin-top:18px;padding-top:18px;border-top:1px solid #e2e6e9}
+#signin h3{font-size:14px;font-weight:750;color:#354353;letter-spacing:-.1px;margin:0}
+#signin button{min-height:49px;gap:11px;font-size:14px;border-radius:8px;display:flex;justify-content:center;align-items:center}
+#signin .first-time{font-size:13px;color:#596772;text-align:center;line-height:1.65;padding-block:5px}
+#signin a{color:#18212c;font-weight:750;text-decoration:underline;text-underline-offset:3px}
+#signin .microsoft{border:1px solid #858585;border-radius:5px;background:white;font:500 15px "Segoe UI",Arial,sans-serif;color:#272727}
+#signin .microsoft:hover{background:#f5f6f7}
+@media(max-width:440px){
+  dialog:has(#signin) .dialoghead{padding:13px 10px 0 18px}
+  dialog:has(#signin) #body{padding:14px 18px 19px}
+}
