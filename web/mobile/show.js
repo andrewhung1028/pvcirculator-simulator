@@ -1,3 +1,4 @@
+import {bindMotion,poseAt} from './motion.js'
 import {platform} from './platform.js'
 import {modelData} from './assets.js'
 import {loadFine} from './detail4.js'
@@ -26,7 +27,7 @@ const navy=0x253b50,steel=0x858f99,blue=0x2e6898,yellow=0xf5bd13,pale=0xd0d6db,g
 const cube=new T.BoxGeometry(),group=()=>{const g=new T.Group;W.add(g);return g},mats=new Map;
 function mesh(g,geo,c){if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,roughness:.66,metalness:.22,side:T.DoubleSide}));const m=new T.Mesh(geo,mats.get(c));m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
 function box(g,c,x,y,z,a,b,d){const m=mesh(g,cube,c);m.position.set(x,y,z);m.scale.set(a,b,d);return m}
-let internal,assembly,feedLift,exitLift
+let animate,internal,assembly,feedLift,exitLift
 // STEP has the operator on -Z. Reflect the complete Process presentation in
 // depth so +X runs left to right from the operator side, without swapping stations.
 const presentation=group(),outside=group(),area=group()
@@ -58,7 +59,8 @@ export async function init(onOrbit,onSelect){
  assembly.decorate(logo)
  internal=model.line
  W.add(model.shell)
- presentation.add(outside,sheet,model.support,model.bridge)
+ animate=bindMotion(model.layers)
+ presentation.add(outside,sheet,rails,beam,model.support,model.bridge)
  outside.add(model.layers.lift0,model.layers.lift1,model.layers.scale)
  film=deployment(W,cad,model)
  feedLift=platform(model.layers.lift0,xs[0],true)
@@ -99,7 +101,14 @@ function mark(text,x,y,z,i){
 }
 let pick
 export function display(next,onSelect){
- mode=next;pick=onSelect;sheet.visible=false
+ mode=next;pick=onSelect;sheet.visible=rails.visible=beam.visible=false
+ const process=mode==='process'
+ key.position.set(...(process?[-15,18,8]:[-15,24,7]))
+ key.intensity=process?1.37:1.58
+ fill.position.set(...(process?[12,6,-7]:[5,7,-12]))
+ fill.intensity=process?.68:.98
+ floor.material.opacity=process?.11:.19
+ animate(0,poseAt(0))
  const deploy=mode==='deploy'
  C.near=.1;C.far=140;manual=false;station=-1
  film.site.add(cad[1])
@@ -222,7 +231,13 @@ function fit(){
  }
  const wide=site?23:station<0?(view==='orbit'||mode==='rendered'?22.4:19.4):dust?9.7:5.3
  const high=site?19:station>=0?5.3:view==='top'?15.8:view==='orbit'?12.6:operator?10:mode==='rendered'?7.2:5.6
- const size=brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):Math.max(wide/ratio,high)
+ const detail=mode==='process'&&station>=0&&!dust
+ if(detail&&!brush){
+   if(station===2)target.set(-5.486,1.15,.32)
+   if(station===1||station===2)dir.set(-.15,.46,1)
+   if(station===3||station===4)dir.set(.57,.42,1)
+ }
+ const size=brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):detail?Math.max(4.15/ratio,3.25):Math.max(wide/ratio,high)
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
  const lift=station>=0&&cachedW<=720?size*.13:0
@@ -275,28 +290,45 @@ export function deploy(t){
  busy=false;paint()
 }
 
-// Illustrative panel travel, independent of fixed-line PLC recipes.
-const sheet=group()
-box(sheet,0x8fb9c5,0,0,0,1.72,.018,1.04)
-const layer=group();sheet.add(layer)
-box(layer,0x17385e,0,.014,0,1.70,.009,1.02)
-for(let i=-4;i<=4;i++)box(layer,0xbbcad1,i*.17,.020,0,.003,.002,1.01)
-for(let i=-2;i<=2;i++)box(layer,0xbbcad1,0,.020,i*.17,1.7,.002,.003)
-const frame=group();sheet.add(frame)
-for(const d of [-1,1]){
- box(frame,steel,0,0,d*.531,1.76,.05,.022)
- box(frame,steel,d*.871,0,0,.022,.05,1.04)
+// Glass, cells and backsheet travel together. Trim from the leading edge
+// under each head. Rails use a separate parent for cross-belt discharge.
+const sheet=group(),cells=group(),back=group(),rails=group()
+sheet.add(cells,back)
+box(sheet,0x8fb9c5,0,0,0,1.584,.009,.953)
+box(cells,0x17385e,0,.006,0,1.567,.003,.94)
+for(let i=-4;i<=4;i++)box(cells,0xbbcad1,i*.157,.008,0,.003,.001,.94)
+for(let i=-2;i<=2;i++)box(cells,0xbbcad1,0,.008,i*.157,1.567,.001,.003)
+box(back,0xe1e6ea,0,.009,0,1.567,.001,.94)
+for(let i=0;i<4;i++)box(rails,steel,0,0,0,i<2?.023:1.584,.036,i<2?.998:.022)
+const beam=box(presentation,0x00d393,0,0,0,.008,.423,.97)
+beam.material=new T.MeshBasicMaterial({color:0x00b592,transparent:true,opacity:.34,depthWrite:false})
+beam.castShadow=beam.receiveShadow=false
+function trim(part,cut){
+ part.visible=cut<1
+ part.scale.x=Math.max(.00001,1-cut)
+ part.position.x=-.7835*cut
 }
 export function processAt(progress){
+ const s=poseAt(progress)
+ animate(progress,s)
  if(mode==='process')assembly.flow(progress)
- const i=Math.min(6,Math.floor(progress)),f=progress-i
- sheet.visible=mode!=='deploy'&&progress>0&&station!==7
- const x=mix(xs[i],xs[i+1]??xs[i],ease(.25,1,f))
+ const i=Math.min(6,Math.floor(progress))
+ sheet.visible=rails.visible=mode!=='deploy'&&station!==7
  const start=feedLift(progress),end=exitLift(progress)
  const bed=progress<1?start:progress>=6?end:1.289
- sheet.position.set(x,bed+(progress<2.25?.025:.009),0)
- film.trial(ease(.22,.26,progress)-ease(.41,.46,progress),ease(.26,.41,progress)-ease(.46,.54,progress))
- frame.visible=progress<2.25;layer.visible=progress<4.25
+ const framed=1-ease(2.5625,2.67,progress)
+ sheet.position.set(s.x,bed+.005+.013*framed+.035*s.lift+.086*s.grip,0)
+ film.trial(s.down,s.push)
+ beam.visible=mode==='process'&&station!==7&&progress>1.43&&progress<1.74
+ beam.position.set(-9.691+2.26*s.scan,1.562,0)
+ trim(back,s.mills[0].cut)
+ trim(cells,s.mills[1].cut)
+ for(const [j,r] of s.rails.entries()){
+   const rail=rails.children[j]
+   const y=progress<2.31?sheet.position.y:1.393
+   rail.position.set(r.x,y+r.drop,r.z)
+   rail.rotation.y=r.yaw
+ }
  tagLayer.hidden=station>=0
  for(let j=0;j<labels.length;j++)labels[j][0].classList.toggle('current',progress>0&&i===j)
  paint()

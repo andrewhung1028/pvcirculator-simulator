@@ -32,9 +32,12 @@ export function platform(deck,x,infeed){
   }
   // Illustrative load of framed modules or recovered glass beneath the
   // tracked sheet. It keeps the linkage within its measured pin span.
+  const stack=new T.Group()
+  stack.position.x=x
+  deck.add(stack)
   for(let i=0;i<(infeed?4:20);i++){
     const pitch=infeed?.05:.01
-    box(tray,1.76,pitch-.001,1.06,pitch*(i+.5),0,steel)
+    box(stack,1.63,pitch-.001,.99,pitch*(i+.5),0,steel)
   }
   return progress=>{
     const u=infeed?ease(0,.22,progress)-ease(1.12,1.76,progress):
@@ -42,7 +45,7 @@ export function platform(deck,x,infeed){
     const active=infeed?progress>0&&progress<1.76:progress>4.83
     folded.visible=!active;lift.visible=active
     const rise=.889*u,angle=Math.asin((.153+rise)/1.1)
-    tray.position.y=.2+rise
+    stack.position.y=tray.position.y=.2+rise
     // Q02 is modelled in the folded position. Keep the encoder end stationary.
     if(wire&&end){
       end.position.y=rise

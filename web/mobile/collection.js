@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {windows} from './cycle.js'
+import {stageTicks} from '../timing.js'
 import {bagLayout} from './layout.js'
 
 // DC10 publishes indexed batches by finish. Keep each original triangle and
@@ -84,13 +86,17 @@ export function materialFlow(parent){
   // Use the panel timeline for pause, rewind and playback at any speed.
   return progress=>{
     for(const {mesh,lanes,mill,fine,count} of streams){
-      const t=progress-3-mill,duration=fine?.61:.23
-      mesh.visible=t>0&&t<.70+duration
+      const window=windows[3+mill]
+      const tick=stageTicks(window,Math.max(0,Math.min(1,progress-3-mill)))
+      const t=(tick-window[4][1])/100,cut=(window[5][1]-window[4][1])/100
+      const duration=fine?3.4:1.5
+      mesh.visible=t>0&&t<cut+duration
       if(!mesh.visible)continue
       let n=0
       for(let i=0;i<count;i++){
-        const u=(t-.70*(i+.35*Math.sin(i*9))/count)/duration
-        if(u<0||u>1)continue
+        const age=t/duration-(i+.35*Math.sin(i*9))/count
+        const u=age-Math.floor(age)
+        if(age<0||t-u*duration>cut)continue
         lanes[i%lanes.length].getPointAt(u,pose.position)
         const spin=u*16+i
         pose.rotation.set(spin,spin*.43,spin*.81)

@@ -1,3 +1,4 @@
+import {starts,progressAt,phase} from './cycle.js'
 import {$,all,icon,dialog,show} from '../ui.js'
 import {mountVideo} from './player.js'
 import {toScene,toSeconds,runTime} from './timing.js'
@@ -40,16 +41,14 @@ const captions=[
 ]
 const process=[
  ['Infeed','Feed','The external lift raises the stack to the pusher arms. Remove junction boxes before loading.'],
- ['Measurement','Measure','The pusher arms feed one panel at a time into the measurement station.'],
- ['Frame removal','Frame','The frame removal station separates the aluminum rails from the panel.'],
+ ['Measurement','Measure','Stops center the panel before weighing, thickness measurement and scanning.'],
+ ['Frame removal','Frame','Clamps hold the panel as the blades push each rail outward. The lower belt carries the rails to the operator side.'],
  ['Milling I','Mill I','The first mill removes the backsheet and routes the material to the first dust collector.'],
  ['Milling II','Mill II','The second mill removes the EVA and cell layer. A separate duct carries material to the second collector.'],
  ['Adhesive removal','Brush','A brush removes residue from the glass. The air knife uses air from the second milling blower.'],
  ['Glass outfeed','Glass','The external outfeed lift receives the cleaned glass.']
 ]
 export const mobileStationCount=process.length
-// An animation clock, never used for throughput, PLC recipes or pricing.
-const secondsPerStop=6
 export function mobileTour({enter,leave}){
   let active=false,model,loading,mode,playing=false,view,index=-1,last=-1,buttons=[]
   const transport=document.querySelector('footer .transport'),rail=$('stations'),slider=$('time')
@@ -57,7 +56,8 @@ export function mobileTour({enter,leave}){
   let side=null,rows=[]
   const saved=[],originalStops=[...rail.children]
   const deploy={time:0,duration:runTime,speed:1}
-  const line={time:0,duration:process.length*secondsPerStop,speed:1}
+  // Animation time only. No changes to throughput, PLC recipes or pricing.
+  const line={time:0,duration:starts[7],speed:1}
   let track=deploy
   function bind(el,fn,event='onclick'){
     saved.push([el,event,el[event]])
@@ -100,7 +100,7 @@ export function mobileTour({enter,leave}){
     if(!model||!active)return
     const {time,duration}=track
     const isDeploy=mode==='deploy'
-    const t=isDeploy?toScene(time):time/secondsPerStop
+    const t=isDeploy?toScene(time):progressAt(time)
     const i=isDeploy?chapters.findLastIndex(([at])=>t>=at):Math.min(process.length-1,Math.floor(t))
     slider.value=time
     slider.style.setProperty('--value',time/duration*100+'%')
@@ -109,7 +109,11 @@ export function mobileTour({enter,leave}){
       const [,title,note]=captions.findLast(([at])=>t>=at)
       if($('sub').textContent!==title){$('sub').textContent=title;$('sub').title=note}
       model.deploy(t)
-    }else model.processAt(t)
+    }else{
+      const caption=phase(t)+' · Simulation'
+      if($('sub').textContent!==caption)$('sub').textContent=caption
+      model.processAt(t)
+    }
     if(side==='hmi'&&$('hmi-clock').textContent!==clock(time))updateMonitor(i)
     if(last!==i){
       updateMonitor(i)
@@ -140,7 +144,7 @@ export function mobileTour({enter,leave}){
       track.time=toSeconds(chapters[i][0])
       overview();controls();return
     }
-    if(i<7)track.time=i*secondsPerStop
+    if(i<7)track.time=starts[i]
     last=-1
     overview(view,i)
     const [title,,note]=process[i]||(mode==='process'?
@@ -199,7 +203,7 @@ export function mobileTour({enter,leave}){
     controls()
   }
   function leaveFocus(){
-    if(mode==='process'&&index===7)return false // Keep Bags in focus during playback and seeking.
+    if(mode==='process'&&(index===7||index===Math.floor(progressAt(track.time))))return false
     return index>=0||mode==='deploy'&&(view!=='orbit'||model?.manualCamera())
   }
   function seek(time){
@@ -222,7 +226,8 @@ export function mobileTour({enter,leave}){
       if(track===line&&loop.checked)track.time=0
       else pause()
     }
-    draw()
+    if(mode==='process'&&index>=0&&index<7&&index!==Math.floor(progressAt(track.time)))overview()
+    else draw()
   }
   function key(e){
     if(side&&e.key==='Escape'){closeSide();return true}
@@ -270,7 +275,7 @@ export function mobileTour({enter,leave}){
     $('hmi-run').onclick=play
     $('hmi-close').onclick=closeSide
     $('hmi-reset').onclick=()=>seek(0)
-    $('hmi-step').onclick=()=>select((Math.floor(track.time/secondsPerStop)+1)%7)
+    $('hmi-step').onclick=()=>select((Math.min(6,Math.floor(progressAt(track.time)))+1)%7)
     $('hmi-loop').onchange=e=>loop.checked=e.target.checked
     $('hmi-speed').onchange=e=>{track.speed=+e.target.value;controls()}
     $('plc-toggle').setAttribute('aria-expanded','true')
