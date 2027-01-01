@@ -14,7 +14,7 @@ export function accounts(state,client){
     if(location.hostname==='127.0.0.1')return null
     const {customer}=await api('account')
     button.classList.toggle('signed-in',!!customer)
-    button.title=customer?'My account':'Customer sign in'
+    button.title=customer?'My account':'Sign in'
     button.setAttribute('aria-label',button.title)
     return customer
   }
@@ -41,18 +41,18 @@ export function accounts(state,client){
           client.clear()
           resetCampaign()
           button.classList.remove('signed-in')
-          button.title='Customer sign in'
+          button.title='Sign in'
           button.setAttribute('aria-label',button.title)
           dialog.close()
         }catch{notify('Could not sign out. Please try again.')}
       }
       return
     }
-    show('Customer sign in',`<div id="signin" class="stack">
-      <p>Review assigned orders or save your PV Circulator configuration.</p>
+    show('Sign in',`<div id="signin" class="stack">
+      <p>Customers use a personal passkey. Staff sign in with Microsoft 365.</p>
       <button id="login" class="primary">Sign in with a passkey</button>
       <button id="register">Create a customer account</button>
-      <a class="button" href="/portal.html?staff">Staff · My Overview</a>
+      <a class="button" href="/portal.html?staff">Staff · Microsoft 365</a>
       <p class="note">Use a passkey on a personal device. Keep access to your passkey to sign in again. Sessions last up to 8 hours.</p>
       <p class="note">You can explore and simulate without an account. Customer sign-in does not grant machine access.</p>
     </div>`)

@@ -37,11 +37,23 @@ export async function administer(db,b,operator){
         await db.query(`INSERT INTO public.pv_portal_staff(id,scope,tenant,principal,roles,rights,expires)
           VALUES ($1,$2,$3,$4,$5,$6,$7)`,[target,b.scope,b.tenant,b.principal,b.roles,b.rights,b.expires])
         break
-      case 'reader':
-        check(uuid(b.customer))
+      case 'reader': {
+        // Offline identity proofing only. Never trust an email or an Owner flag posted by a browser.
+        check(uuid(b.customer)&&uuid(b.org)&&uuid(b.owner)&&b.verified===true)
+        check(typeof b.email==='string'&&b.email.length<=254&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email))
+        const email=b.email.toLowerCase()
+        await db.query('INSERT INTO public.pv_role_org(id,label,owner_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',[b.org,b.organization,b.owner])
+        await db.query('INSERT INTO public.pv_role_scope(scope,org) VALUES ($1,$2) ON CONFLICT DO NOTHING',[b.scope,b.org])
+        const {rows}=await db.query(`SELECT 1 FROM public.pv_role_scope s JOIN public.pv_role_org o ON s.org=o.id
+          WHERE s.scope=$1 AND o.id=$2 AND o.label=$3 AND o.owner_id=$4 AND NOT EXISTS
+            (SELECT FROM public.pv_role_current WHERE org=$2 AND ((email=$5)<>(customer=$6)))`,
+          [b.scope,b.org,b.organization,b.owner,email,b.customer])
+        check(rows.length===1)
         await db.query('INSERT INTO public.pv_portal_readers(id,scope,customer,expires) VALUES ($1,$2,$3,$4)',
           [target,b.scope,b.customer,b.expires])
+        await db.query('INSERT INTO public.pv_role_identity(reader,email,authority) VALUES ($1,$2,$3)',[target,email,b.authority])
         break
+      }
       case 'source':
         validateSource(b.kind,b.facts)
         if(b.kind==='MS07')check(typeof b.facts.committed==='boolean')
@@ -86,7 +98,7 @@ async function main(mode){
     const result=await transaction(pool,async db=>{
       if(mode==='rehearse'||mode==='install'){
         await db.query("SET LOCAL lock_timeout='2s'")
-        await db.query(readFileSync(new URL('../server/portal.sql',import.meta.url),'utf8'))
+        for(const file of ['portal','customer-roles'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
       }
       await verifyGrants(db)
       if(mode==='rehearse')throw rollback

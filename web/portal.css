@@ -39,3 +39,11 @@ input[type=checkbox]{min-height:0;accent-color:#161c23}
 th,td{border-top:1px solid var(--line);padding:12px 10px;vertical-align:top;min-width:90px;max-width:240px}
 code{font-size:13px;user-select:all;overflow-wrap:anywhere}
 @media(max-width:590px){main{margin-top:24px}header{gap:10px}.brand{font-size:17px}.panel,article,details{padding:16px}header button{padding:7px 10px}header a{font-size:12px}}
+.teamline{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid var(--line);padding:14px 0}
+.teamline>div{min-width:0;overflow-wrap:anywhere}
+.teamline small{color:var(--muted)}
+.teamline button{min-height:36px;padding:6px 11px;font-size:13px}
+.teamform{background:#f5f7f9;border-radius:10px;padding:20px}
+.roleoptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.roleoptions label,.teamline label{font-weight:600;font-size:14px}
+#role-editor{scroll-margin:24px}

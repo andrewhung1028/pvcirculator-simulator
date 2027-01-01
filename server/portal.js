@@ -1,3 +1,4 @@
+import {cleanOrder,team} from './customer-team.js'
 import {authenticate, directory, requireThat as guard, ticket, uuid} from './portal-auth.js'
 import {outcomes, choices, compare, transition} from './portal-policy.js'
 
@@ -29,15 +30,19 @@ async function customer(db,ctx){
   // Resolve the passkey, membership and latest visible versions in a single statement.
   const {rows:[data]}=await db.query(`SELECT u.customer AS account,coalesce((
     SELECT jsonb_agg(entry) FROM (
-      SELECT ${labels},coalesce((SELECT jsonb_agg(item) FROM (${visible}) item),'[]'::jsonb) AS updates
-      FROM public.pv_portal_readers g JOIN public.pv_portal_scopes s ON s.id=g.scope
+      SELECT ${labels},to_jsonb(g) AS membership,
+        CASE WHEN g.status='active' THEN coalesce((SELECT jsonb_agg(item) FROM (${visible}) item),'[]'::jsonb)
+        ELSE '[]'::jsonb END AS updates
+      FROM public.pv_role_current g JOIN public.pv_portal_scopes s ON s.id=g.scope
       JOIN public.pv_portal_orders o ON s.machine=o.id
-      WHERE g.customer=u.customer AND g.expires>clock_timestamp() AND NOT g.revoked AND NOT s.disabled
+      WHERE g.customer=u.customer AND g.phase<>'hold' AND
+        ((g.status='active' AND (g.owner OR g.assignment->>'admin'='true' OR jsonb_array_length(g.assignment->g.phase->'roles')>0))
+         OR (g.status='invited' AND g.assignment->g.phase IS NOT NULL))
       ORDER BY o.order_ref,o.equipment,s.audience
     ) entry),'[]'::jsonb) AS orders
     FROM public.pv_ces_sessions u WHERE u.digest=$1 AND u.customer IS NOT NULL AND u.expires>clock_timestamp()`,[session])
   guard(data,401,'login_required')
-  return data
+  return {account:data.account,orders:data.orders.map(cleanOrder)}
 }
 async function assignments(db,ctx,id){
   const {tenant,client}=directory(ctx),key=ticket(ctx,'employee')
@@ -60,8 +65,7 @@ async function snapshot(db,ctx,scope){
   const {rows:sources}=await db.query('SELECT id,kind,evidence,facts FROM public.pv_portal_sources WHERE scope=$1 AND NOT revoked',[scope])
   const {rows:heads}=await db.query(`SELECT DISTINCT ON (kind) kind,revision,state FROM public.pv_portal_log
     WHERE scope=$1 ORDER BY kind,revision DESC`,[scope])
-  const {rows:[clock]}=await db.query(`SELECT clock_timestamp() AS instant, EXISTS (SELECT FROM public.pv_portal_readers
-    WHERE scope=$1 AND NOT revoked AND expires>clock_timestamp()) AS readers`,[scope])
+  const {rows:[clock]}=await db.query(`SELECT clock_timestamp() AS instant, EXISTS (SELECT FROM public.pv_role_active WHERE scope=$1) AS readers`,[scope])
   const now=new Date(clock.instant).toISOString()
   return {actor,order,active,sources,heads,now,readers:clock.readers}
 }
@@ -115,13 +119,22 @@ export async function portal(db,body,ctx){
     case 'portal-login':case 'portal-signout':case 'portal-return':return authenticate(db,body,ctx)
     case 'portal-customer':return customer(db,ctx)
     case 'portal-orders':return {orders:await assignments(db,ctx)}
-    case 'portal-overview':case 'portal-change':
+    case 'portal-team':case 'portal-member':case 'portal-overview':case 'portal-change':
       guard(uuid(body.scope),400,'invalid_scope')
       body={...body,scope:body.scope.toLowerCase()}
       return transaction(db,async conn=>{
         if(body.action==='portal-change')return write(conn,ctx,body)
-        await lockScope(conn,body.scope)
-        return overview(conn,ctx,body.scope)
+        if(body.action==='portal-member'&&['admin','deactivate'].includes(body.operation)){
+          // Stable lock order for multi-site decisions. The actor and every revision are checked afterwards.
+          const {rows}=await conn.query(`SELECT s.scope FROM public.pv_role_scope s
+            JOIN public.pv_role_scope t ON t.org=s.org JOIN public.pv_role_active a ON a.scope=t.scope
+            JOIN public.pv_ces_sessions u ON u.customer=a.customer
+            WHERE t.scope=$1 AND u.digest=$2 AND u.expires>clock_timestamp() AND
+            (a.owner OR a.assignment->>'admin'='true') ORDER BY s.scope`,[body.scope,ticket(ctx,'session')])
+          guard(rows.length)
+          for(const row of rows)await lockScope(conn,row.scope)
+        }else await lockScope(conn,body.scope)
+        return body.action==='portal-overview'?overview(conn,ctx,body.scope):team(conn,ctx,body)
       })
     default:guard(false,400,'invalid_action')
   }

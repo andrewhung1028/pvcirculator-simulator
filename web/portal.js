@@ -1,3 +1,4 @@
+import {teamPanel,bindTeam} from './customer-access.js'
 import {startAuthentication} from '@simplewebauthn/browser'
 
 const $=id=>document.getElementById(id)
@@ -172,17 +173,39 @@ async function refresh(message='',poll=false){
     const {orders}=data, order=orders.find(o=>o.id===scope)||orders[0]
     scope=order?.id||''
     const detail=staff&&scope?await api('portal-overview',{scope}):null
+    const team=!staff&&order?.management?await api('portal-team',{scope}):null
     if(turn!==epoch)return
-    const current=JSON.stringify([data,scope,detail])
+    const current=JSON.stringify([data,scope,detail,team])
     connected=true
     $('logout').hidden=false
     if(poll&&version===current)return
     version=current
     notice.textContent=message+(staff?'Internal review · Only verified releases are shared.':'Only published updates for your assigned equipment are shown.')
-    view.innerHTML=order?selector(orders)+(staff?overview(detail):customer(order)+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>'):
+    const reopen=view.querySelector('#team')?.open
+    view.innerHTML=order?selector(orders)+(staff?overview(detail):teamPanel(order,team,esc)+(order.invitation?'':customer(order))+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>'):
       '<section class="panel"><h2>No equipment assigned</h2><p>Share this account ID with your project contact for access verification.</p><code>'+esc(data.account)+'</code></section>'
     if($('orders'))$('orders').onchange=e=>{scope=e.target.value;clear();refresh()}
-    view.querySelectorAll('form').forEach(bind)
+    if(staff)view.querySelectorAll('form').forEach(bind)
+    if(!staff&&order){
+      if(reopen&&$('team'))$('team').open=true
+      bindTeam(view,order,team,esc,async fields=>{
+        if(writing||scope!==order.id)return
+        writing=true
+        view.inert=true
+        const saveTurn=++epoch
+        let msg='Access updated. '
+        try{await api('portal-member',{...fields,scope:order.id})}
+        catch(err){
+          if(err.status===400&&saveTurn===epoch){
+            notice.textContent='Check the role, view permissions, authorization reference and expiry.'
+            notice.scrollIntoView({block:'center'})
+            return
+          }
+          msg=err.status===409?'Assignment changed. Review the current version. ':'Update not confirmed. Check access history. '
+        }finally{writing=false;view.inert=false}
+        if(saveTurn===epoch)await refresh(msg)
+      })
+    }
   }catch(err){
     if(turn===epoch)login(err.status===401?'Sign in to view your assigned orders.':'Access unavailable. Refresh or sign in again.')
   }

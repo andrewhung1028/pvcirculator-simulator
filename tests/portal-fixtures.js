@@ -12,7 +12,7 @@ export async function fixtures(clock=null){
   const db=new PGlite(),tenant=uuid(),client=uuid()
   const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',PVC_ENTRA_TENANT_ID:tenant,
     PVC_ENTRA_CLIENT_ID:client,PVC_ENTRA_CLIENT_SECRET:secret(),CES_SALES_KEY:secret()}
-  await db.exec('CREATE ROLE web_app;'+['schema','portal'].map(f=>readFileSync(new URL('../server/'+f+'.sql',import.meta.url),'utf8')).join('\n')+
+  await db.exec('CREATE ROLE web_app;'+['schema','portal','customer-roles'].map(f=>readFileSync(new URL('../server/'+f+'.sql',import.meta.url),'utf8')).join('\n')+
     'GRANT SELECT,INSERT ON pv_ces_customers TO web_app; GRANT UPDATE (saved,counter) ON pv_ces_customers TO web_app; GRANT SELECT,INSERT,DELETE ON pv_ces_sessions TO web_app;')
   await verifyGrants(db)
   // Use the same least-privilege role as the website for HTTP requests.
@@ -42,10 +42,22 @@ export async function fixtures(clock=null){
     machine??=await act('open',{...row,planned,committed})
     const scope=await act('audience',{machine,audience})
     const control=(op,b)=>act(op,{...row,scope,...b})
-    const grant=async(customer)=>control('reader',{customer,expires})
+    const org=uuid()
+    let owner
+    const grant=async(customer,active=true)=>{
+      owner??=customer
+      const reader=await control('reader',{customer,expires,verified:true,email:customer+'@test.example',org,owner})
+      // Existing order scenarios use a member accepted for both phases.
+      if(active&&customer!==owner){
+        const assignment={state:'active',pre:{roles:['R03']},post:{roles:['R03']}}
+        const {rows:[actor]}=await db.query('SELECT id FROM pv_portal_readers WHERE scope=$1 AND customer=$2',[scope,owner])
+        await db.query('INSERT INTO pv_role_event VALUES ($1,1,$2,$3,$4,now())',[reader,actor.id,'fixture',JSON.stringify(assignment)])
+      }
+      return reader
+    }
     const revoke=(table,target)=>control('revoke',{table,target})
     const source=(kind,facts)=>control('source',{kind,facts,evidence:uuid()})
-    return {...row,scope,machine,grant,revoke,source,control}
+    return {...row,scope,machine,org,grant,revoke,source,control}
   }
   const A=await makeScope()
   const B=await makeScope({organization:'Organization B',order:'SO-B',site:'East',equipment:'PVC-22-TW-002'})
