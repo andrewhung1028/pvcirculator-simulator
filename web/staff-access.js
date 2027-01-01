@@ -31,7 +31,7 @@ const ops=['View','Download','Edit','Approve','Manage']
 const phases=['Before handover','After handover']
 const types=['Primary role','Additional role','Project role']
 const dateAt=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date())
-let team=null,actor,email,scopes=[],busy=false,confirming=null
+let team=null,actor,email,scopes=[],busy=false,confirming=null,allowWide=true
 const blank=()=>({name:'',mail:'',principal:'',dept:team??'',r:'',type:'0',level:'',scope:'',phase:'0',start:dateAt(),end:'',why:'',deny:[],extra:[],delegate:false,team:''})
 let D=blank(),step=0,items=[],id=-1,mode='form',full=false
 const root=()=>team===null
@@ -185,8 +185,8 @@ function success(){
 function render(keep=false){
  const scroll=$('panel').scrollTop
  const editing=id>=0
- $('nav').innerHTML=btn('overview','My Overview','text','arrow-left')+'<div class="flex">'+(mode==='directory'?'':btn('directory','Directory ('+items.length+')','text','users'))+btn('full',full?'Split view':'Full view','text',full?'panels-top-left':'expand')+'</div>'
- if(parent===window)$('nav').querySelector('[data-action=full]').hidden=true
+ $('nav').innerHTML=btn('overview','My Overview','text','arrow-left')+'<div class="flex">'+(mode==='directory'?'':btn('directory','Directory ('+items.length+')','text','users'))+btn('full',full?'Split view':'Wider view','text',full?'panels-top-left':'expand')+'</div>'
+ $('nav').querySelector('[data-action=full]').hidden=parent===window||!allowWide
  $('steps').hidden=mode!=='form'
  $('steps').style.display=mode==='form'?'flex':'none'
  $('steps').innerHTML=['Staff','Role','Permissions','Confirm'].map((n,i)=>'<button type="button" data-action="step-'+i+'" class="step '+(step===i?'sel':i<step?'done':'')+'" '+(i>=step||editing&&i===0?'disabled':'')+'><i>'+(i<step?icons.check:i+1)+'</i>'+n+'</button>').join('')
@@ -368,9 +368,11 @@ window.addEventListener('message',e=>{
   return
  }
  if(typeof e.data?.full!=='boolean')return
+ allowWide=e.data.allowWide!==false
  full=e.data.full
  document.body.classList.toggle('full',full)
- const toggle=$('nav').querySelector('[data-action=full]');if(toggle)toggle.innerHTML=icons[full?'panels-top-left':'expand']+(full?'Split view':'Full view')
+ const toggle=$('nav').querySelector('[data-action=full]');if(toggle)toggle.hidden=!allowWide
+ if(toggle)toggle.innerHTML=icons[full?'panels-top-left':'expand']+(full?'Split view':'Wider view')
 })
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&e.target.tagName!=='SELECT'){if(full)send('shrink');else send('minimize')}

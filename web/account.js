@@ -11,7 +11,7 @@ export function accounts(state,client,layout){
     button.hidden=true
     return
   }
-  const desk=workspace(layout)
+  const desk=workspace({...layout,profile})
   let epoch=0
   const preference='workspace-kind'
   if(['customer','staff'].includes(fragment.get('workspace')))sessionStorage.setItem(preference,fragment.get('workspace'))
@@ -38,7 +38,7 @@ export function accounts(state,client,layout){
     if(!staff&&!customer){clear();return null}
     if(desk.active&&desk.staff!==staff)desk.clear()
     try{
-      if(!await desk.load(staff)||id!==epoch)return
+      if(!await desk.load(staff,undefined,customer)||id!==epoch)return
       mark(true)
       return staff?{staff:true}:customer
     }catch(err){
@@ -48,52 +48,37 @@ export function accounts(state,client,layout){
       throw err
     }
   }
-  function bindWorkspace(){
-    $('open-workspace').onclick=()=>{dialog.close();desk.open()}
+  function profile(node,user,staff){
+    node.innerHTML='<div id="profile" class="stack">'+(staff?'<strong>Signed in with Microsoft</strong>':
+      '<strong>'+esc(user.name)+' · Simulation</strong>'+
+      '<div class="roi-output"><div class="spec">Current line <b>'+esc(modelName(state))+'</b></div>'+
+      '<div class="spec">Saved line <b>'+esc(user.saved?modelName(user.saved):'None')+'</b></div></div>'+
+      '<button id="save-line" class="primary">'+(user.saved?'Replace saved configuration':'Save current configuration')+'</button>'+
+      (user.saved?'<button id="restore-line">Review saved configuration</button>':'')+
+      '<a class="button" href="/portal.html?staff">Staff sign-in</a>')+
+      '<button id="open-workspace">My Overview</button><button id="logout">Sign out</button></div>'
+    $('open-workspace').onclick=()=>desk.back()
+    if(!staff){
+      $('save-line').onclick=async()=>{
+        try{const {plan,version,plus}=state;await api('account-save',{config:{plan,version,plus}});await check();notify('Configuration saved.')}
+        catch{notify('Could not save. Reopen your account and try again.')}
+      }
+      if(user.saved)$('restore-line').onclick=()=>client.configure(modelFor(user.saved),user.saved.plus)
+    }
+    $('logout').onclick=async()=>{
+      clear()
+      try{
+        await api(staff?'portal-signout':'account-logout')
+        sessionStorage.removeItem(preference)
+        if(!staff){client.clear();resetCampaign()}
+        notify('Signed out.')
+      }catch{notify('Sign-out was not confirmed. Refresh and try again.')}
+    }
   }
   async function open(){
     const user=await check()
     if(user===undefined)return
-    if(user?.staff){
-      show('My account','<div id="profile" class="stack"><strong>Signed in with Microsoft</strong>'+
-        '<button id="open-workspace" class="primary">My Overview</button><a class="button" href="/portal.html?staff">Staff Portal</a><button id="logout">Sign out</button></div>')
-      bindWorkspace()
-      $('logout').onclick=async()=>{
-        clear()
-        try{await api('portal-signout');sessionStorage.removeItem(preference);notify('Signed out.')}
-        catch{notify('Sign-out was not confirmed. Refresh and try again.')}
-      }
-      return
-    }
-    if(user){
-      show('My account',`<div id="profile" class="stack">
-        <strong>${esc(user.name)} · Simulation</strong>
-        <p class="note">Review approved order updates for your assigned equipment or save a showroom configuration.</p>
-        <button id="open-workspace" class="primary">My Overview</button>
-        <a class="button" href="/portal.html">Customer Portal</a>
-        <div class="roi-output"><div class="spec">Current line <b>${modelName(state)}</b></div>
-        <div class="spec">Saved line <b>${user.saved?modelName(user.saved):'None'}</b></div></div>
-        <button id="save-line" class="primary">${user.saved?'Replace saved configuration':'Save current configuration'}</button>
-        ${user.saved?'<button id="restore-line">Review saved configuration</button>':''}
-        <a class="button" href="/portal.html?staff">Staff sign-in</a>
-        <button id="logout">Sign out</button></div>`)
-      bindWorkspace()
-      $('save-line').onclick=async()=>{
-        try{const {plan,version,plus}=state;await api('account-save',{config:{plan,version,plus}});await open();notify('Configuration saved.')}
-        catch{notify('Could not save. Reopen your account and try again.')}
-      }
-      if(user.saved)$('restore-line').onclick=()=>client.configure(modelFor(user.saved),user.saved.plus)
-      $('logout').onclick=async()=>{
-        try{
-          await api('account-logout')
-          clear()
-          sessionStorage.removeItem(preference)
-          client.clear()
-          resetCampaign()
-        }catch{notify('Could not sign out. Please try again.')}
-      }
-      return
-    }
+    if(user){desk.open('account');return}
     show('Sign in',signInPanel)
     const panel=$('signin')
     async function authorize(staff){

@@ -40,7 +40,7 @@ label.field{display:block;font-size:13px;font-weight:730;min-width:0}
 input:not([type=checkbox]),select,textarea{display:block;width:100%;border:1px solid #ccd5dd;background:white;padding:9px 11px;font-size:14px;border-radius:7px;min-height:43px;font-weight:570}
 select{cursor:pointer;text-overflow:ellipsis}
 input:focus,select:focus,textarea:focus{outline:2px solid #bb9e12;outline-offset:1px}
-input::placeholder,textarea::placeholder{color:#79848e}
+input::placeholder,textarea::placeholder{color:#616f7d;opacity:1}
 input[type=checkbox]{accent-color:#17212b;width:17px;height:17px;flex:none;margin:0;cursor:pointer}
 input:disabled{cursor:default}
 .choice{padding:10px 0;align-items:flex-start;font-size:13px;cursor:pointer}
@@ -165,3 +165,4 @@ td input[type=checkbox]{margin:0 auto}
 #panel label.field small{display:block;line-height:1.45;margin-top:5px}
 .pending{overflow-wrap:anywhere}
 select{max-width:100%}
+@media(max-width:380px){.step i{display:none}.step{justify-content:center}}
