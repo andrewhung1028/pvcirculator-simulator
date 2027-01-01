@@ -630,7 +630,7 @@ requestAnimationFrame(frame)
 let lineStarted=false
 function loadLine(){
   lineStarted=true
-  createScene($('stage'),pins,openMaterial).then(s=>{
+  createScene($('stage'),pins,openMaterial,state.version).then(s=>{
     scene=s;camera(viewMode);dirty=true;$('loading').hidden=true
     inspection=inspectLink(state,scene,(plan,{time,cam})=>{
       Object.assign(state,{plan,time,run:false,loop:false,shell:false,speed:1,...clockState()})

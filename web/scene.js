@@ -111,6 +111,45 @@ export function componentFocus({object,instanceId,point,faceIndex},previousZoom=
   }}
 }
 
+// Determine bounds while expanding triangles. The explicit Float32 round
+// before centring matches BufferGeometry.translate on the original positions.
+export function batchGeometry(grid,palette,coords,indices){
+  const points=new Float32Array(coords.length)
+  for(let j=0;j<coords.length;j++)points[j]=(j<3?0:points[j-3])+coords[j]
+  const n=indices.length/4*9,pos=new Float32Array(n),rgb=new Float32Array(n)
+  const box=new T.Box3(),point=new T.Vector3()
+  let base=0,k=0
+  for(let i=0;i<indices.length;i+=4){
+    const color=palette[indices[i]]
+    base+=indices[i+1]
+    let v=base
+    for(let j=1;j<=3;j++){
+      if(j>1)v+=indices[i+j]
+      pos[k]=points[3*v]/grid
+      pos[k+1]=points[3*v+1]/grid
+      pos[k+2]=points[3*v+2]/grid
+      box.expandByPoint(point.fromArray(pos,k))
+      color.toArray(rgb,k)
+      k+=3
+    }
+  }
+  const pivot=box.getCenter(new T.Vector3())
+  for(let i=0;i<n;i+=3){
+    pos[i]-=pivot.x
+    pos[i+1]-=pivot.y
+    pos[i+2]-=pivot.z
+  }
+  for(const edge of [box.min,box.max]){
+    edge.sub(pivot)
+    edge.set(Math.fround(edge.x),Math.fround(edge.y),Math.fround(edge.z))
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.BufferAttribute(pos,3))
+  geo.setAttribute('color',new T.BufferAttribute(rgb,3))
+  geo.boundingBox=box
+  return {geo,pivot,pos}
+}
+
 async function gzipBytes(url){
   const response=await fetch(url)
   if(!response.ok)throw Error('Surface unavailable')
@@ -137,15 +176,24 @@ function prepareRenderer(){
   return {render,reflection,environment}
 }
 
-export async function createScene(container,pins,onMaterial){
+export async function createScene(container,pins,onMaterial,initialVersion){
   // Start the GPU work while the line is still streaming. Yield the first
   // frame to the page shell even on a warm cache.
   const [bytes,prepared]=await Promise.all([
     gzipBytes(__LINE__),
-    new Promise(resolve=>requestAnimationFrame(resolve)).then(prepareRenderer)
+    new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))).then(prepareRenderer)
   ])
+  // Once the critical transfer finishes, overlap the observation-window
+  // download with CPU geometry setup. Leave Process entirely on demand.
+  let early=initialVersion==='3.0'?componentBytes(false):null
+  early?.catch(()=>{}) // consumed by loadComponents, possibly after a model switch
   const payload=lineData(bytes)
-  payload.push(componentBytes)
+  payload.push(fine=>{
+    if(fine||!early)return componentBytes(fine)
+    const first=early
+    early=null
+    return first
+  })
   return buildPresentation(container,pins,payload,onMaterial,prepared)
 }
 // The viewer uses display meshes and normalized motion data only.
@@ -214,25 +262,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   for(const x of [2.9,6.1])shadow(x,2.15,3.48,1.39,layers[2].group);
   for(const [surfaceIndex,[kind,keys,coords,indices]] of batches.entries()){
     if(kind===2)continue // use the detailed collector meshes below
-    const points=new Float32Array(coords.length);
-    for(let j=0;j<coords.length;j++)points[j]=(j<3?0:points[j-3])+coords[j];
-    const n=indices.length/4*9,pos=new Float32Array(n),rgb=new Float32Array(n);
-    let base=0,k=0;
-    for(let i=0;i<indices.length;i+=4){
-      base+=indices[i+1];
-      let v=base;
-      for(let j=1;j<=3;j++){
-        if(j>1)v+=indices[i+j];
-        for(let l=0;l<3;l++)pos[k+l]=points[3*v+l]/grid;
-        palette[indices[i]].toArray(rgb,k);k+=3;
-      }
-    }
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.BufferAttribute(pos,3));
-    geo.setAttribute('color',new T.BufferAttribute(rgb,3));
-    geo.computeBoundingBox();
-    const pivot=geo.boundingBox.getCenter(V());
-    geo.translate(-pivot.x,-pivot.y,-pivot.z);
+    const {geo,pivot,pos}=batchGeometry(grid,palette,coords,indices)
     const obj=new T.Mesh(geo,layers[kind].material);
     geometry.push({obj,pivot,pos:pos.slice(),fixed:keys.length<=2});
     obj.receiveShadow=true;obj.castShadow=kind!==1;
