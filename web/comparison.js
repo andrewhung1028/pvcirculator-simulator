@@ -1,5 +1,6 @@
 import {models,modelName,economicProcess} from './models.js'
 import {mobileStationCount} from './mobile/mobile.js'
+import {equipmentSize,electricalSpec,footprintValues} from './layout.js'
 import {available,stops} from './process.js'
 import {$,dialog,icon} from './ui.js'
 
@@ -22,7 +23,7 @@ export function modelSummary(m){
 }
 
 // The preview can be compared without becoming a fixed line for pricing or PLUS.
-export const mobilePreview={name:'2.0 Mobile',image:'/mobile-dc04-poster.jpg'}
+export const mobilePreview={mobile:true,name:'2.0 Mobile',image:'/mobile-dc04-poster.jpg'}
 const choices=[models[0],mobilePreview,...models.slice(1)]
 const nameOf=m=>m===mobilePreview?m.name:modelName(m)
 
@@ -43,7 +44,26 @@ const rows=[
   ['Broken panels',m=>m.plan==='Economic'?'Backsheet removal before shredding':'Not supported']
 ]
 
-function comparisonTable(columns,selected,compact){
+// Keep kW and panel ratings on separate rows. The Mobile footprint is for the open containers.
+function siteRows(columns,unit,highlight){
+  const specs=columns.map(m=>Object.fromEntries([
+    ...footprintValues(equipmentSize(m),unit),...electricalSpec(m).metrics
+  ]))
+  const labels=[
+    ['Length × width'],['Footprint'],
+    ['Installed power','Reference'],['Average power','Reference'],
+    ['Connected load','Rev A design'],['Full-load current','Rev A design']
+  ]
+  return labels.filter(([key])=>specs.some(spec=>spec[key])).map(([key,basis])=>
+    `<tr><th scope="row">${key}${basis?` <span>(${basis})</span>`:''}</th>${columns.map((m,i)=>{
+      const value=specs[i][key]??''
+      const deployed=m.mobile&&key==='Footprint'
+      return `<td${highlight(m)}>${deployed?`<b>≈ ${value}</b> <span>deployed</span>`:value}</td>`
+    }).join('')}</tr>`).join('')
+}
+
+function comparisonTable(columns,selected,compact,unit){
+  const modern=columns.find(m=>m.version==='3.0')
   const heading=(m,i)=>compact
     ?`<select aria-label="Model ${i+1}">${choices.map((item,index)=>
         `<option value="${index}"${item===m?' selected':''}>${nameOf(item)}</option>`).join('')}</select>`
@@ -59,13 +79,18 @@ function comparisonTable(columns,selected,compact){
   }
   return `<table aria-label="Base model comparison">
     <thead><tr><th scope="col">Base models</th>${columns.map(column).join('')}</tr></thead>
+    <tbody class="site-requirements">${siteRows(columns,unit,highlight)}</tbody>
     <tbody>${rows.map(([title,value,mobileValue=''])=>`<tr><th scope="row">${title}</th>${columns.map(m=>
       `<td${highlight(m)}>${m===mobilePreview?mobileValue:value(m)}</td>`).join('')}</tr>`).join('')}</tbody>
   </table>
+  ${columns.some(m=>m.version==='2.2')?'<p class="mobile-note"><strong>2.2 Premium</strong> Dimensions and power are reference values. Collection equipment may extend beyond the nominal width.</p>':''}
+  ${modern?`<p class="mobile-note"><strong>3.0</strong> Footprints include dust collectors, filters and bag stands. Allow extra space for service and access.
+    Rev A ratings are under review. ${electricalSpec(modern).notes.slice(0,2).join(' ')}</p>`:''}
   ${columns.includes(mobilePreview)?`<p class="mobile-note"><strong>2.0 Mobile · Planned layout</strong>
+    The deployed footprint includes the open wings and the aisle between containers. Allow extra space for trucks and lifting.
     The 40 ft container houses the seven-station line, with a dedicated adhesive removal station between the second mill and glass outfeed.
     The 20 ft container houses the dust collectors for both mills and the air compressor.</p>`:''}
-  ${columns.some(m=>m===mobilePreview||m.version==='2.2')?'<p class="mobile-note">Blank cells indicate specifications awaiting confirmation.</p>':''}`
+  <p class="mobile-note">Figures exclude PLUS. Blank cells indicate specifications awaiting confirmation.</p>`
 }
 
 // Keep the original form, draft choice, PLUS and scroll position while inspecting a model.
@@ -101,6 +126,7 @@ function openPanel(id,title,trigger,content,onChoose){
 
 export function compareModels(selected,update){
   const {back,signal}=openPanel('model-comparison','Compare models','compare-models',`
+    <label class="compare-units">Units<select id="compare-unit" aria-label="Footprint units"><option>m</option><option>ft</option></select></label>
     <div id="comparison-grid"></div>
     <h3>What changes from 2.x to 3.x?</h3>
     <div class="generation-notes">
@@ -111,9 +137,10 @@ export function compareModels(selected,update){
     <p class="future-range"><strong>Future 3.x</strong> A later release targets panels up to 2,500 mm long. A width of 1,350 mm is under review. Neither limit applies to the current 3.0 line.</p>`,update)
   const compact=matchMedia('(max-width: 819px)')
   const pair=[selected,selected===models[0]?models[1]:models[0]]
-  const grid=$('comparison-grid')
+  const grid=$('comparison-grid'),units=$('compare-unit')
+  units.onchange=render
   function render(){
-    grid.innerHTML=comparisonTable(compact.matches?pair:choices,selected,compact.matches)
+    grid.innerHTML=comparisonTable(compact.matches?pair:choices,selected,compact.matches,units.value)
     grid.querySelectorAll('select').forEach((field,i)=>field.onchange=()=>{
       const next=choices[field.value]
       if(next===pair[1-i])pair[1-i]=pair[i]

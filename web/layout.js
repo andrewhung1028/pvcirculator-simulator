@@ -35,6 +35,7 @@ const mainPanel = {
 }
 
 export function electricalSpec(config) {
+  if(config?.mobile)return {metrics:[],notes:[]}
   const {version,plan,plus}=options(config)
   if(version==='2.2'){
     const kw=key=>(plans[plan][key]+(plus?plans.PLUS[key]:0)).toFixed(2)+' kW'
@@ -93,6 +94,17 @@ export function measureLayout(config) {
 
 function format(metres, unit, digits = 3) {
   return Number((metres / (unit === 'ft' ? foot : 1)).toFixed(digits))
+}
+
+function formatArea(area,unit){
+  return (unit==='ft'?area/foot**2:area).toFixed(1)+' '+unit+'²'
+}
+
+export function footprintValues({length,width,area},unit){
+  return [
+    ['Length × width',format(length,unit)+' × '+format(width,unit)+' '+unit],
+    ['Footprint',formatArea(area,unit)]
+  ]
 }
 
 function defaults(config) {

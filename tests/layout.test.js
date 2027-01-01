@@ -1,9 +1,17 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {layoutHTML, measureLayout, equipmentSize, electricalSpec} from '../web/layout.js'
+import {layoutHTML, measureLayout, equipmentSize, electricalSpec, footprintValues} from '../web/layout.js'
 
 const room = {plan: 'Premium', lines: 1, length: 30, roomWidth: 14, aisle: 3.5}
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`)
+
+test('Mobile uses the deployed envelope for both units and has no confirmed line power',()=>{
+  const mobile={mobile:true}
+  const size=equipmentSize(mobile)
+  assert.deepEqual(footprintValues(size,'m'),[['Length × width','17.8 × 13.1 m'],['Footprint','233.2 m²']])
+  assert.deepEqual(footprintValues(size,'ft'),[['Length × width','58.399 × 42.979 ft'],['Footprint','2509.9 ft²']])
+  assert.deepEqual(electricalSpec(mobile).metrics,[])
+})
 
 test('3.0 uses the submitted main panel loads and excludes PLUS from electrical figures', () => {
   for (const [plan,kVA,amps] of [['Premium',169,256.2],['Basic',160,243.3],['Economic',99,150.3]]) {

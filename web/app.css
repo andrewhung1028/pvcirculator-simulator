@@ -929,6 +929,13 @@ main:has(.sample[data-material=powder]) .bag-label[data-material=powder]{backgro
 dialog:has(#model-comparison){max-width:min(1120px,95vw)}
 .config-panel{margin-top:-10px}
 #compare-back{border:0;padding:0 6px;margin:0 0 5px -6px;min-height:36px;font-size:13px;color:var(--grey)}
+#model-comparison .compare-units{display:flex;align-items:center;gap:7px;float:right;font-size:12px;color:var(--grey)}
+#model-comparison #compare-unit{width:auto;min-height:34px;font-size:13px;font-weight:700;padding:4px 8px}
+#comparison-grid{clear:both}
+#model-comparison .site-requirements td{font-weight:650;font-variant-numeric:tabular-nums}
+#model-comparison .site-requirements b{white-space:nowrap;font-weight:inherit}
+#model-comparison .site-requirements span{white-space:nowrap;font-size:12px;font-weight:500;color:var(--grey)}
+#model-comparison .site-requirements tr:last-child :is(th,td){border-bottom:2px solid var(--line)}
 #model-comparison table{width:100%;border-spacing:0;table-layout:fixed;font-size:13px;line-height:1.35}
 #model-comparison :is(th,td){border-bottom:1px solid var(--line);padding:9px 7px;text-align:center;overflow-wrap:anywhere}
 #model-comparison td{text-wrap:balance;align-content:center}

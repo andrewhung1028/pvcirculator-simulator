@@ -66,9 +66,18 @@ try{
   assert.equal(await p.getAttribute('#mobile-player video','preload'),'none')
   await p.click('#compare-models')
   assert.equal(await text(p,'#comparison-grid .chosen small'),'Coming soon')
-  assert.deepEqual(await p.locator('#comparison-grid tbody td.chosen').allTextContents(),
+  assert.deepEqual(await p.locator('#comparison-grid tbody:not(.site-requirements) td.chosen').allTextContents(),
     ['7','','40 ft processing + 20 ft support','Station 06 · Brush and air knife','External lift, pusher','Remove before loading','','','Two','Collected separately',''])
   const rowValues=title=>p.locator('#comparison-grid tr').filter({hasText:title}).locator('td').allTextContents()
+  assert.deepEqual(await rowValues('Length × width'),['20.1 × 1.883 m','17.8 × 13.1 m','19.96 × 3.69 m','17.2 × 3.69 m','14.035 × 3.69 m'])
+  assert.deepEqual(await rowValues('Footprint'),['37.8 m²','≈ 233.2 m² deployed','73.7 m²','63.5 m²','51.8 m²'])
+  assert.deepEqual(await rowValues('Installed power'),['103.66 kW','','','',''])
+  assert.deepEqual(await rowValues('Average power'),['46.07 kW','','','',''])
+  assert.deepEqual(await rowValues('Connected load'),['','','169 kVA','160 kVA','99 kVA'])
+  assert.deepEqual(await rowValues('Full-load current'),['','','256.2 A','243.3 A','150.3 A'])
+  await p.selectOption('#compare-unit','ft')
+  assert.deepEqual(await rowValues('Footprint'),['407.4 ft²','≈ 2509.9 ft² deployed','792.8 ft²','683.2 ft²','557.5 ft²'])
+  assert.equal(await text(p,'#comparison-grid .chosen small'),'Coming soon')
   assert.deepEqual(await rowValues('Container layout'),[
     'Fixed line, no containers','40 ft processing + 20 ft support',...Array(3).fill('Fixed line, no containers')])
   assert.deepEqual(await rowValues('Adhesive removal unit'),[
@@ -544,6 +553,10 @@ try{
   assert.equal(await text(mobile,'#comparison-grid small'),'Coming soon')
   assert.match(await text(mobile,'#comparison-grid'),/40 ft processing \+ 20 ft support/)
   assert.match(await text(mobile,'#comparison-grid'),/Station 06 · Brush and air knife/)
+  const mobileSite=()=>mobile.locator('#comparison-grid .site-requirements tr td:last-child').allTextContents()
+  assert.deepEqual(await mobileSite(),['17.8 × 13.1 m','≈ 233.2 m² deployed','',''])
+  await mobile.selectOption('#compare-unit','ft')
+  assert.deepEqual(await mobileSite(),['58.399 × 42.979 ft','≈ 2509.9 ft² deployed','',''])
   await selectors.first().selectOption({label:'2.0 Mobile'})
   assert.deepEqual(await mobile.locator('#comparison-grid option:checked').allTextContents(),['2.0 Mobile','3.0 Standard'])
   await click(mobile,'Preview 2.0 Mobile')
