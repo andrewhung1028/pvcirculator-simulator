@@ -101,7 +101,7 @@ function mark(text,x,y,z,i){
 }
 let pick
 export function display(next,onSelect){
- mode=next;pick=onSelect;sheet.visible=rails.visible=beam.visible=false
+ mode=next;pick=onSelect;frameRay.visible=gapRay.visible=sheet.visible=rails.visible=beam.visible=false
  const process=mode==='process'
  key.position.set(...(process?[-15,18,8]:[-15,24,7]))
  key.intensity=process?1.37:1.58
@@ -233,6 +233,10 @@ function fit(){
  const high=site?19:station>=0?5.3:view==='top'?15.8:view==='orbit'?12.6:operator?10:mode==='rendered'?7.2:5.6
  const detail=mode==='process'&&station>=0&&!dust
  if(detail&&!brush){
+   if(station===0){
+     target.set(-11.00,.81,0)
+     dir.set(-.42,.21,1)
+   }
    if(station===2)target.set(-5.486,1.15,.32)
    if(station===1||station===2)dir.set(-.15,.46,1)
    if(station===3||station===4)dir.set(.57,.42,1)
@@ -303,6 +307,18 @@ for(let i=0;i<4;i++)box(rails,steel,0,0,0,i<2?.023:1.584,.036,i<2?.998:.022)
 const beam=box(presentation,0x00d393,0,0,0,.008,.423,.97)
 beam.material=new T.MeshBasicMaterial({color:0x00b592,transparent:true,opacity:.34,depthWrite:false})
 beam.castShadow=beam.receiveShadow=false
+// Show only the two measurement paths sampled before the push, in CAD coordinates.
+function laserPath(){
+ const ray=new T.Mesh(new T.CylinderGeometry(.002,.002,1,10),new T.MeshBasicMaterial({color:0xff3535}))
+ ray.visible=false
+ presentation.add(ray)
+ return ray
+}
+const frameRay=laserPath(),gapRay=laserPath()
+frameRay.rotation.z=Math.PI/2
+frameRay.rotateX(Math.atan2(.28,.96))
+frameRay.scale.y=.245/.96
+frameRay.position.set(-10.05-.245/2,1.3144,-.556+.245*.28/.96/2)
 function trim(part,cut){
  part.visible=cut<1
  part.scale.x=Math.max(.00001,1-cut)
@@ -319,6 +335,13 @@ export function processAt(progress){
  const framed=1-ease(2.5625,2.67,progress)
  sheet.position.set(s.x,bed+.005+.013*framed+.035*s.lift+.086*s.grip,0)
  film.trial(s.down,s.push)
+ const sampling=mode==='process'&&station!==7&&progress>=.22&&progress<=.30
+ frameRay.visible=gapRay.visible=sampling
+ if(sampling){
+   const head=1.5925-.135*s.down,surface=bed+.0275
+   gapRay.position.set(-10.3895,(head+surface)/2,.25)
+   gapRay.scale.y=head-surface
+ }
  beam.visible=mode==='process'&&station!==7&&progress>1.43&&progress<1.74
  beam.position.set(-9.691+2.26*s.scan,1.562,0)
  trim(back,s.mills[0].cut)

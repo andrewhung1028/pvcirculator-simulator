@@ -19,8 +19,8 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
   const model=await loadAssembly(new T.Texture())
   const {layers,bridge,shell,style}=model
-  // The DC10 assembly contains 6,448 solids and 26 surface groups.
-  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6474)
+  // The DC10 assembly contains 6,486 solids and 26 surface groups.
+  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6512)
   for(const g of [layers.Intake,layers.Deframe,layers.Transport,layers.Exit]){
     for(const m of g.children){
       const {index,attributes:{position}}=m.geometry
@@ -31,7 +31,7 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
 
   const count=g=>g.children.reduce((a,m)=>a+(m.userData.parts||0),0)
-  assert.deepEqual([count(layers.Intake),count(layers.Deframe),count(layers.Transport),count(layers.Milling),count(layers.Exit)],[542,951,654,855,284])
+  assert.deepEqual([count(layers.Intake),count(layers.Deframe),count(layers.Transport),count(layers.Milling),count(layers.Exit)],[549,951,654,855,284])
   assert.equal(count(layers.dust),240)
   assert.equal(count(layers.mainFeet),35*8)
   assert.equal(count(layers.supportFeet),32*11)
@@ -42,7 +42,7 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
     assert.equal(mm(limits(layers[k]).min.y),y)
   }
   assert.equal(mm(limits(layers.scale).max.y),0)
-  assert.equal(count(layers.pusher)+count(layers.drop)+count(layers.stroke),46)
+  assert.equal(count(layers.pusher)+count(layers.drop)+count(layers.stroke),56)
   assert.equal(mm(layers.second.position.x),2462)
   const endRoller=layers.Deframe.localToWorld(new T.Vector3(-4.6185,1.264,.64))
   assert.deepEqual(endRoller.toArray().map(n=>Math.round(n*10000)),[-70125,12640,6400])
@@ -218,9 +218,14 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   const row=(g,i)=>g.children.find(m=>m.userData.ids?.includes(i))
   const color=(g,i)=>row(g,i).material.color.getHex()
   assert.equal(color(layers.stroke,45),processColor.air)
-  assert.equal(color(layers.Intake,52),processColor.digital)
-  assert.equal(count(layers.palletCheck),6)
-  assert.equal(color(layers.palletCheck,'I052-L CX-442 lower frame'),processColor.digital)
+  assert.equal(layers.palletCheck,undefined)
+  for(const g of [layers.Intake,layers.pusher,layers.drop,layers.stroke]){
+    for(let id=48;id<=54;id++)assert.equal(row(g,id),undefined)
+  }
+  assert.equal(color(layers.Intake,'I052 HG-C horizontal'),0xc295f6)
+  assert.equal(color(layers.drop,'I048 HG-C down'),0xc295f6)
+  assert.equal(color(layers.lift0,'Absolute encoder housing'),processColor.digital)
+  assert.equal(color(layers.lift0,'Hydraulic cylinder lower reed'),processColor.digital)
   assert.equal(color(layers.Intake,323),processColor.digital)
   assert.equal(color(layers.Intake,'I323-IN CX-442'),processColor.digital)
   assert.equal(row(layers.Intake,508),undefined)
@@ -297,7 +302,19 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   for(const [deck,x,feed] of [[layers.lift0,-11.1105,true],[layers.lift1,3.1675,false]]){
     const move=platform(deck,x,feed)
     assert.equal(mm(move(feed?.26:6)),1289)
-    if(!feed){
+    if(feed){
+      const wire=row(deck,'Draw wire'),reed=row(deck,'Hydraulic cylinder lower reed')
+      for(const t of [0,.12,.22,1.5,2,.22]){
+        const rise=mm(move(t))-510
+        assert.equal(mm(limits(wire).min.y),96)
+        assert.equal(mm(limits(wire).max.y),177+rise)
+        assert.equal(mm(limits(row(deck,'End stop 1 1')).min.y),200+rise)
+        assert.equal(mm(limits(row(deck,'Absolute encoder housing')).min.y),8)
+        assert.equal(mm(-1.455*Math.tan(reed.rotation.z)),rise)
+        const tip=row(deck,'Piston rod').localToWorld(new T.Vector3(-11.635,.1,-.34))
+        assert.ok(Math.abs(mm(tip.y)-100-rise)<=11)
+      }
+    }else{
       const wire=deck.children.find(m=>m.userData.role==='drawWire')
       const terminal=deck.children.find(m=>m.userData.role==='terminal')
       for(const t of [0,4.98,6,6.66,7,6]){

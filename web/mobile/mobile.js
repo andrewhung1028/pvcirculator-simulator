@@ -40,7 +40,7 @@ const captions=[
  [60.4,'Approx. 17.8 × 13.1 m open footprint','Infeed, outfeed and changeovers face the operator side. Vehicle clearance is additional.']
 ]
 const process=[
- ['Infeed','Feed','The external lift raises the stack to the pusher arms. Remove junction boxes before loading.'],
+ ['Infeed','Feed','I052 checks the top frame. I048 moves down with the pusher to check clearance. A draw-wire encoder tracks lift height and a reed switch indicates the lower limit. Remove junction boxes before loading.'],
  ['Measurement','Measure','Stops center the panel before weighing, thickness measurement and scanning.'],
  ['Frame removal','Frame','Clamps hold the panel as the blades push each rail outward. The lower belt carries the rails to the operator side.'],
  ['Milling I','Mill I','The first mill removes the backsheet and routes the material to the first dust collector.'],
