@@ -27,7 +27,9 @@ const cube=new T.BoxGeometry(),group=()=>{const g=new T.Group;W.add(g);return g}
 function mesh(g,geo,c){if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,roughness:.66,metalness:.22,side:T.DoubleSide}));const m=new T.Mesh(geo,mats.get(c));m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
 function box(g,c,x,y,z,a,b,d){const m=mesh(g,cube,c);m.position.set(x,y,z);m.scale.set(a,b,d);return m}
 let internal,assembly,feedLift,exitLift
-const outside=group(),area=group()
+// STEP has the operator on -Z. Reflect the complete Process presentation in
+// depth so +X runs left to right from the operator side, without swapping stations.
+const presentation=group(),outside=group(),area=group()
 const fill=new T.DirectionalLight(0xfafcff,.98)
 fill.position.set(5,7,-12);fill.visible=false;W.add(fill)
 let view='orbit',station=-1,manual=false,cachedW=0,cachedH=0,busy=false
@@ -55,7 +57,8 @@ export async function init(onOrbit,onSelect){
  assembly=model
  assembly.decorate(logo)
  internal=model.line
- W.add(model.shell,model.support,model.bridge)
+ W.add(model.shell)
+ presentation.add(outside,sheet,model.support,model.bridge)
  outside.add(model.layers.lift0,model.layers.lift1,model.layers.scale)
  film=deployment(W,cad,model)
  feedLift=platform(model.layers.lift0,xs[0],true)
@@ -71,7 +74,10 @@ export async function init(onOrbit,onSelect){
    const hits=[]
    for(const root of [internal,outside,assembly.support,assembly.bridge])root.traverseVisible(m=>{if(m.isMesh)hits.push(m)})
    const hit=ray.intersectObjects(hits,false)[0]
-   if(hit)onSelect(hit.object.parent===assembly.layers.brushSensors?5:hit.point.z < -2.5?7:nearest(hit.point.x))
+   if(hit){
+     const point=presentation.worldToLocal(hit.point)
+     onSelect(hit.object.parent===assembly.layers.brushSensors?5:point.z < -2.5?7:nearest(point.x))
+   }
  })
  ready=true
 }
@@ -98,8 +104,9 @@ export function display(next,onSelect){
  C.near=.1;C.far=140;manual=false;station=-1
  film.site.add(cad[1])
  film.site.visible=deploy
+ presentation.scale.z=mode==='process'?-1:1
  if(deploy)cad[3].add(internal)
- else {W.add(internal);film.setArms(61)}
+ else {presentation.add(internal);film.setArms(61)}
  internal.visible=outside.visible=fill.visible=!deploy
  assembly.style(mode)
  area.visible=grid.visible=accessMarks.visible=false
@@ -195,7 +202,12 @@ function fit(){
  const dir={operator:V(-.42,.135,-1),service:V(-.18,.20,1),top:V(0,1,.016),front:V(0,.015,1),orbit:V(-.34,.62,1)}[view]||V(-.34,.62,1)
  const site=mode==='deploy'
  const dust=station===7
- const target=station>=0?(dust?V(collectionX,1.35,-centre):V(xs[station],1.2,0)):V(-3.97,1.23,site||station<0&&mode==='rendered'||view==='orbit'||view==='top'?-centre/2:0)
+ const operator=mode==='process'&&station<0&&view==='operator'
+ // Raise the operator view above the collectors to keep the mill heads visible.
+ if(operator)dir.set(-.10,.72,-1)
+ const processDust=mode==='process'&&dust
+ const target=station<0?V(-3.97,operator?1.64:1.23,-centre/2):
+   dust?V(processDust?-.45:collectionX,1.35,-centre):V(xs[station],1.2,0)
  if(station>=0&&view!=='service')dir.set(.18,.17,-1)
  if(dust)dir.set(.24,.24,-1)
  // Look back from the outfeed so the milling spindles do not hide the brush.
@@ -204,9 +216,13 @@ function fit(){
    target.set(1.155,1.405,0)
    dir.set(1,.36,-.47)
  }
+ if(mode==='process'){
+   target.z*=-1
+   if(operator||station>=0||view==='service')dir.z*=-1
+ }
  const wide=site?23:station<0?(view==='orbit'||mode==='rendered'?22.4:19.4):dust?9.7:5.3
- const high=site?19:station>=0?5.3:view==='top'?15.8:view==='orbit'?12.6:mode==='rendered'?7.2:5.6
- const size=brush?Math.max(2.65/ratio,1.72):Math.max(wide/ratio,high)
+ const high=site?19:station>=0?5.3:view==='top'?15.8:view==='orbit'?12.6:operator?10:mode==='rendered'?7.2:5.6
+ const size=brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):Math.max(wide/ratio,high)
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
  const lift=station>=0&&cachedW<=720?size*.13:0
@@ -228,11 +244,12 @@ function paint(){
    for(const [el] of labels){
      if(el.hidden)continue
      const x=parseFloat(el.style.left),y=parseFloat(el.style.top)
-     let stem=42
+     // The brush and second mill are only 377 mm apart along the line.
+     let stem=mode==='process'&&view==='operator'&&el.textContent==='05'?42+gap:42
      while(placed.some(([a,b])=>Math.abs(a-x)<gap&&Math.abs(b-y+stem)<gap))stem+=gap
      el.style.setProperty('--stem',stem+'px')
      // Keep the longer leader behind the numbered targets it crosses.
-     el.style.zIndex=String(labels.length-(stem-42)/gap)
+     el.style.zIndex=String(labels.length-Math.round((stem-42)/gap))
      placed.push([x,y-stem])
    }
  }
@@ -271,6 +288,7 @@ for(const d of [-1,1]){
  box(frame,steel,d*.871,0,0,.022,.05,1.04)
 }
 export function processAt(progress){
+ if(mode==='process')assembly.flow(progress)
  const i=Math.min(6,Math.floor(progress)),f=progress-i
  sheet.visible=mode!=='deploy'&&progress>0&&station!==7
  const x=mix(xs[i],xs[i+1]??xs[i],ease(.25,1,f))

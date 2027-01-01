@@ -123,7 +123,7 @@ export function mobileTour({enter,leave}){
         rail.scrollLeft=el.offsetLeft-(rail.clientWidth-el.offsetWidth)/2
     }
   }
-  function overview(name=mode==='rendered'?'operator':'orbit',focus=-1){
+  function overview(name=mode==='deploy'?'orbit':'operator',focus=-1){
     if(!active)return
     index=focus;view=name
     $('heading').hidden=$('tip').hidden=focus>=0
@@ -143,7 +143,9 @@ export function mobileTour({enter,leave}){
     if(i<7)track.time=i*secondsPerStop
     last=-1
     overview(view,i)
-    const [title,,note]=process[i]||['20 ft support unit','','Two dust collectors, a 10 HP compressor and a proposed air receiver share the support unit. All line controls are in the 40 ft container.']
+    const [title,,note]=process[i]||(mode==='process'?
+      ['Dust collection','','Play the line to follow chips and fines through each filter and cyclone during Milling I and II. Particle paths are illustrative.']:
+      ['20 ft support unit','','Two dust collectors, a 10 HP compressor and a proposed air receiver share the support unit. All line controls are in the 40 ft container.'])
     const card=$('card')
     card.innerHTML='<div class="row"><span class="cardnum">'+(i<7?number(i)+' / 07':'20 ft')+'</span>'+
       ([3,4].includes(i)?'<button id="mobile-dust">Bags</button>':'')+
@@ -165,12 +167,12 @@ export function mobileTour({enter,leave}){
     if(isDeploy&&side==='hmi'||!isDeploy&&side==='measure')closeSide()
     if(mode===next&&model){overview();return}
     const resume=!isDeploy&&mode!=='deploy'&&playing
-    const previousView=view
     mode=next;track=isDeploy?deploy:line;last=-1
     playing=resume||isDeploy&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!dialog.open&&track.time<track.duration
     document.body.classList.toggle('deploy',isDeploy)
     all('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.id===mode)))
-    all('[data-view=operator],[data-view=service]').forEach(b=>b.hidden=mode==='process')
+    document.querySelector('[data-view=operator]').hidden=false
+    document.querySelector('[data-view=service]').hidden=mode==='process'
     $('sub').textContent=isDeploy?'Deployment':'Illustrative cycle · Animation time only'
     $('sub').removeAttribute('title')
     $('inspect-tip').hidden=mode!=='process'
@@ -193,12 +195,16 @@ export function mobileTour({enter,leave}){
     })
     rail.replaceChildren(...buttons);rail.scrollLeft=0
     model?.display(mode,select)
-    overview(next==='process'&&['top','front'].includes(previousView)?previousView:undefined)
+    overview()
     controls()
+  }
+  function leaveFocus(){
+    if(mode==='process'&&index===7)return false // Keep Bags in focus during playback and seeking.
+    return index>=0||mode==='deploy'&&(view!=='orbit'||model?.manualCamera())
   }
   function seek(time){
     pause();track.time=Math.max(0,Math.min(time,track.duration))
-    if(index>=0||mode==='deploy'&&(view!=='orbit'||model?.manualCamera()))overview()
+    if(leaveFocus())overview()
     else draw()
     controls()
   }
@@ -206,7 +212,7 @@ export function mobileTour({enter,leave}){
     if(!model)return
     if(playing)return pause()
     if(track.time>=track.duration)track.time=0
-    if(index>=0||mode==='deploy'&&(view!=='orbit'||model?.manualCamera()))overview()
+    if(leaveFocus())overview()
     playing=true;controls()
   }
   function tick(dt){

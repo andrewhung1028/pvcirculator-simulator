@@ -1,3 +1,4 @@
+import {collectorParts,materialFlow} from './collection.js'
 import {bagLayout} from './layout.js'
 import * as T from 'three'
 import {processColor,extrusionMaterial} from '../processStyle.js'
@@ -57,6 +58,21 @@ export function unpack(buffer){
   return layers
 }
 
+// Process-only finish overrides. The CAD finishes remain intact in Deploy and Rendered.
+const unitColor={
+  'Mill Dust shoe':0x2996a6,'Mill Dust shoe lift':0x207e90,'S06 Extraction':0x64bcc5,
+  'Mill DG400':0xe7b600,'Mill Vacuum bed':0xffe161
+}
+function processFinish(group,mesh){
+  const {unit,processHex}=mesh.userData
+  if(unit)return unitColor[unit]??processHex
+  if(group.name==='header'||mesh.name==='flex'||mesh.name==='466177')return 0x116577
+  if(group.name==='Transport'){
+    if(mesh.name==='126392')return processColor.motor
+    if(mesh.name==='eab630')return processColor.air
+  }
+}
+
 function displayMap(){
   const c=document.createElement('canvas');c.width=336;c.height=560
   const ctx=c.getContext('2d')
@@ -111,9 +127,13 @@ export async function loadAssembly(environment){
       m.material=materials.get(key)
       m.castShadow=m.receiveShadow=!m.material.transparent
       if(key==='f0f2f3'&&group!==layers.air)m.material=finish(0xc3ced6,.18,.5)
-      if(m.userData.fixed)switchFinish(m,cutaway.extrusion)
-      else if(m.userData.unit){
-        const hex=m.userData.processHex
+      const hex=processFinish(group,m)
+      // The unassigned mill 'air' batch is eight cylinder mounts per mill
+      // (472–474, 480–482, 519–520). The actuators have their own units.
+      const mount=!m.userData.unit&&key==='air'&&(group===layers.Milling||group===layers.second)
+      const portPlate=group===layers.utilities&&key==='82939e'
+      if(m.userData.fixed||mount||portPlate)switchFinish(m,cutaway.extrusion)
+      else if(hex!=null){
         if(!functional.has(hex))functional.set(hex,finish(hex))
         switchFinish(m,functional.get(hex))
       }
@@ -126,6 +146,7 @@ export async function loadAssembly(environment){
       }
     }
   }
+  collectorParts(layers,cutaway,switchFinish)
   const makeBag=textileKit()
   for(const {x,z,size} of bagLayout){
     const bag=makeBag(x,size)
@@ -139,6 +160,7 @@ export async function loadAssembly(environment){
   line.add(drive,layers.header,layers.panels,layers.mainFeet)
   shell.add(layers.mainShell,layers.shortShell,layers.wall,layers.vent)
   support.add(layers.dust,layers.air,layers.supportFeet)
+  const flow=materialFlow(support)
   const bridge=new T.Group();bridge.add(layers.ducts,layers.utilities)
   function decorate(logo){
     for(const [map,w,h,x,y,z]of [[displayMap(),.264,.452,-9.78,1.456,-.9985],[logo,.87,.095,-9.11,1.231,-.9465]]){
@@ -152,10 +174,12 @@ export async function loadAssembly(environment){
       m.material=process?processMaterial:original
       m.castShadow=m.receiveShadow=!m.material.transparent
     }
+    layers.air.visible=!process
+    flow(0)
     layers.panels.visible=!process
     shell.visible=mode==='rendered'
     bridge.visible=support.visible=mode!=='deploy'
     drive.visible=true
   }
-  return {layers,line,drive,shell,support,bridge,style,decorate}
+  return {layers,line,drive,shell,support,bridge,style,decorate,flow}
 }
