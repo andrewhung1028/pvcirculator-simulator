@@ -67,10 +67,19 @@ async function clientPage(width){
   p.setDefaultTimeout(12000)
   return p
 }
+async function checkAccountIcon(p){
+  await p.waitForFunction(()=>{
+    const account=document.querySelector('#account.signed-in')
+    const icon=account?.querySelector('svg')
+    return icon && getComputedStyle(account).backgroundColor==='rgb(0, 0, 0)' &&
+      getComputedStyle(icon).stroke==='rgb(255, 255, 255)'
+  })
+}
 async function open(p){
   await p.goto(origin,{waitUntil:'domcontentloaded'})
   await p.locator('#account').click()
   await p.locator('#signin').waitFor()
+  assert.equal(await p.locator('#account.signed-in').count(),0)
   assert.equal(await p.locator('#register').count(),0)
   assert(await p.locator('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth&&e.getBoundingClientRect().right<=innerWidth))
 }
@@ -110,6 +119,7 @@ try{
   assert.equal(await p.locator('#orders,[data-issue],#team,#task-pane form,#task-toggle,#task-size').count(),0)
   assert.equal(await p.locator('.ws-menu button').count(),8)
   assert.doesNotMatch(await p.locator('#task-pane').innerText(),/Haven|SO-US|buyer@|Review queue|My account ID/)
+  await checkAccountIcon(p)
   await shot(p,'M01-Overview')
   await p.click('[data-area="tasks"]')
   await p.getByText('Role guide').waitFor()
@@ -173,6 +183,7 @@ try{
   await f.act('revoke-platform',{...platform,target:targetId})
   await p.click('#account')
   await p.locator('#signin').waitFor()
+  assert.equal(await p.locator('#account.signed-in').count(),0)
   assert(await p.locator('#task-pane').isHidden())
   assert.equal(await p.locator('#workspace-list').textContent(),'')
   await p.goto(origin+'/portal.html?staff')
@@ -215,6 +226,7 @@ try{
   }
   await check()
   await g.goto(origin,{waitUntil:'domcontentloaded'})
+  await checkAccountIcon(g)
   await g.locator('#account').click()
   await g.locator('#save-line').click()
   await g.locator('#restore-line').waitFor()
@@ -227,6 +239,7 @@ try{
   await g.locator('#login').click()
   await check()
   await g.goto(origin,{waitUntil:'domcontentloaded'})
+  await checkAccountIcon(g)
   await g.locator('#account').click()
   await g.locator('#restore-line').waitFor()
   assert.match(await g.innerText('#profile'),/Saved line\s*3\.0 Standard/)
