@@ -12,7 +12,7 @@ export function unpack(buffer){
   const batches=JSON.parse(new TextDecoder().decode(bytes.subarray(4,end)))
   let offset=end
   const layers={}
-  for(const {layer,material,center,step,n,m,v,i,parts,fixed,role} of batches){
+  for(const {layer,material,center,step,n,m,v,i,parts,fixed,role,unit,hex,ids} of batches){
     const p=new Float32Array(3*n),normals=new Int8Array(3*n),idx=n<65536?new Uint16Array(m):new Uint32Array(m)
     for(let a=0;a<3;a++){
       let x=0
@@ -42,6 +42,9 @@ export function unpack(buffer){
     mesh.name=material;mesh.userData.parts=parts
     mesh.userData.fixed=!!fixed
     if(role)mesh.userData.role=role
+    // Functional batches carry the DC10 R2 unit and source rows separately
+    // from the shared finishes used by Rendered and Deploy.
+    if(unit)Object.assign(mesh.userData,{unit,processHex:parseInt(hex,16),ids})
     group.add(mesh)
   }
   if(offset!==bytes.length)throw Error('Incomplete Mobile geometry')
@@ -94,7 +97,7 @@ export async function loadAssembly(environment){
     extrusion:extrusionMaterial(paint.extrusion)
   }
   for(const key of ['cylinder','chrome','fitting','fixture'])cutaway[key]=finish(processColor.air)
-  const switches=[]
+  const switches=[],functional=new Map()
   // Use the same single-blend stencil for all stationary parts. Only the
   // Process material changes, so shared finishes on moving parts stay opaque.
   function switchFinish(mesh,processMaterial){
@@ -109,6 +112,11 @@ export async function loadAssembly(environment){
       m.castShadow=m.receiveShadow=!m.material.transparent
       if(key==='f0f2f3'&&group!==layers.air)m.material=finish(0xc3ced6,.18,.5)
       if(m.userData.fixed)switchFinish(m,cutaway.extrusion)
+      else if(m.userData.unit){
+        const hex=m.userData.processHex
+        if(!functional.has(hex))functional.set(hex,finish(hex))
+        switchFinish(m,functional.get(hex))
+      }
       else if(cutaway[key])switchFinish(m,cutaway[key])
       if(key==='enamel')coat(m.geometry,m.material,grain)
       if(key==='barrel'){
@@ -127,7 +135,8 @@ export async function loadAssembly(environment){
     layers.dust.add(bag)
   }
   const line=new T.Group(),drive=new T.Group(),shell=new T.Group(),support=new T.Group()
-  drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit,layers.Q01,layers.Q03,layers.Q05)
+  layers.sensorRefs.visible=false
+  drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit,layers.palletCheck,layers.sensorRefs,layers.Q01,layers.Q03,layers.Q05)
   line.add(drive,layers.header,layers.panels,layers.mainFeet)
   shell.add(layers.mainShell,layers.shortShell,layers.wall,layers.vent)
   support.add(layers.dust,layers.air,layers.supportFeet)
@@ -144,6 +153,7 @@ export async function loadAssembly(environment){
       m.material=process?processMaterial:original
       m.castShadow=m.receiveShadow=!m.material.transparent
     }
+    layers.sensorRefs.visible=process
     layers.panels.visible=!process
     shell.visible=mode==='rendered'
     bridge.visible=support.visible=mode!=='deploy'

@@ -198,9 +198,15 @@ function fit(){
  const target=station>=0?(dust?V(collectionX,1.35,-centre):V(xs[station],1.2,0)):V(-3.97,1.23,site||station<0&&mode==='rendered'||view==='orbit'||view==='top'?-centre/2:0)
  if(station>=0&&view!=='service')dir.set(.18,.17,-1)
  if(dust)dir.set(.24,.24,-1)
+ // Look back from the outfeed so the milling spindles do not hide the brush.
+ const brush=mode==='process'&&station===5
+ if(brush){
+   target.set(1.155,1.405,0)
+   dir.set(1,.36,-.47)
+ }
  const wide=site?23:station<0?(view==='orbit'||mode==='rendered'?22.4:19.4):dust?9.7:5.3
  const high=site?19:station>=0?5.3:view==='top'?15.8:view==='orbit'?12.6:mode==='rendered'?7.2:5.6
- const size=Math.max(wide/ratio,high)
+ const size=brush?Math.max(2.65/ratio,1.72):Math.max(wide/ratio,high)
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
  const lift=station>=0&&cachedW<=720?size*.13:0

@@ -151,6 +151,9 @@ export function mobileTour({enter,leave}){
       '<button class="bare" id="next" aria-label="Next stop">'+icon('next')+'</button>'+
       '<button class="bare" id="back" aria-label="Return to overview">'+icon('close')+'</button></div>'+
       '<h2>'+title+'</h2><p>'+note+'</p>'
+    if(mode==='process'&&i===5){
+      card.querySelector('p').textContent+=' Purple dots mark proposed sensor locations.'
+    }
     if($('mobile-dust'))$('mobile-dust').onclick=()=>select(7)
     $('next').onclick=()=>select((i+1)%7)
     $('prev').onclick=()=>select((i+6)%7)
