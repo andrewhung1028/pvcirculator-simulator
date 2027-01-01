@@ -10,7 +10,7 @@ import {poseAt,bindMotion} from '../web/mobile/motion.js'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
 test('DC10 uses the repeated 2.2 feed and omits box removal, then adds brush travel',()=>{
-  assert.deepEqual(starts,[0,8.49,26.38,45.21,112.50,178.80,184.80,205.10])
+  assert.deepEqual(starts,[0,18.49,36.38,55.21,122.50,188.80,194.80,215.10])
   assert.deepEqual(starts.map(progressAt),[0,1,2,3,4,5,6,7])
   assert.equal(poseAt(.30).down,1)
   assert.equal(poseAt(.30).push,0)
@@ -23,7 +23,7 @@ test('DC10 uses the repeated 2.2 feed and omits box removal, then adds brush tra
   assert.ok(poseAt(5).brush>0&&poseAt(5).brush<1)
   assert.equal(poseAt(5.7).brush,1)
   let prev=-12
-  for(let tick=0;tick<=20510;tick++){
+  for(let tick=0;tick<=Math.round(starts[7]*100);tick++){
     const p=progressAt(tick/100),{x}=poseAt(p)
     if(tick)assert.ok(x>=prev-1e-8&&x-prev<.03,'transfer at '+tick)
     prev=x

@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {cycleState,progressAt,nextAction,starts} from '../web/mobile/cycle.js'
 import {poseAt,bindMotion} from '../web/mobile/motion.js'
-import {exchange} from '../web/mobile/platform.js'
+import {exchange,infeedAt} from '../web/mobile/platform.js'
 import {unpack} from '../web/mobile/dc04.js'
 
 test('G4 step control reaches all 63 main steps, including concurrent measurements',()=>{
@@ -66,10 +66,45 @@ test('G4 upstream reservation, paused inspection and low-level transfer',()=>{
  assert.equal(poseAt(5.95).nip,0)
  assert.equal(exchange(6).rise,exchange(6.20).rise)
  assert.ok(Math.abs(exchange(6.30).rise-exchange(6).rise+.0032)<1e-8)
- for(let t=0;t<20510;t+=3){
+ for(let t=0;t<starts[7]*100;t+=3){
    const p=progressAt(t/100),s=exchange(p)
    if(s.visible)assert.equal(s.rise,0)
    assert.ok(s.rise>=0&&s.rise+.153<=1.1)
    assert.ok(Number.isFinite(poseAt(p).x))
  }
+})
+
+test('S01 AGV sets down the complete load before fork withdrawal, lift and pusher motion',()=>{
+ const at=t=>infeedAt(progressAt(t))
+ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8)
+ let last=-3
+ for(let tick=0;tick<=1150;tick++){
+   const p=progressAt(tick/100),s=infeedAt(p)
+   assert.equal(s.rise,0)
+   assert.equal(poseAt(p).down,0)
+   assert.equal(poseAt(p).push,0)
+   assert.ok(s.z>=last&&s.z<=0)
+   last=s.z
+   if(p<.06)close(s.carried,.065)
+   if(p<=.065)close(s.forkTop,.292+s.carried)
+   if(p<=.068)close(s.vehicleZ,s.z-.69)
+   if(p>=.068){
+     close(s.forkTop,.272)
+     close(s.carried,0)
+     close(s.z,0)
+   }
+ }
+ close(at(0).z,-3)
+ close(at(4.6).z,0)
+ assert.ok(at(8.15).vehicleZ+1.192<-.6)
+ assert.equal(at(10.25).visible,false)
+ assert.equal(cycleState(progressAt(10.25)).id,'S01-03')
+ for(const t of [12.80,13.20,13.33]){
+   close(at(t).rise,.779)
+   assert.equal(poseAt(progressAt(t)).down,0)
+ }
+ assert.equal(cycleState(progressAt(12.8)).id,'S01-05')
+ assert.equal(nextAction(11.5),12.8)
+ assert.ok(poseAt(progressAt(13.8)).down>0)
+ assert.deepEqual(at(0),infeedAt(0))
 })

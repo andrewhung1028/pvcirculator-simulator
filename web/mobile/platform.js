@@ -16,6 +16,18 @@ export function exchange(p){
     +.939*ease(6.95,7,p)
   return {rise,returning,carry,z:-4.4*distance,approach,visible:p>=6.61&&p<6.91}
 }
+// S01: deck top 200 mm. The 110 mm pallet has two 18 mm skins.
+// Fork contact is under the upper skin. Drop a further 20 mm before
+// withdrawing through the openings. Operator side is -Z in STEP space.
+export function infeedAt(p){
+  const z=-3*(1-ease(.05,.06,p))
+  const carried=.065*(1-ease(.06,.065,p))
+  const forkTop=.292+carried-.020*ease(.065,.068,p)
+  const retreat=3.6*ease(.068,.08,p)
+  const rise=.779*ease(.11,.20,p)-.05*ease(.99,1.10,p)
+  return {rise,z,carried,forkTop,vehicleZ:z-.69-retreat,
+    visible:p<.08,opacity:1-ease(.077,.08,p)}
+}
 export function platform(deck,x,infeed){
   const folded=deck.children.find(m=>m.name==='motor')
   const wire=deck.children.find(m=>m.userData.role==='drawWire')
@@ -51,11 +63,11 @@ export function platform(deck,x,infeed){
   deck.add(stack)
   // The infeed stops locate the pallet, below the first panel. Forks enter from -Z.
   const pallet=infeed?.11:.15
-  const vehicle=infeed?null:createAGV()
-  if(vehicle){
-    vehicle.chassis.rotation.y=Math.PI
-    deck.add(vehicle.chassis)
-  }
+  const vehicle=createAGV()
+  vehicle.chassis.rotation.y=Math.PI
+  deck.add(vehicle.chassis)
+  const finishes=new Set()
+  if(infeed)vehicle.chassis.traverse(m=>{if(m.isMesh)finishes.add(m.material)})
   {
     const timber=new T.MeshStandardMaterial({color:0xc99c69,roughness:.9})
     const load=new T.Group()
@@ -70,18 +82,27 @@ export function platform(deck,x,infeed){
     box(sheets,infeed?1.63:1.617,pitch-.001,infeed?.99:.953,pitch*(i+.5),0,steel)
   }
   return progress=>{
-    const state=exchange(progress)
-    const rise=infeed?.779*ease(.11,.22,progress)-.05*ease(.99,1.10,progress):state.rise
+    const state=infeed?infeedAt(progress):exchange(progress)
+    const rise=state.rise
     const active=rise>0
     folded.visible=!active;lift.visible=active
     const angle=Math.asin((.153+rise)/1.1)
     tray.position.y=.2+rise
     stack.position.y=tray.position.y+pallet
-    if(vehicle){
-      vehicle.chassis.visible=state.visible
+    stack.position.z=state.z
+    vehicle.chassis.visible=state.visible
+    if(infeed){
+      vehicle.chassis.position.set(x,0,state.vehicleZ)
+      vehicle.carriage.position.y=state.forkTop-.3755
+      stack.position.y+=state.carried
+      if(state.visible)for(const mat of finishes){
+        const fade=state.opacity<1
+        if(mat.transparent!==fade){mat.transparent=fade;mat.needsUpdate=true}
+        mat.opacity=state.opacity
+      }
+    }else{
       vehicle.chassis.position.set(x,0,state.z-.69-4.4*state.approach)
       vehicle.carriage.position.y=-.070+.052*state.carry
-      stack.position.z=state.z
       stack.position.y+=.026*state.carry
       sheets.visible=!state.returning
     }
@@ -103,6 +124,7 @@ export function platform(deck,x,infeed){
     for(const [link,sign]of arms){
       link.position.y=.1+rise/2;link.rotation.z=sign*angle
     }
-    return stack.position.y+(state.returning&&!infeed?0:.2)
+    // The encoder follows the deck, independently of the AGV carriage.
+    return infeed?tray.position.y+pallet+.2:stack.position.y+(state.returning?0:.2)
   }
 }

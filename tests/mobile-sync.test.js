@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {reviewSync} from '../web/mobile/s05-sync.js'
-import {syncAt,progressAt} from '../web/mobile/cycle.js'
+import {syncAt,progressAt,starts} from '../web/mobile/cycle.js'
 import {poseAt} from '../web/mobile/motion.js'
 const ids={PanelID:7,MillID:7,AcceptedID:7,EventID:7,InspectionID:7}
 const valid={...ids,Length_mm:1617,MotorRPM:600,Stroke_mm:700,TailDetected:false,
@@ -42,18 +42,19 @@ test('No reuse of previous panel or incomplete air, extraction and release confi
 })
 test('Playback follows the actual G3 roller, brush and nip order, holds and resumes without a jump',()=>{
  const sheet=p=>poseAt(p).x
- for(const t of [134,139,143,151,171.9,173.38]){
-   const p=progressAt(t)
+ const millTime=t=>progressAt(starts[4]+t)
+ for(const t of [21.5,26.5,30.5,38.5,59.4,60.88]){
+   const p=millTime(t)
    assert.ok(Math.abs((sheet(p)+.032)*1000-syncAt(p).mm)<1e-6)
  }
- for(const t of [174,175,177,178,178.14]){
-   const p=progressAt(t)
+ for(const t of [61.5,62.5,64.5,65.5,65.64]){
+   const p=millTime(t)
    assert.ok(Math.abs(sheet(p)-1.535)<1e-6)
    assert.equal(syncAt(p).speed,0)
    assert.equal(poseAt(p).brushLift,1)
  }
  assert.ok(Math.abs(sheet(5)-sheet(5-1e-9))<1e-7)
  assert.ok(sheet(5)>1.535&&sheet(5)<1.8695)
- assert.ok(syncAt(progressAt(182.5)).label.includes('Tail clear of brush'))
+ assert.ok(syncAt(progressAt(starts[5]+3.7)).label.includes('Tail clear of brush'))
  assert.equal(syncAt(6),null)
 })
