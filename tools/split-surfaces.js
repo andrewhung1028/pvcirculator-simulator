@@ -7,29 +7,52 @@ import {componentSurfaces} from '../web/components30.js'
 function stream(){
   const shapes=[],chunks=[]
   let offset=0
-  function add(shape,ids,near,far,scale,remap,mask){
+  function add(id,shape,ids,near,far,scale,remap,mask){
     const count=ids.length
-    const bytes=Buffer.alloc(9*count+5*(near.length+far.length))
+    // An exact integer XYZ triple fits in 48 bits. Store a repeated
+    // position once, retaining each vertex's distinct normal and index.
+    const seen=new Map(),references=Buffer.alloc(count*5),points=[]
+    let rp=0,cursor=0
+    for(const j of ids){
+      const x=Math.round(shape.p[3*j]*scale),y=Math.round(shape.p[3*j+1]*scale),z=Math.round(shape.p[3*j+2]*scale)
+      const key=x*4294967296+y*65536+z
+      const prev=seen.get(key)
+      if(prev===undefined){
+        references[rp++]=0
+        points.push(x,y,z)
+      }else{
+        let distance=cursor-prev
+        while(distance>=128){references[rp++]=128|(distance&127);distance>>>=7}
+        references[rp++]=distance
+      }
+      seen.set(key,cursor++)
+    }
+    const unique=points.length/3,bytes=Buffer.alloc(6*unique+3*count+5*(near.length+far.length))
     for(let d=0;d<3;d++){
-      let prev=0
+      for(let j=0;j<unique;j++){
+        const q=points[3*j+d]
+        bytes[d*unique+j]=q
+        bytes[(3+d)*unique+j]=q>>8
+      }
+      let last=0
       for(let j=0;j<count;j++){
-        const k=3*ids[j]+d,q=Math.round(shape.p[k]*scale)
-        bytes.writeUInt16LE((q-prev)&65535,2*(d*count+j))
-        prev=q
-        bytes[6*count+d*count+j]=shape.normal[k]
+        const value=shape.normal[3*ids[j]+d]
+        bytes[6*unique+d*count+j]=value-last
+        last=value
       }
     }
-    let ptr=9*count,last=0
-    for(const list of [near,far])for(const id of list){
-      const next=remap?remap[id]:id,delta=next-last
-      last=next
+    let ptr=6*unique+3*count,last=0
+    for(const list of [near,far])for(const index of list){
+      const next=remap?remap[index]:index,delta=next-last
+      // Only the fine stream follows the original vertex numbering.
+      last=mask?Math.max(last,next+1):next
       let value=(delta<<1)^(delta>>31)
       while(value>=128){bytes[ptr++]=128|(value&127);value>>>=7}
       bytes[ptr++]=value
     }
-    shapes.push([offset,count,near.length,far.length,scale])
-    chunks.push(bytes.subarray(0,ptr))
-    offset+=ptr
+    shapes[id]=[offset,count,near.length,far.length,scale,unique,rp,!!mask]
+    chunks.push(references.subarray(0,rp),bytes.subarray(0,ptr))
+    offset+=ptr+rp
     if(mask){
       const bits=Buffer.alloc(Math.ceil(mask.length/8))
       mask.forEach((v,j)=>bits[j>>3]|=v<<(j&7))
@@ -49,7 +72,12 @@ function stream(){
 export function splitSurfaces(source){
   const raw=gunzipSync(source)
   const {shapes,sets,unpack}=surfaceData(raw)
-  const base=stream(),extra=stream(),rollers=new Set(),bounds={}
+  const core=[stream(),stream()],junction=[stream(),stream()],rollers=new Set(),bounds={}
+  const {box,...common}=sets
+  const junctionIds=new Set(Object.values(box).flat().map(([id])=>id))
+  for(const groups of Object.values(common))for(const list of Object.values(groups)){
+    for(const [id] of list)junctionIds.delete(id)
+  }
   for(const bay of Object.values(sets))for(const [name,list] of Object.entries(bay)){
     if(name.startsWith('roller'))for(const [id] of list)rollers.add(id)
   }
@@ -68,8 +96,9 @@ export function splitSurfaces(source){
     const first=[],rest=[]
     for(let j=0;j<count;j++)(used[j]?first:rest).push(j)
     first.forEach((id,j)=>remap[id]=j)
-    base.add(shape,first,round?fine:[],coarse,scale,remap)
-    extra.add(shape,rest,round?[]:fine,[],scale,null,round?null:used)
+    const [base,extra]=junctionIds.has(i)?junction:core
+    base.add(i,shape,first,round?fine:[],coarse,scale,remap)
+    extra.add(i,shape,rest,round?[]:fine,[],scale,null,round?null:used)
   }
-  return [base.pack(sets,bounds),extra.pack()]
+  return [core[0].pack(common,bounds),core[1].pack(),junction[0].pack({box}),junction[1].pack()]
 }

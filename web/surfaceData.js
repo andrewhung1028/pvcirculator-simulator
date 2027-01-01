@@ -1,23 +1,55 @@
-// Both files use the original quantized vertex and delta-index encoding.
+// Premium adds the junction station without changing any shared shape IDs.
 export function surfaceData(buffer){
+  if(Array.isArray(buffer)){
+    const [common,junction]=buffer.map(surfaceData)
+    const shapes=Array.from({length:Math.max(common.shapes.length,junction.shapes.length)},
+      (_,i)=>common.shapes[i]??junction.shapes[i])
+    return {shapes,bounds:common.bounds,sets:{...common.sets,...junction.sets},
+      unpack:i=>(common.shapes[i]?common:junction).unpack(i)}
+  }
   const bytes=new Uint8Array(buffer)
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
   const start=4+view.getUint32(0,true)
   const [shapes,sets,bounds]=JSON.parse(new TextDecoder().decode(bytes.subarray(4,start)))
   function unpack(i){
-    const [offset,count,near,far,scale]=shapes[i]
+    const [offset,count,near,far,scale,unique,refs,highWater]=shapes[i]
     const at=start+offset
     const p=new Float32Array(3*count),normal=new Int8Array(3*count)
-    for(let d=0;d<3;d++){
-      let q=0
-      for(let j=0;j<count;j++){
-        q=(q+view.getInt16(at+2*(d*count+j),true))<<16>>16
-        p[3*j+d]=q/scale
-        normal[3*j+d]=bytes[at+6*count+d*count+j]
+    let ptr=at
+    if(unique===undefined){
+      // Original offline presentation, with delta-coded XYZ and raw normals.
+      for(let d=0;d<3;d++){
+        let q=0
+        for(let j=0;j<count;j++){
+          q=(q+view.getInt16(at+2*(d*count+j),true))<<16>>16
+          p[3*j+d]=q/scale
+          normal[3*j+d]=bytes[at+6*count+d*count+j]
+        }
       }
+      ptr=at+9*count
+    }else{
+      // A zero introduces an XYZ triple, otherwise copy an earlier position.
+      // Normal deltas remain independent at seams and on double-sided parts.
+      const xyz=at+refs,hi=xyz+3*unique,norm=hi+3*unique
+      let next=xyz
+      for(let j=0;j<count;j++){
+        let back=0,b,shift=0
+        do{
+          b=bytes[ptr++]
+          back|=(b&127)<<shift
+          shift+=7
+        }while(b&128)
+        for(let d=0;d<3;d++){
+          const k=3*j+d,t=next+d*unique
+          p[k]=back?p[k-3*back]:((bytes[t]|(bytes[t+3*unique]<<8))<<16>>16)/scale
+          normal[k]=(j?normal[k-3]:0)+bytes[norm+d*count+j]
+        }
+        if(!back)next++
+      }
+      ptr=norm+3*count
     }
     const indices=new Uint32Array(near+far)
-    let ptr=at+9*count,last=0
+    let last=0
     for(let j=0;j<indices.length;j++){
       let b=0,value=0,shift=0
       do{
@@ -25,8 +57,9 @@ export function surfaceData(buffer){
         value|=(b&127)<<shift
         shift+=7
       }while(b&128)
-      last+=(value>>>1)^-(value&1)
-      indices[j]=last
+      const index=last+((value>>>1)^-(value&1))
+      indices[j]=index
+      last=highWater?Math.max(last,index+1):index
     }
     return {p,normal,indices,near,far,count,tail:bytes.subarray(ptr)}
   }
@@ -39,7 +72,9 @@ export function surfaceLayers(buffer,extra,reuse=false){
   const base=surfaceData(buffer)
   if(!extra)return base
   const fine=surfaceData(extra)
-  const shapes=base.shapes.map(([offset,count,near,far],i)=>{
+  const shapes=base.shapes.map((shape,i)=>{
+    if(!shape)return null
+    const [offset,count,near,far]=shape
     const [,more,high]=fine.shapes[i]
     return [offset,count+more,near+high,far]
   })

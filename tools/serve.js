@@ -70,7 +70,7 @@ const service=createServer(async(req,res)=>{
     const mime=types[extname(file)]
     if(!['GET','HEAD'].includes(req.method)||!files.has(file)||!mime)fail(404,'not_found')
     if(/^v-[0-9a-f]{16}-/.test(file))res.setHeader('Cache-Control','public, max-age=31536000, immutable')
-    if(/^v-[0-9a-f]{16}-(components|rendered)\.bin$/.test(file))res.setHeader('Content-Encoding','br')
+    if(/^v-[0-9a-f]{16}-(components|rendered|junction|junction-detail)\.bin$/.test(file))res.setHeader('Content-Encoding','br')
     if(mime==='video/mp4'){
       // Stream bounded byte ranges so video seeking works like the public CDN.
       const {size}=statSync('dist/'+file)

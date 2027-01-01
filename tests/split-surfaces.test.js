@@ -9,21 +9,32 @@ import {surfaceLayers} from '../web/surfaceData.js'
 
 test('Rendered and Process preserve every indexed position and normal in triangle order',()=>{
   const source=readFileSync('web/static/components.gz')
-  const [first,rest]=splitSurfaces(source)
+  const [first,rest,box,boxFine]=splitSurfaces(source)
   assert.ok(first.length<source.length/2)
-  const base=gunzipSync(first)
+  const base=[gunzipSync(first),gunzipSync(box)]
   const original=surfaceLayers(gunzipSync(source))
   const overview=surfaceLayers(base)
-  const extra=gunzipSync(rest)
+  const extra=[gunzipSync(rest),gunzipSync(boxFine)]
   const full=surfaceLayers(base,extra)
   const direct=componentSurfaces(base,extra)
   const upgraded=componentSurfaces(base,extra,componentSurfaces(base))
+  const standard=componentSurfaces(base[0],extra[0],componentSurfaces(base[0]))
+  assert.equal(standard.groups.box,null)
+  assert.ok(upgraded.groups.box)
   for(const fine of [false,true]){
+    standard.setDetail(null,fine)
     direct.setDetail(null,fine)
     upgraded.setDetail(null,fine)
     for(const [bay,meshes] of Object.entries(direct.geometries)){
       for(const [name,mesh] of Object.entries(meshes)){
         const live=upgraded.geometries[bay][name]
+        if(bay!=='box'){
+          const shared=standard.geometries[bay][name]
+          assert.deepEqual(shared.index.array,mesh.index.array)
+          if(!fine)for(const key of ['position','normal','color']){
+            assert.deepEqual(shared.attributes[key].array,mesh.attributes[key].array)
+          }
+        }
         assert.deepEqual(live.index.array,mesh.index.array,bay+' '+name+' indices')
         if(!fine)for(const key of ['position','normal','color']){
           assert.deepEqual(live.attributes[key].array,mesh.attributes[key].array,bay+' '+name+' '+key)

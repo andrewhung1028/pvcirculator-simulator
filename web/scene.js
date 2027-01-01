@@ -156,9 +156,8 @@ async function gzipBytes(url){
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
-async function componentBytes(fine){
-  const {br,gz}=fine?__FINE__:__RENDERED__
-  const response=await fetch(br)
+async function componentBytes({br,gz},priority){
+  const response=await fetch(br,{priority})
   if(response.ok&&response.headers.get('Content-Encoding')==='br')return response.arrayBuffer()
   // Static file hosts without the encoding rule can still run the showroom.
   response.body?.cancel()
@@ -185,15 +184,25 @@ export async function createScene(container,pins,onMaterial,initialVersion){
   ])
   // Once the critical transfer finishes, overlap the observation-window
   // download with CPU geometry setup. Leave Process entirely on demand.
-  let early=initialVersion==='3.0'?componentBytes(false):null
-  early?.catch(()=>{}) // consumed by loadComponents, possibly after a model switch
+  const requests=new Map()
+  function layer(fine,junction=false,priority='auto'){
+    const files=fine?__FINE__:__RENDERED__
+    function get(file){
+      if(!requests.has(file.br)){
+        const request=componentBytes(file,priority).catch(error=>{
+          requests.delete(file.br)
+          throw error
+        })
+        requests.set(file.br,request)
+      }
+      return requests.get(file.br)
+    }
+    return junction?Promise.all(files.map(get)):get(files[0])
+  }
+  layer.release=()=>requests.clear()
+  if(initialVersion==='3.0')layer(false).catch(()=>{})
   const payload=lineData(bytes)
-  payload.push(fine=>{
-    if(fine||!early)return componentBytes(fine)
-    const first=early
-    early=null
-    return first
-  })
+  payload.push(layer)
   return buildPresentation(container,pins,payload,onMaterial,prepared)
 }
 // The viewer uses display meshes and normalized motion data only.
@@ -501,8 +510,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const updateJunction=createJunction30(line,part)
   let frameBay,frameOffset=0
   const clean=createBrush30(line,part)
-  function install(buffer,extra){
-    const surfaces=buffer&&componentSurfaces(buffer,extra,details)
+  function install(buffer,extra,previous){
+    const surfaces=buffer&&componentSurfaces(buffer,extra,previous)
     const groups=surfaces?.groups
     const root=new T.Group(),frame=new T.Group()
     root.add(frame)
@@ -533,39 +542,48 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const streamed=typeof source30==='function'
   if(!streamed)install(source30)
   const status=document.getElementById('component-load')
-  let overviewBytes,fineRequest,ready=false,loading=false,loadFailed=false
+  let installed,active,failed
   const painted=new Set()
-  async function loadComponents(){
-    if(ready)return
-    loadFailed=false
-    // Allow Process to start its transfer even while Rendered is streaming.
-    // Consume rejections immediately if the user switches away mid-transfer.
-    if(modern&&processMode&&!fineRequest){
-      fineRequest=source30(true).then(bytes=>({bytes}),error=>({error}))
-    }
-    if(loading)return
-    loading=true
-    dirty=true
+  function prepareProcess(){
+    if(!streamed||!modern||installed?.fine||!details||!navigator.onLine)return
+    const network=navigator.connection
+    if(network?.saveData||['slow-2g','2g','3g'].includes(network?.effectiveType))return
+    // Warm only on intent. Reuse the pending transfer on click, but leave
+    // the current scene, GPU buffers and selection untouched until then.
+    source30(true,current==='Premium','low').catch(()=>{})
+  }
+  function loadComponents(retry=false){
+    const fine=processMode||!!installed?.fine
+    const junction=current==='Premium'||!!installed?.junction
+    if(active?.fine===fine&&active.junction===junction)return
+    if(!retry&&failed?.fine===fine&&failed.junction===junction)return
+    const job=active={fine,junction}
+    failed=null
+    fetchComponents(job)
+  }
+  async function fetchComponents(job){
+    const {fine,junction}=job
     try{
-      overviewBytes??=await source30(false)
-      if(!details){install(overviewBytes);dirty=true}
-      if(fineRequest){
-        const {bytes,error}=await fineRequest
-        if(error)throw error
-        install(overviewBytes,bytes)
-        ready=true
-        overviewBytes=null
-      }
+      const [base,extra]=await Promise.all([source30(false,junction),fine?source30(true,junction):null])
+      // A later configuration or view can supersede this request. Reuse
+      // overview attributes only if their station layout still matches.
+      if(active!==job)return
+      const reuse=fine&&!installed?.fine&&installed?.junction===junction
+      install(base,extra,reuse?details:null)
+      installed=job
+      if(fine&&junction)source30.release()
     }catch(error){
-      loadFailed=true
+      if(active!==job)return
+      failed=job
       console.warn('Could not load 3.0 components',error)
     }finally{
-      fineRequest=null
-      loading=false
-      dirty=true
+      if(active===job){active=null;dirty=true}
     }
   }
-  if(streamed&&status)status.querySelector('button').onclick=loadComponents
+  if(streamed&&status)status.querySelector('button').onclick=()=>{
+    loadComponents(true)
+    dirty=true
+  }
   const arrangeBags=receivers(line)
   const swap=changeover(line,geometry[0].obj,arrangeBags.groups,part,shadow)
   // Identify the two different streams in the shared Mill II close-up.
@@ -817,14 +835,18 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     configure(plan,state.version)
     // Never show the previous 2.2 mechanism under a 3.0 Process label,
     // including on a slow connection or if the component download fails.
-    const pending=streamed&&modern&&!shell&&!ready
-    if(streamed&&modern&&!loadFailed&&((pending&&!fineRequest)||(!details&&!loading)))loadComponents()
+    const missing=streamed&&modern&&(!installed||(!shell&&!installed.fine)||(plan==='Premium'&&!installed.junction))
+    const pending=missing&&!shell
+    if(!missing){
+      active=null
+      failed=null
+    }else loadComponents()
     if(status)status.hidden=!pending
     canvas.hidden=pending
     if(pending){
       if(status){
-        status.querySelector('span').textContent=loadFailed?'3.0 components unavailable.':'Loading 3.0 components…'
-        status.querySelector('button').hidden=!loadFailed
+        status.querySelector('span').textContent=failed?'3.0 components unavailable.':'Loading 3.0 components…'
+        status.querySelector('button').hidden=!failed
       }
       isolate.hidden=true
       for(const pin of pins)pin.hidden=true
@@ -1033,7 +1055,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       render.render(stage,camera)
       if(still)shadeContacts(w,h)
     }
-    if(streamed&&modern&&details){
+    if(streamed&&modern&&details&&!missing){
       const mark=shell?'rendered-3d':'process-3d'
       if(!painted.has(mark)){
         painted.add(mark)
@@ -1042,7 +1064,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     }
     dirty=flowing
   }
-  return {projection,draw,view,zoom,dirty:()=>dirty||tween,cam,restore(value){
+  return {projection,draw,view,zoom,prepareProcess,dirty:()=>dirty||tween,cam,restore(value){
     if(value && Object.keys(base).every(key=>typeof value[key]===typeof base[key])){
       selection=null
       for(const key of Object.keys(base))cam[key]=value[key]

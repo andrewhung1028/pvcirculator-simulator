@@ -134,7 +134,7 @@ export function componentSurfaces(buffer,extra,previous){
     }
   }
   // Build only one copy of each draw buffer for the two identical mills.
-  const groups={intake:build('intake'),box:build('box'),frame:build('frame'),
+  const groups={intake:build('intake'),box:sets.box?build('box'):null,frame:build('frame'),
     bed1:build('bed1'),bed2:build('bed2'),mill:build('mill'),mill2:build('mill'),exit:build('exit')}
   cache.length=0
   return {groups,setDetail,geometries}

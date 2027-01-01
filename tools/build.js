@@ -17,7 +17,7 @@ async function asset(name,bytes){
   await writeFile('dist/'+file,bytes)
   return '/'+file
 }
-const [rendered,fine]=splitSurfaces(await readFile('web/static/components.gz'))
+const [rendered,fine,box,boxFine]=splitSurfaces(await readFile('web/static/components.gz'))
 const packed=packLine(JSON.parse(gunzipSync(await readFile('web/static/line.gz'))))
 const line=await asset('line.gz',gzipSync(packed,{level:9}))
 // Serve Brotli through the browser's native streaming decoder. Keep a gzip
@@ -28,7 +28,10 @@ async function model(name,bytes){
   })
   return {br:await asset(name+'.bin',br),gz:await asset(name+'.gz',bytes)}
 }
-const [overview,processDetail]=await Promise.all([model('rendered',rendered),model('components',fine)])
+const [overview,processDetail]=await Promise.all([
+  Promise.all([model('rendered',rendered),model('junction',box)]),
+  Promise.all([model('components',fine),model('junction-detail',boxFine)])
+])
 const parts={}
 for(const key of ['shell','hinges','joint'])parts[key]=await asset('mobile-v5-'+key+'.gz')
 const bundle={bundle:true,minify:true,format:'esm',target:'es2022',legalComments:'eof'}
