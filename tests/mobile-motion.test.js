@@ -10,24 +10,24 @@ import {poseAt,bindMotion} from '../web/mobile/motion.js'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
 test('DC10 uses the repeated 2.2 feed and omits box removal, then adds brush travel',()=>{
-  assert.deepEqual(starts,[0,8.49,26.38,45.21,112.50,178.80,184.80,194.09])
+  assert.deepEqual(starts,[0,8.49,26.38,45.21,112.50,178.80,184.80,205.10])
   assert.deepEqual(starts.map(progressAt),[0,1,2,3,4,5,6,7])
   assert.equal(poseAt(.30).down,1)
   assert.equal(poseAt(.30).push,0)
   assert.equal(poseAt(.50).push,1)
   assert.equal(poseAt(.91).down,0)
-  assert.equal(poseAt(.91).push,1)
+  assert.equal(poseAt(.91).push,.96)
   assert.equal(poseAt(1.5).lift,1)
   assert.equal(poseAt(2.35).grip,1)
   assert.equal(poseAt(2.35).lift,0)
   assert.ok(poseAt(5).brush>0&&poseAt(5).brush<1)
   assert.equal(poseAt(5.7).brush,1)
   let prev=-12
-  for(let tick=0;tick<=19409;tick++){
+  for(let tick=0;tick<=20510;tick++){
     const p=progressAt(tick/100),{x}=poseAt(p)
     if(tick)assert.ok(x>=prev-1e-8&&x-prev<.03,'transfer at '+tick)
     prev=x
-    assert.ok(phase(p)&&!/AGV|junction box/i.test(phase(p)))
+    assert.ok(phase(p)&&!/junction box/i.test(phase(p)))
   }
   near(prev,3.1675)
 })
@@ -53,15 +53,15 @@ test('DC10 STEP motion groups remain independent, reversible and discharge towar
   const layers=unpack(Uint8Array.from(data).buffer),animate=bindMotion(layers)
   const part=(layer,id)=>layers[layer].children.find(m=>m.userData.ids?.includes(id))
   const run=p=>animate(p,poseAt(p))
-  run(1.74)
+  run(1.65)
   near(part('Intake',513).position.x,2.26)
   run(2.375)
   near(part('Intake',513).position.x,0)
   near(part('Deframe',559).position.y,.099)
   near(part('Deframe',558).position.y,0)
-  near(part('Deframe',190).position.x,.19)
+  near(part('Deframe',190).position.x,.225)
   near(part('Deframe',187).position.x,-.045)
-  near(part('Deframe',25).position.x,.045)
+  near(part('Deframe',25).position.x,.080)
   assert.ok(poseAt(3).rails.every(r=>r.z< -1.2))
   const meshes=Object.values(layers).flatMap(g=>g.children)
   const snapshot=()=>meshes.map(m=>[...m.position,...m.quaternion])
@@ -72,5 +72,6 @@ test('DC10 STEP motion groups remain independent, reversible and discharge towar
     assert.deepEqual(snapshot(),saved)
   }
   run(0)
-  for(const m of meshes)near(m.position.length(),0)
+  const home=snapshot()
+  run(2.8);run(0);assert.deepEqual(snapshot(),home)
 })

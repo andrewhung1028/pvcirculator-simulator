@@ -1,4 +1,4 @@
-import {starts,progressAt,phase} from './cycle.js'
+import {starts,progressAt,cycleState,nextAction} from './cycle.js'
 import {$,all,icon,dialog,show} from '../ui.js'
 import {mountVideo} from './player.js'
 import {toScene,toSeconds,runTime} from './timing.js'
@@ -41,12 +41,12 @@ const captions=[
 ]
 const process=[
  ['Infeed','Feed','I052 checks the top frame. I048 moves down with the pusher to check clearance. A draw-wire encoder tracks lift height and a reed switch indicates the lower limit. Remove junction boxes before loading.'],
- ['Measurement','Measure','Stops center the panel before weighing, thickness measurement and scanning.'],
- ['Frame removal','Frame','Clamps hold the panel as the blades push each rail outward. The lower belt carries the rails to the operator side.'],
+ ['Measurement','Measure','The belt stops after a one-second hold. The fixture lifts and centers the panel, then releases the stops. Weighing precedes contact gauging.'],
+ ['Frame removal','Frame','Eight clamps hold the rails. The panel returns to the rollers before the rails drop onto the belt and travel to the weighing cart.'],
  ['Milling I','Mill I','The first mill removes the backsheet and routes the material to the first dust collector.'],
  ['Milling II','Mill II','The second mill removes the EVA and cell layer. A separate duct carries material to the second collector.'],
- ['Adhesive removal','Brush','A brush removes residue from the glass. The air knife uses air from the second milling blower.'],
- ['Glass outfeed','Glass','The external outfeed lift receives the cleaned glass.']
+ ['Adhesive removal','Brush','The brush spins up above the sheet and lowers over the backing roller. Alternating combs clean the brush. Mill II supplies cooling air.'],
+ ['Glass outfeed','Glass','Q05 inspects the glass in motion. After landing, Q03 sets the stack height and Q04 weighs the glass. The final sheet triggers a pallet exchange.']
 ]
 export const mobileStationCount=process.length
 export function mobileTour({enter,leave}){
@@ -72,9 +72,19 @@ export function mobileTour({enter,leave}){
   function updateMonitor(i){
     if(side!=='hmi')return
     $('hmi-clock').textContent=clock(track.time)
+    const state=cycleState(progressAt(track.time))
+    const text=(el,value)=>{if(el.textContent!==value)el.textContent=value}
+    const speed=state.speed==null?'':state.speed.toFixed(2)+' mm/s'
+    text($('g4-id'),state.id)
+    text($('g4-speed'),speed)
+    text($('g4-action'),state.title)
+    text($('g4-check'),state.check)
+    text($('g4-parallel'),state.parallel.join(' · '))
     rows.forEach((b,j)=>{
-      b.classList.toggle('now',j===i)
-      b.querySelector('em').textContent=j<i?'Done':j!==i?'Idle':playing?'Active':'Selected'
+      const current=state.active.includes(j),done=track.time>=track.duration||j<i&&!current
+      b.classList.toggle('now',current)
+      b.classList.toggle('done',done)
+      text(b.querySelector('em'),current?(playing?'Active':'Selected'):done?'Done':'Idle')
     })
   }
   function controls(){
@@ -110,13 +120,13 @@ export function mobileTour({enter,leave}){
       if($('sub').textContent!==title){$('sub').textContent=title;$('sub').title=note}
       model.deploy(t)
     }else{
-      const caption=phase(t)+' · Simulation'
+      const state=cycleState(t)
+      const caption=state.id+' · '+state.title
       if($('sub').textContent!==caption)$('sub').textContent=caption
       model.processAt(t)
     }
-    if(side==='hmi'&&$('hmi-clock').textContent!==clock(time))updateMonitor(i)
+    if(side==='hmi')updateMonitor(i)
     if(last!==i){
-      updateMonitor(i)
       last=i
       buttons.forEach((b,j)=>{
         b.classList.toggle('selected',j===i&&(isDeploy||time>0||index>=0))
@@ -262,9 +272,12 @@ export function mobileTour({enter,leave}){
     controlsBox.querySelectorAll('.hmi-mode,#hmi-stop,#frame-alert,#hmi-lamps,#hmi-timing,.hmi-metrics div:last-child,.hmi-options label:nth-child(2)').forEach(n=>n.remove())
     controlsBox.querySelector('.hmi-metrics small').textContent='Animation time'
     controlsBox.querySelector('#feed-label').textContent='Continuous feed'
-    pane.innerHTML='<div class="hmi-title">'+icon('plc')+'<div class="monitor-name"><h2>PLC Monitor</h2><span>2.0 Mobile · Simulation</span></div><span id="hmi-status"></span></div>'
+    pane.innerHTML='<div class="hmi-title">'+icon('plc')+'<div class="monitor-name"><h2>PLC Monitor</h2><span>2.0 Mobile · G4 simulation</span></div><span id="hmi-status"></span></div>'
     pane.firstChild.append(title)
-    pane.append(controlsBox)
+    const feed=document.createElement('div')
+    feed.id='mobile-g4'
+    feed.innerHTML='<div><strong id="g4-id"></strong><span id="g4-speed"></span></div><b id="g4-action"></b><div id="g4-check"></div><div id="g4-parallel"></div>'
+    pane.append(controlsBox,feed)
     const list=document.createElement('div')
     list.id='hmi-stations';pane.append(list)
     rows=process.map(([label],i)=>{
@@ -275,7 +288,8 @@ export function mobileTour({enter,leave}){
     $('hmi-run').onclick=play
     $('hmi-close').onclick=closeSide
     $('hmi-reset').onclick=()=>seek(0)
-    $('hmi-step').onclick=()=>select((Math.min(6,Math.floor(progressAt(track.time)))+1)%7)
+    $('hmi-step').title='Go to the next simulated action'
+    $('hmi-step').onclick=()=>seek(nextAction(track.time))
     $('hmi-loop').onchange=e=>loop.checked=e.target.checked
     $('hmi-speed').onchange=e=>{track.speed=+e.target.value;controls()}
     $('plc-toggle').setAttribute('aria-expanded','true')

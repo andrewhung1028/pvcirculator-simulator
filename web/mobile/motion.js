@@ -1,42 +1,57 @@
-import {windows} from './cycle.js'
+import {windows,syncAt,dischargeX} from './cycle.js'
+import {replayFeed} from './s04-feed.js'
 import {millPose} from '../milling.js'
-import {railPose} from '../sequence.js'
+import {stageTicks} from '../timing.js'
 
 const clamp=t=>Math.min(1,Math.max(0,t))
 const ease=(t,a,b)=>{const f=clamp((t-a)/(b-a));return f*f*(3-2*f)}
 const pulse=(t,a,b,c,d)=>ease(t,a,b)-ease(t,c,d)
-const inlet=-11.1105,measure=-8.263,frame=-5.486,out=3.1675
-const entries=[-3.45,-.48,1.64]
+const inlet=-11.1105,measure=-8.263,frame=-5.486
+// First approach at 250 mm/s for 1.9912 s to the 127 mm grip segment.
+const entries=[-2.494-.127-.250*1.9912,-.48,1.64]
 
 // Translate the 2.2 feed law to DC10 cutter axes, keeping the same
 // 1567 mm pass, transverse crank and approach/release timing.
 function mill(j,p){
   const u=clamp(p-3-j)
   const offset=[-1.7105,.7515][j]-.7835-[2.8065,5.9715][j]
-  const pose=millPose(j+4,u,windows[j+3],entries[j]-offset,entries[j+1]-offset)
-  return {...pose,x:pose.x+offset,depth:pulse(u,.23,.30,.72,.78),hood:pulse(u,.16,.23,.78,.84)}
+  const pose=millPose(j+4,u,windows[j+3],entries[j]-offset,entries[j+1]-offset,replayFeed)
+  return {...pose,x:pose.x+offset,depth:.35*pulse(u,.09,.16,.72,j===0?.76:.78)+.65*pulse(u,.26,.30,.72,j===0?.76:.78),
+    hood:pulse(u,j===0?.23:.228,.24,.78,j===0?.81:.82)}
 }
 export function poseAt(p){
   const mills=[mill(0,p),mill(1,p)]
-  const down=pulse(p,.22,.30,.84,.91),push=pulse(p,.30,.50,.91,1)
-  const x=p<1?inlet+.35*ease(p,.30,.50)+(measure-inlet-.35)*ease(p,.50,.84):
-    p<2?measure+(frame-measure)*ease(p,1.82,2):
-    p<3?frame+(entries[0]-frame)*ease(p,2.75,3):
-    p<4?mills[0].x:p<5?mills[1].x:
-    p<6?entries[2]+(2.25-entries[2])*ease(p,5,6):2.25+(out-2.25)*ease(p,6,6.19)
-  const lift=pulse(p,1.16,1.25,1.74,1.81)
-  const grip=pulse(p,2.21,2.31,2.5625,2.67)
-  const scan=pulse(p,1.43,1.74,1.74,1.98)
+  const down=pulse(p,.22,.30,.85,.91),push=pulse(p,.30,.50,.91,.96)-.04*pulse(p,.84,.85,.91,.96)
+  const sync=syncAt(p)
+  const x=p<1.07?inlet+.35*ease(p,.30,.50)+(measure-inlet-.35)*ease(p,.50,1.07):
+    p<2?measure+(frame-measure)*ease(p,1.82,1.97):
+    p<3?frame+(entries[0]-frame)*ease(p,2.80,3):
+    p<4?mills[0].x:p<4.89?mills[1].x:p<6?sync.x:dischargeX(p)
+  const lift=pulse(p,1.16,1.25,1.76,1.81)
+  const grip=pulse(p,2.21,2.25,2.58,2.63)
+  const scan=pulse(p,1.37,1.65,1.65,1.74)
   const rails=[0,1,2,3].map(i=>{
-    const r=railPose(i,144+48*clamp(p-2),0)
-    // Cross belt discharges towards the operator, -Z in the DC10 assembly.
-    return {x:Math.min(x,frame)+r.x,z:-r.z,yaw:-r.yaw,
-      drop:r.y-1.074-(.387+i*.024)*ease(p,2.895833,3)**2}
+    const short=i<2,sign=i%2?1:-1,begin=2.3125+i/16
+    const separate=ease(p,begin,begin+1/16)
+    const move=ease(p,2.63,2.66),fall=ease(p,2.66,2.71)**2
+    const turn=short?ease(p,2.75,2.89):0
+    const discharge=ease(p,2.75,2.97)
+    const side=short?sign*(.803+.145*separate):0
+    const edge=short?0:sign*(.488+.155*separate)
+    // D750 to the operator-side cart. Its deck is at Y 180 mm.
+    return {x:Math.min(x,frame)+side*(1-discharge)-.3295*move,
+      z:edge*(1-discharge)+(-1.999+(i-1.5)*.26)*discharge,
+      yaw:-sign*Math.PI*.5*turn,
+      drop:-.548*fall-.647*ease(p,2.89,2.97)**2}
   })
-  // The brush is just 310 mm downstream of mill II. Engage as the
-  // leading edge enters, without waiting for the trailing edge to clear.
-  const brush=clamp((x-1.0615+.815)/1.63)
-  return {x,down,push,lift,grip,scan,rails,mills,brush}
+  const brush=clamp((x-1.061+.8085)/1.617)
+  const contact=ease(x,.2525,.269)*(1-ease(x,1.864,1.8695))*(1-pulse(p,4.72,4.728,4.89,4.925))
+  const brushLift=1-contact
+  const spin=stageTicks(windows[4],clamp(p-4))/100+6*clamp(p-5)
+  const turns=Math.max(0,Math.min(50,spin-19))*1.6
+  const comb=brush*13%1
+  const nip=pulse(x,.531,.55,2.148,2.17)
+  return {x,down,push,lift,grip,scan,rails,mills,brush,brushLift,contact,turns,comb,nip}
 }
 
 // Absolute transforms keep pause, seek and mode changes reversible.
@@ -49,33 +64,44 @@ export function bindMotion(layers){
       if(!role)continue
       // The three separate rotary arms in the assembly share a pivot
       // with their actuator. Keep the pivot fixed during the clamping turn.
-      const swing=role.startsWith('swing')
+      const swing=stage===2&&role.startsWith('swing')
       const n=Number(role.at(-1))
       const pivot=swing?m.position.clone().set(...[
         [-5.460,1.445,-.170],[-6.333,1.445,-.384],[-5.958,1.445,-.384]
       ][n]):null
+      const arm=role==='swingArm'||role==='topProbe'
+      const hinge=arm?m.position.clone().set(-8.117,1.468,.662):null
       commands.push((p,s)=>{
         const u=p-stage
+        // From the stowed orientation to the measurement datum. Withdraw
+        // both probes before rotating away. Travel is illustrative.
+        if(arm){
+          m.rotation.y=-Math.PI/2*(1-pulse(p,1.45,1.49,1.62,1.65))
+          m.position.copy(hinge).applyQuaternion(m.quaternion).negate().add(hinge)
+          if(role==='topProbe')m.position.y=-.04*pulse(p,1.49,1.52,1.59,1.62)
+        }
+        if(role==='bottomProbe')m.position.y=.14*pulse(p,1.49,1.52,1.59,1.62)
+        if(role==='lengthProbe')m.position.y=-.10*(1-pulse(p,1.37,1.42,1.65,1.71))
         if(role==='scan')m.position.x=2.26*s.scan
         if(role==='lift')m.position.y=.035*s.lift
         if(role==='clamp')m.position.y=.099*s.grip
-        if(role==='gate')m.position.y=-.06*pulse(u,stage===1?.74:.67,stage===1?.82:.75,1,1.12)
+        if(role==='gate')m.position.y=-.06*(stage===1?pulse(u,.32,.37,.97,1):pulse(u,.16,.21,1,1.12))
         if(role.startsWith('center')){
           const stroke=stage===1?.054:.014
-          m.position.z=(role.endsWith('+')?-1:1)*stroke*pulse(u,0,.16,stage===1?.74:.21,stage===1?.82:.31)
+          m.position.z=(role.endsWith('+')?-1:1)*stroke*(stage===1?pulse(u,.25,.29,.32,.37):pulse(u,.04,.10,.16,.21))
         }
         if(swing||/^(blade|slide|housing)/.test(role)){
           const i=swing?(n===0?0:2):n,short=i<2,sign=i%2?1:-1
-          const open=pulse(u,.14,.25,.65,.74)
-          const push=pulse(u,.3125+i/16,.375+i/16,.61,.72)
-          const travel=(short?.045:.030)*open+
+          const open=pulse(u,.25,.28,.71,.75)
+          const push=pulse(u,.3125+i/16,.375+i/16,.71,.75)
+          const travel=(i===0?.035*pulse(u,.10,.16,.75,.80):0)+(short?.045:.030)*open+
             (swing||role.startsWith('blade')?(short?.145:.155)*push:0)
           m.position.set(0,0,0)
           if(swing){
-            const turn=pulse(u,.25,.30,.59,.64)
-            m.rotation.y=(pulse(u,0,.12,.74,.95)-turn)*Math.PI/2
+            const turn=pulse(u,.28,.30,.67,.70)
+            m.rotation.y=(pulse(u,.25,.28,.71,.75)-turn)*Math.PI/2
             m.position.copy(pivot).applyQuaternion(m.quaternion).negate().add(pivot)
-            m.position.y=-.010*pulse(u,.30,.3125,.5625,.59)
+            m.position.y=-.010*pulse(u,.30,.3125,.66,.67)
           }
           if(short)m.position.x-=sign*travel
           else m.position.z+=sign*travel
@@ -86,6 +112,21 @@ export function bindMotion(layers){
   for(const [j,group] of [layers.Milling,layers.second].entries()){
     for(const m of group.children){
       const u=m.userData.unit||''
+      if(u==='Mill Deflector')commands.push((p,s)=>{
+        m.position.z=(m.userData.role==='left'?1:-1)*.009*pulse(p-j,3.23,3.24,j?3.82:3.81,j?3.84:3.82)
+      })
+      if(u==='Mill Upper roller')commands.push(p=>{
+        m.position.y=-.003*pulse(p-j,3.14,3.16,3.84,3.85)
+      })
+      const teeth={98:16,99:17,142:14}[m.userData.role]
+      if(teeth){
+        m.geometry.computeBoundingBox()
+        const axis=m.geometry.boundingBox.getCenter(m.position.clone())
+        commands.push((p,s)=>{
+          m.rotation.z=-2*Math.PI*s.mills[j].driveTurns*17/teeth
+          m.position.copy(axis).applyQuaternion(m.quaternion).negate().add(axis)
+        })
+      }
       if(/^Mill (Y carriage|Z feed|Spindle|Photointerrupter)/.test(u)){
         commands.push((p,s)=>{
           m.position.z=s.mills[j].shift
@@ -97,16 +138,23 @@ export function bindMotion(layers){
   }
   for(const m of layers.Exit.children){
     const u=m.userData.unit
+    if(u==='S06 Brush drive'||u==='S06 Brush assembly'){
+      commands.push((p,s)=>{m.position.y=.010*(s.brushLift-1)})
+    }
     if(u==='S06 Steel brush'){
       m.geometry.computeBoundingBox()
       const axis=m.geometry.boundingBox.getCenter(m.position.clone())
       commands.push((p,s)=>{
-        m.rotation.z=-s.brush*2*Math.PI*28
+        m.rotation.z=-s.turns*2*Math.PI
         m.position.copy(axis).applyQuaternion(m.quaternion).negate().add(axis)
+        m.position.y+=.010*(s.brushLift-1) // Exaggerated clearance cue only
       })
     }
+    if(u==='S06 Roller'||u==='S06 Clamping')commands.push((p,s)=>{m.position.y=-.006*s.nip})
     if(u==='S06 Comb'||u==='S06 Comb slide')commands.push((p,s)=>{
-      m.position.z=.022*Math.sin(s.brush*16*Math.PI)
+      const offset=Number(m.userData.role)%2===1?.5:0
+      if(u==='S06 Comb')m.position.x=-.012*s.contact*pulse(s.comb-offset,0,.18,.24,.47)
+      m.position.z=.012*Math.sin(s.brush*16*Math.PI)*ease(s.x,.2525,.3)*(1-ease(s.x,1.90,1.99))
     })
   }
   return (p,s)=>{for(const command of commands)command(p,s)}

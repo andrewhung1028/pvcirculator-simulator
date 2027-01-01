@@ -19,8 +19,8 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
   const model=await loadAssembly(new T.Texture())
   const {layers,bridge,shell,style}=model
-  // The DC10 assembly contains 6,486 solids and 26 surface groups.
-  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6512)
+  // The DC10 assembly contains 6,566 solids and 26 surface groups.
+  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6592)
   for(const g of [layers.Intake,layers.Deframe,layers.Transport,layers.Exit]){
     for(const m of g.children){
       const {index,attributes:{position}}=m.geometry
@@ -31,7 +31,7 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
 
   const count=g=>g.children.reduce((a,m)=>a+(m.userData.parts||0),0)
-  assert.deepEqual([count(layers.Intake),count(layers.Deframe),count(layers.Transport),count(layers.Milling),count(layers.Exit)],[549,951,654,855,284])
+  assert.deepEqual([count(layers.Intake),count(layers.Deframe),count(layers.Transport),count(layers.Milling),count(layers.Exit)],[549,951,654,865,284])
   assert.equal(count(layers.dust),240)
   assert.equal(count(layers.mainFeet),35*8)
   assert.equal(count(layers.supportFeet),32*11)
@@ -318,7 +318,7 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
       const wire=deck.children.find(m=>m.userData.role==='drawWire')
       const terminal=deck.children.find(m=>m.userData.role==='terminal')
       for(const t of [0,4.98,6,6.66,7,6]){
-        const rise=mm(move(t))-400
+        const rise=mm(move(t))-(t>=6.78?350:550)
         assert.equal(mm(limits(wire).min.y),96)
         assert.equal(mm(limits(wire).max.y),177+rise)
         assert.equal(mm(limits(terminal).min.y),177+rise)

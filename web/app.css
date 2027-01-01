@@ -1047,3 +1047,10 @@ dialog:has(#signin) #body{padding:16px 25px 22px}
   dialog:has(#signin) .dialoghead{padding:13px 10px 0 18px}
   dialog:has(#signin) #body{padding:14px 18px 19px}
 }
+
+/* Mobile simulation. Keep the step and linked stations visible when paused. */
+#mobile-g4{padding:12px var(--pad);border-bottom:1px solid var(--edge);font-size:13px;line-height:1.45;color:#dadde0}
+#mobile-g4>div:first-child{display:flex;justify-content:space-between;color:var(--gold);font-variant-numeric:tabular-nums}
+#g4-action{display:block;color:white;margin:3px 0}
+#g4-parallel:not(:empty){color:var(--mint);margin-top:5px}
+@media(max-height:720px){#mobile-g4{font-size:12px;padding-block:6px}}

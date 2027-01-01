@@ -1,5 +1,5 @@
 import {bindMotion,poseAt} from './motion.js'
-import {platform} from './platform.js'
+import {platform,exchange} from './platform.js'
 import {modelData} from './assets.js'
 import {loadFine} from './detail4.js'
 import {pusherPhase} from './timing.js'
@@ -78,7 +78,7 @@ export async function init(onOrbit,onSelect){
    const hit=ray.intersectObjects(hits,false)[0]
    if(hit){
      const point=presentation.worldToLocal(hit.point)
-     onSelect(hit.object.parent===assembly.layers.brushSensors?5:point.z < -2.5?7:nearest(point.x))
+     onSelect(hit.object.parent===assembly.layers.Cart?2:hit.object.parent===assembly.layers.brushSensors?5:point.z < -2.5?7:nearest(point.x))
    }
  })
  ready=true
@@ -101,7 +101,7 @@ function mark(text,x,y,z,i){
 }
 let pick
 export function display(next,onSelect){
- mode=next;pick=onSelect;frameRay.visible=gapRay.visible=sheet.visible=rails.visible=beam.visible=false
+ mode=next;pick=onSelect;heightRay.visible=inspection.visible=frameRay.visible=gapRay.visible=sheet.visible=rails.visible=beam.visible=false
  const process=mode==='process'
  key.position.set(...(process?[-15,18,8]:[-15,24,7]))
  key.intensity=process?1.37:1.58
@@ -237,14 +237,17 @@ function fit(){
      target.set(-11.00,.81,0)
      dir.set(-.42,.21,1)
    }
-   if(station===2)target.set(-5.486,1.15,.32)
+   if(station===2)target.set(-5.68,.98,.90)
+   if(station===6){target.set(3.10,.96,.75);dir.set(-.40,.37,1)}
    if(station===1||station===2)dir.set(-.15,.46,1)
    if(station===3||station===4)dir.set(.57,.42,1)
  }
- const size=brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):detail?Math.max(4.15/ratio,3.25):Math.max(wide/ratio,high)
+ const size=brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):detail?Math.max((station===2||station===6?5.8:4.15)/ratio,station===6?4.15:3.25):Math.max(wide/ratio,high)
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
- const lift=station>=0&&cachedW<=720?size*.13:0
+ // Make room for the view switch above the paired Mill II and brush pins.
+ const lift=station>=0&&cachedW<=720?size*.13:
+   operator&&cachedW<=720&&cachedH<420?-size*22/cachedH:0
  Object.assign(C,{left:-size*ratio/2-offset,right:size*ratio/2-offset,top:size/2-lift,bottom:-size/2-lift})
  C.updateProjectionMatrix();busy=false;paint()
 }
@@ -260,15 +263,16 @@ function paint(){
  if(mode!=='deploy'&&station<0){
    const placed=[]
    const gap=cachedW<=720?30:40
+   const base=mode==='process'&&cachedW<=720&&cachedH<420?21:42
    for(const [el] of labels){
      if(el.hidden)continue
      const x=parseFloat(el.style.left),y=parseFloat(el.style.top)
      // The brush and second mill are only 377 mm apart along the line.
-     let stem=mode==='process'&&view==='operator'&&el.textContent==='05'?42+gap:42
+     let stem=mode==='process'&&view==='operator'&&el.textContent==='05'?base+gap:base
      while(placed.some(([a,b])=>Math.abs(a-x)<gap&&Math.abs(b-y+stem)<gap))stem+=gap
      el.style.setProperty('--stem',stem+'px')
      // Keep the longer leader behind the numbered targets it crosses.
-     el.style.zIndex=String(labels.length-Math.round((stem-42)/gap))
+     el.style.zIndex=String(labels.length-Math.round((stem-base)/gap))
      placed.push([x,y-stem])
    }
  }
@@ -314,7 +318,11 @@ function laserPath(){
  presentation.add(ray)
  return ray
 }
-const frameRay=laserPath(),gapRay=laserPath()
+const frameRay=laserPath(),gapRay=laserPath(),heightRay=laserPath()
+const inspection=box(presentation,0x00b592,1.453,1.30,0,.012,.01,.955)
+inspection.material=new T.MeshBasicMaterial({color:0x00d4ad})
+inspection.castShadow=inspection.receiveShadow=false
+inspection.visible=false
 frameRay.rotation.z=Math.PI/2
 frameRay.rotateX(Math.atan2(.28,.96))
 frameRay.scale.y=.245/.96
@@ -329,11 +337,18 @@ export function processAt(progress){
  animate(progress,s)
  if(mode==='process')assembly.flow(progress)
  const i=Math.min(6,Math.floor(progress))
- sheet.visible=rails.visible=mode!=='deploy'&&station!==7
+ rails.visible=mode!=='deploy'&&station!==7
+ const pallet=exchange(progress)
+ sheet.visible=rails.visible&&!pallet.returning
  const start=feedLift(progress),end=exitLift(progress)
- const bed=progress<1?start:progress>=6?end:1.289
- const framed=1-ease(2.5625,2.67,progress)
- sheet.position.set(s.x,bed+.005+.013*framed+.035*s.lift+.086*s.grip,0)
+ const bed=progress<.50?start:progress>=6?end:1.289
+ const optical=mode==='process'&&station!==7
+ heightRay.visible=optical&&progress>=4.22&&progress<6.47
+ heightRay.position.set(2.70,(end+1.4872)/2,0)
+ heightRay.scale.y=1.4872-end
+ inspection.visible=optical&&Math.abs(s.x-1.453)<.8085
+ const framed=1-ease(2.58,2.63,progress)
+ sheet.position.set(s.x,bed+.005+.013*framed+.035*s.lift+.086*s.grip,progress>=6?pallet.z:0)
  film.trial(s.down,s.push)
  const sampling=mode==='process'&&station!==7&&progress>=.22&&progress<=.30
  frameRay.visible=gapRay.visible=sampling
@@ -342,13 +357,13 @@ export function processAt(progress){
    gapRay.position.set(-10.3895,(head+surface)/2,.25)
    gapRay.scale.y=head-surface
  }
- beam.visible=mode==='process'&&station!==7&&progress>1.43&&progress<1.74
+ beam.visible=mode==='process'&&station!==7&&progress>1.37&&progress<1.65
  beam.position.set(-9.691+2.26*s.scan,1.562,0)
  trim(back,s.mills[0].cut)
  trim(cells,s.mills[1].cut)
  for(const [j,r] of s.rails.entries()){
    const rail=rails.children[j]
-   const y=progress<2.31?sheet.position.y:1.393
+   const y=progress<2.25?sheet.position.y:1.393
    rail.position.set(r.x,y+r.drop,r.z)
    rail.rotation.y=r.yaw
  }

@@ -40,7 +40,7 @@ function phase(seconds,duration,spin,park){
   return tau*(turns-(turns-Math.round(turns))*park)
 }
 
-export function millPose(station,u,window,entry,outlet){
+export function millPose(station,u,window,entry,outlet,feedModel){
   const mill=mills[station-4]
   const [,,position,ready,start,end,,raised,release,done]=window.map(([,t])=>t)
   const tick=stageTicks(window,u)
@@ -49,7 +49,7 @@ export function millPose(station,u,window,entry,outlet){
   // Sampled knots on the 40.01 s reference pass. Preserve the faster
   // final feed and the short settling interval on rescaled batch windows.
   const time=clamp(cutting/duration)*passSeconds
-  const distance=Math.min(span,Math.min(time,changeAt)*.03894266+Math.max(0,time-changeAt)*.0445059)
+  const distance=feedModel?feedModel(time).mm/1000:Math.min(span,Math.min(time,changeAt)*.03894266+Math.max(0,time-changeAt)*.0445059)
   const t=mill.approach*clamp((tick-position)/(ready-position))
   const grip=rollerTravel(t,mill)
   const inbound=(mill.start-.127-entry)*clamp(t/mill.free)+.127*grip
