@@ -176,8 +176,8 @@ function prepareRenderer(){
 }
 
 export async function createScene(container,pins,onMaterial,initialVersion){
-  // Start the shared vertex transfer while the GPU and main line load.
-  // The small line file and the first paint keep priority on slow links.
+  // Keep the line transfer uncontested. Start shared vertices as soon as
+  // its bytes arrive, even if the GPU is still initializing.
   const requests=new Map()
   function get(file,priority){
     if(!requests.has(file.br)){
@@ -196,7 +196,7 @@ export async function createScene(container,pins,onMaterial,initialVersion){
   layer.motion=()=>get(__MOTION__,'low')
   layer.release=()=>requests.clear()
   const line=gzipBytes(__LINE__)
-  if(initialVersion==='3.0')layer(false,false,'low').catch(()=>{})
+  if(initialVersion==='3.0')line.then(()=>layer(false,false,'low')).catch(()=>{})
   const [bytes,prepared]=await Promise.all([
     line,
     new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))).then(prepareRenderer)
@@ -601,18 +601,13 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const {fine,junction}=job
     try{
       const shared=source30(false,junction)
-      let base,extra
-      if(fine){
-        const detail=source30(true,junction,job.background?'low':'high')
-        if(!installed)prepareShaders()
-        ;[base,extra]=await Promise.all([shared,detail])
-      }else{
-        // Overlap the motion file with a slow shared transfer, but give
-        // the first interactive frame a chance to switch straight to Process.
-        await Promise.race([shared,new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,160)))])
-        if(active!==job)return
-        ;[base]=await Promise.all([shared,loadMotion()])
-      }
+      // Keep motion traffic out of the first interaction even on fast links
+      // where the shared vertices can arrive before the initial paint.
+      const auxiliary=fine?source30(true,junction,job.background?'low':'high'):
+        new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,120)))
+          .then(()=>active===job?loadMotion():undefined)
+      if(fine&&!installed)prepareShaders()
+      const [base,extra]=await Promise.all([shared,auxiliary])
       // A later configuration or view can supersede this request. Reuse
       // overview attributes only if their station layout still matches.
       if(active!==job)return
