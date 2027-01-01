@@ -178,3 +178,22 @@ body.with-dock.with-plc #exhibit{grid-template-columns:minmax(0,1fr) var(--hmi-w
  body.with-tasks.ws-tabs #exhibit{grid-template-rows:0 38px minmax(0,1fr)}
  .with-tasks main{visibility:hidden;overflow:hidden}
 }
+
+.ws-priority{margin-top:12px;border:1px solid #dce2e7;border-radius:10px;overflow:hidden}
+.ws-priority button{width:100%;display:block;min-height:0;text-align:left;white-space:normal;padding:13px 14px;background:white;border:0;border-radius:0;line-height:1.4}
+.ws-priority button+button{border-top:1px solid #dce2e7}
+.ws-priority .ws-label,.ws-reading{display:flex;align-items:center;gap:9px}
+.ws-priority .ws-label{font-size:clamp(14px,3.6cqw,17px);letter-spacing:-.02em;font-weight:800}
+.ws-priority .ws-label svg:last-child,.ws-reading strong{margin-left:auto}
+.ws-priority .ws-reading{margin:9px 0 5px;color:#455666;font-size:12px}
+.ws-priority .ws-reading strong{color:var(--ink);font-size:14px}
+.ws-priority progress{display:block;width:100%;height:6px;appearance:none;border:none;margin:0 0 8px;border-radius:4px;overflow:hidden;background:#e4e9ed;accent-color:#147953}
+.ws-priority progress::-webkit-progress-bar{background:#e4e9ed}
+.ws-priority progress::-webkit-progress-value{background:#148459}
+.ws-manuals{display:block;margin-top:8px;border-left:3px solid #ffda00;padding-left:10px;font-size:clamp(12px,3.25cqw,14px);line-height:1.55;font-weight:650}
+.ws-manuals span{display:block}
+.ws-priority~.ws-menu button{min-height:49px}
+@container (max-width:300px){
+ .ws-priority button{padding:10px}
+ .ws-manuals{padding-left:6px}
+}

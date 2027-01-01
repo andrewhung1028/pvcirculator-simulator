@@ -1,4 +1,4 @@
-import {contents} from './workspace-content.js'
+import {customerSummary,contents} from './workspace-content.js'
 import matrix from '../server/staff-matrix.json' with {type:'json'}
 import {$,api,icon,esc,notify,fragment} from './ui.js'
 import {sections} from './workspace-data.js'
@@ -126,8 +126,10 @@ export function workspace({mobile,refresh,closeSide,profile}){
       (orders.length>1?icon('down',16)+'<select aria-label="Order and equipment" id="workspace-scope">'+orders.map(x=>'<option value="'+esc(x.id)+'" '+(scope===x.id?'selected':'')+'>'+esc([x.organization,x.site,x.order_ref,x.equipment,x.audience].join(' · '))+'</option>').join('')+'</select>':'')+'</div>'
     const action=(x,compact)=>'<button data-area="'+x.id+'" aria-pressed="false" title="'+esc(x.caption||x.title)+'">'+icon(x.icon,compact?19:18)+
       (compact?esc(x.title):'<span>'+esc(x.title)+'<small>'+esc(x.caption)+'</small></span>'+icon('prev',15))+'</button>'
-    list.innerHTML=picker+'<div class="ws-daily">'+items.slice(0,3).map(x=>action(x,true)).join('')+'</div><div class="ws-menu">'+
-      items.slice(3).filter(x=>x.id!=='account').map(x=>action(x,false)).join('')+'</div>'
+    const lead=!staff&&o?.access?customerSummary(o,!!item('documents')):''
+    const more=items.slice(3).filter(x=>x.id!=='account'&&(!lead||!['orders','documents'].includes(x.id)))
+    list.innerHTML=picker+lead+'<div class="ws-daily">'+items.slice(0,3).map(x=>action(x,true)).join('')+'</div><div class="ws-menu">'+
+      more.map(x=>action(x,false)).join('')+'</div>'
     $('ws-user').innerHTML='<button data-area="account" aria-label="My Account">'+icon('account',24)+'<span><strong>My Account</strong><small>'+esc(name)+'</small></span><b id="workspace-tag">'+esc(staff?(role?role+' · Active':'Staff'):'Customer')+'</b>'+icon('prev',14)+'</button>'
   }
   function paint(){

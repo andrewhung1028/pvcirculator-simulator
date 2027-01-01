@@ -48,10 +48,10 @@ export function sections({staff,platform,account,order:o,detail:d}){
   }else{
     const permitted=i=>access?.rights.some(r=>Math.floor(r/5)===i)
     if(access)add('equipment','Equipment','box','Assigned equipment and site',[...assigned,phase])
-    if(o)add('orders','Orders & Delivery','truck',o.invitation?'Equipment invitation':'Progress, milestones and handover',
+    if(o)add('orders',o.invitation?'Equipment invitation':'Order Progress','truck',o.invitation?'Equipment invitation':'Progress, milestones and handover',
       [...assigned,...(o.invitation?tasks:updates.length?updates:['No published updates.'])])
-    for(const [i,id,title,icon,caption] of [[6,'documents','Documents','folder','Equipment documentation'],[5,'training','Training','training','Training permissions'],[7,'support','Technical Support','support','Service permissions'],[8,'history','History','history','Record permissions']]){
-      if(permitted(i))add(id,title,icon,caption,[o.equipment+' · '+phase,'Permitted actions · '+['View','Download','Edit','Approve','Manage'].filter((_,j)=>access.rights.includes(i*5+j)).join(' · '),'This view shows your permissions only.'])
+    for(const [i,id,title,icon,caption] of [[6,'documents','Digital Handover','folder','Equipment manuals and acceptance'],[5,'training','Training','training','Training permissions'],[7,'support','Technical Support','support','Service permissions'],[8,'history','History','history','Record permissions']]){
+      if(i===6?access?.rights.includes(30):permitted(i))add(id,title,icon,caption,[o.equipment+' · '+phase,'Permitted actions · '+['View','Download','Edit','Approve','Manage'].filter((_,j)=>access.rights.includes(i*5+j)).join(' · '),'This view shows your permissions only.'])
     }
     if(o?.management)add('organization','Organization','building','Sites, members and permissions',assigned)
     add('account','My Account','account','Passkey and current access',['Customer ID · '+account,access?.roles.join(' · '),!o?'No equipment assigned.':null].filter(Boolean))
