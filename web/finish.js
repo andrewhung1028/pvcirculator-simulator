@@ -164,7 +164,7 @@ export function finish(parent,batches,geometry,process){
     const surface=new T.BufferGeometry()
     surface.setAttribute('position',new T.BufferAttribute(pos,3))
     surface.setAttribute('normal',new T.BufferAttribute(normal,3))
-    surface.setIndex(indices)
+    surface.setIndex(indices instanceof Int32Array?new T.Uint16BufferAttribute(indices,1):indices)
     const props={color,side,depthWrite,toneMapped,opacity,transparent:opacity<1}
     if(layer===1&&[0x8eb6c4,0xd9e2e6,0xf2f5f6].includes(color)){
       if(color!==0x8eb6c4)coat(surface,enamel,grain)

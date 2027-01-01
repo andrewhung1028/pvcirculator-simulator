@@ -29,7 +29,7 @@ const db=await (async()=>{
 })()
 const files = new Set(readdirSync('dist'))
 const types={'.mp4':'video/mp4','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2',
-  '.html':'text/html; charset=utf-8','.gz':'application/gzip','.txt':'text/plain','.xml':'application/xml','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}
+  '.html':'text/html; charset=utf-8','.bin':'application/octet-stream','.gz':'application/gzip','.txt':'text/plain','.xml':'application/xml','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}
 const token = randomBytes(32).toString('base64url')
 const sessionFile='scratch/desk-'+port
 mkdirSync('scratch',{recursive:true,mode:0o700})
@@ -70,6 +70,7 @@ const service=createServer(async(req,res)=>{
     const mime=types[extname(file)]
     if(!['GET','HEAD'].includes(req.method)||!files.has(file)||!mime)fail(404,'not_found')
     if(/^v-[0-9a-f]{16}-/.test(file))res.setHeader('Cache-Control','public, max-age=31536000, immutable')
+    if(/^v-[0-9a-f]{16}-(components|rendered)\.bin$/.test(file))res.setHeader('Content-Encoding','br')
     if(mime==='video/mp4'){
       // Stream bounded byte ranges so video seeking works like the public CDN.
       const {size}=statSync('dist/'+file)

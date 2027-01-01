@@ -1,3 +1,4 @@
+import {componentSurfaces} from '../web/components30.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -13,7 +14,23 @@ test('Rendered and Process preserve every indexed position and normal in triangl
   const base=gunzipSync(first)
   const original=surfaceLayers(gunzipSync(source))
   const overview=surfaceLayers(base)
-  const full=surfaceLayers(base,gunzipSync(rest))
+  const extra=gunzipSync(rest)
+  const full=surfaceLayers(base,extra)
+  const direct=componentSurfaces(base,extra)
+  const upgraded=componentSurfaces(base,extra,componentSurfaces(base))
+  for(const fine of [false,true]){
+    direct.setDetail(null,fine)
+    upgraded.setDetail(null,fine)
+    for(const [bay,meshes] of Object.entries(direct.geometries)){
+      for(const [name,mesh] of Object.entries(meshes)){
+        const live=upgraded.geometries[bay][name]
+        assert.deepEqual(live.index.array,mesh.index.array,bay+' '+name+' indices')
+        if(!fine)for(const key of ['position','normal','color']){
+          assert.deepEqual(live.attributes[key].array,mesh.attributes[key].array,bay+' '+name+' '+key)
+        }
+      }
+    }
+  }
   assert.deepEqual(overview.sets,original.sets)
   const rollers=new Set()
   for(const [bay,groups] of Object.entries(original.sets))for(const [name,rows] of Object.entries(groups)){

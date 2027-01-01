@@ -35,7 +35,7 @@ export function surfaceData(buffer){
 
 // The second stream appends vertices and supplies the high-detail indices.
 // The original single-file format remains valid for offline presentations.
-export function surfaceLayers(buffer,extra){
+export function surfaceLayers(buffer,extra,reuse=false){
   const base=surfaceData(buffer)
   if(!extra)return base
   const fine=surfaceData(extra)
@@ -44,19 +44,23 @@ export function surfaceLayers(buffer,extra){
     return [offset,count+more,near+high,far]
   })
   function unpack(i){
+    if(!fine.shapes[i][2])return base.unpack(i)
+    const [,prefix,,far]=base.shapes[i]
+    const b=fine.unpack(i),count=prefix+b.count
+    // Keep fine index deltas in source order on the wire. A bit per
+    // vertex maps them to the two contiguous vertex blocks on the GPU.
+    const remap=new Uint32Array(count)
+    let first=0,rest=prefix
+    for(let j=0;j<count;j++)remap[j]=b.tail[j>>3]&(1<<(j&7))?first++:rest++
+    for(let j=0;j<b.near;j++)b.indices[j]=remap[b.indices[j]]
+    // A live upgrade already has transformed overview vertices and indices.
+    if(reuse)return {prefix,count,far,near:b.near,indices:b.indices,p:b.p,normal:b.normal}
     const a=base.unpack(i)
-    if(!fine.shapes[i][2])return a
-    const b=fine.unpack(i),count=a.count+b.count
     const p=new Float32Array(count*3),normal=new Int8Array(count*3)
     const indices=new Uint32Array(b.near+a.far)
     p.set(a.p);p.set(b.p,a.p.length)
     normal.set(a.normal);normal.set(b.normal,a.normal.length)
-    // Keep fine index deltas in source order on the wire. A bit per
-    // vertex maps them to the two contiguous vertex blocks on the GPU.
-    const remap=new Uint32Array(count)
-    let first=0,rest=a.count
-    for(let j=0;j<count;j++)remap[j]=b.tail[j>>3]&(1<<(j&7))?first++:rest++
-    for(let j=0;j<b.near;j++)indices[j]=remap[b.indices[j]]
+    indices.set(b.indices)
     indices.set(a.indices,b.near)
     return {p,normal,indices,count,near:b.near,far:a.far}
   }

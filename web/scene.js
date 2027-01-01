@@ -1,3 +1,4 @@
+import {lineData} from './lineData.js'
 import {inletJob} from './infeed.js'
 import {changeover,motion} from './changeover.js'
 import {barrelX,separator} from './separation.js'
@@ -110,33 +111,53 @@ export function componentFocus({object,instanceId,point,faceIndex},previousZoom=
   }}
 }
 
+async function gzipBytes(url){
+  const response=await fetch(url)
+  if(!response.ok)throw Error('Surface unavailable')
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
+async function componentBytes(fine){
+  const {br,gz}=fine?__FINE__:__RENDERED__
+  const response=await fetch(br)
+  if(response.ok&&response.headers.get('Content-Encoding')==='br')return response.arrayBuffer()
+  // Static file hosts without the encoding rule can still run the showroom.
+  response.body?.cancel()
+  return gzipBytes(gz)
+}
+
+function prepareRenderer(){
+  const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'})
+  // Use the same PMREM generator and pass order as the reference lighting.
+  const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(render)
+  const environment=pmrem.fromScene(studio,.04).texture
+  const reflection=studioReflection(pmrem)
+  studio.dispose()
+  pmrem.dispose()
+  return {render,reflection,environment}
+}
+
 export async function createScene(container,pins,onMaterial){
-  const data = await fetch(__LINE__)
-  if(!data.ok)throw Error('surface unavailable')
-  const bytes = data.body.pipeThrough(new DecompressionStream('gzip'))
-  const payload=await new Response(bytes).json()
-  // A 2.2-only visit should not pay the network or memory cost of 3.0.
-  payload.push(async fine=>{
-    const response=await fetch(fine?__FINE__:__RENDERED__)
-    if(!response.ok)throw Error('component surfaces unavailable')
-    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  })
-  return buildPresentation(container,pins,payload,onMaterial)
+  // Start the GPU work while the line is still streaming. Yield the first
+  // frame to the page shell even on a warm cache.
+  const [bytes,prepared]=await Promise.all([
+    gzipBytes(__LINE__),
+    new Promise(resolve=>requestAnimationFrame(resolve)).then(prepareRenderer)
+  ])
+  const payload=lineData(bytes)
+  payload.push(componentBytes)
+  return buildPresentation(container,pins,payload,onMaterial,prepared)
 }
 // The viewer uses display meshes and normalized motion data only.
-export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys,source30],onMaterial){
+export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys,source30],onMaterial,prepared=prepareRenderer()){
   const V=(...a)=>new T.Vector3(...a),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const stage=new T.Scene(),camera=new T.PerspectiveCamera(19,1,.05,360);
-  const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
+  const {render,reflection,environment}=prepared
   const gl=render.getContext()
   const maxSide=Math.min(render.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
     ...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
   const scaleForPlayback=playbackScale()
-  const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(render)
-  const environment=pmrem.fromScene(studio,.04).texture
-  const reflection=studioReflection(pmrem)
   const shadeContacts=contactPass(render,stage,camera)
-  studio.dispose();pmrem.dispose()
   render.toneMapping=T.ACESFilmicToneMapping;
   render.setClearColor(0,0);
   const canvas=render.domElement;
@@ -451,7 +472,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   let frameBay,frameOffset=0
   const clean=createBrush30(line,part)
   function install(buffer,extra){
-    const surfaces=buffer&&componentSurfaces(buffer,extra)
+    const surfaces=buffer&&componentSurfaces(buffer,extra,details)
     const groups=surfaces?.groups
     const root=new T.Group(),frame=new T.Group()
     root.add(frame)
@@ -482,18 +503,26 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const streamed=typeof source30==='function'
   if(!streamed)install(source30)
   const status=document.getElementById('component-load')
-  let overviewBytes,ready=false,loading=false,loadFailed=false
+  let overviewBytes,fineRequest,ready=false,loading=false,loadFailed=false
   const painted=new Set()
   async function loadComponents(){
-    if(loading||ready)return
-    loading=true
+    if(ready)return
     loadFailed=false
+    // Allow Process to start its transfer even while Rendered is streaming.
+    // Consume rejections immediately if the user switches away mid-transfer.
+    if(modern&&processMode&&!fineRequest){
+      fineRequest=source30(true).then(bytes=>({bytes}),error=>({error}))
+    }
+    if(loading)return
+    loading=true
     dirty=true
     try{
       overviewBytes??=await source30(false)
       if(!details){install(overviewBytes);dirty=true}
-      if(modern&&processMode){
-        install(overviewBytes,await source30(true))
+      if(fineRequest){
+        const {bytes,error}=await fineRequest
+        if(error)throw error
+        install(overviewBytes,bytes)
         ready=true
         overviewBytes=null
       }
@@ -501,6 +530,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
       loadFailed=true
       console.warn('Could not load 3.0 components',error)
     }finally{
+      fineRequest=null
       loading=false
       dirty=true
     }
@@ -758,7 +788,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     // Never show the previous 2.2 mechanism under a 3.0 Process label,
     // including on a slow connection or if the component download fails.
     const pending=streamed&&modern&&!shell&&!ready
-    if(streamed&&modern&&!loading&&!loadFailed&&(pending||!details))loadComponents()
+    if(streamed&&modern&&!loadFailed&&((pending&&!fineRequest)||(!details&&!loading)))loadComponents()
     if(status)status.hidden=!pending
     canvas.hidden=pending
     if(pending){

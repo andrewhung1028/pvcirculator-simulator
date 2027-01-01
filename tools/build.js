@@ -1,3 +1,6 @@
+import {brotliCompress,constants,gzipSync,gunzipSync} from 'node:zlib'
+import {promisify} from 'node:util'
+import {packLine} from './pack-line.js'
 import {createHash} from 'node:crypto'
 import {splitSurfaces} from './split-surfaces.js'
 import { build } from 'esbuild'
@@ -15,7 +18,17 @@ async function asset(name,bytes){
   return '/'+file
 }
 const [rendered,fine]=splitSurfaces(await readFile('web/static/components.gz'))
-const line=await asset('line.gz')
+const packed=packLine(JSON.parse(gunzipSync(await readFile('web/static/line.gz'))))
+const line=await asset('line.gz',gzipSync(packed,{level:9}))
+// Serve Brotli through the browser's native streaming decoder. Keep a gzip
+// variant for plain static mirrors without the Content-Encoding rule.
+async function model(name,bytes){
+  const br=await promisify(brotliCompress)(gunzipSync(bytes),{
+    params:{[constants.BROTLI_PARAM_QUALITY]:10}
+  })
+  return {br:await asset(name+'.bin',br),gz:await asset(name+'.gz',bytes)}
+}
+const [overview,processDetail]=await Promise.all([model('rendered',rendered),model('components',fine)])
 const parts={}
 for(const key of ['shell','hinges','joint'])parts[key]=await asset('mobile-v5-'+key+'.gz')
 const bundle={bundle:true,minify:true,format:'esm',target:'es2022',legalComments:'eof'}
@@ -26,8 +39,8 @@ await build({...bundle,entryPoints:['web/mobile/show.js'],outfile:'dist/mobile.j
 await build({...bundle,entryPoints:['web/showroom.js','web/app.css','web/portal.js','web/portal.css','web/staff-access.js','web/staff-access.css'],
   outdir:'dist',external:['*.woff2','/v-*'],define:{
     __LINE__:JSON.stringify(line),
-    __RENDERED__:JSON.stringify(await asset('rendered.gz',rendered)),
-    __FINE__:JSON.stringify(await asset('components.gz',fine)),
+    __RENDERED__:JSON.stringify(overview),
+    __FINE__:JSON.stringify(processDetail),
     __MOBILE_JS__:JSON.stringify(await asset('mobile.js')),
     __MOBILE_PARTS__:JSON.stringify(parts)
   }})

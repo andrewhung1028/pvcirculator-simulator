@@ -5,8 +5,8 @@ import {extrusionMaterial} from './processStyle.js'
 // Compact, anonymous display surfaces. Neither the engineering tree nor
 // product identifiers, constraints or STEP files are required by the viewer.
 // The two index streams share vertices. Only the viewed bay needs fine detail.
-export function componentSurfaces(buffer,extra){
-  const {shapes,sets,bounds,unpack}=surfaceLayers(buffer,extra)
+export function componentSurfaces(buffer,extra,previous){
+  const {shapes,sets,bounds,unpack}=surfaceLayers(buffer,extra,!!previous)
   const cache=[],geometries={},detail=[]
   const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.58,side:T.DoubleSide})
   const rail=extrusionMaterial(metal)
@@ -24,12 +24,23 @@ export function componentSurfaces(buffer,extra){
     const fine=new T.BufferAttribute(new Index(n),1),coarse=new T.BufferAttribute(new Index(m),1)
     const xyz=new Float32Array(size),color=new Uint8Array(size),normals=new Int8Array(size)
     const pieces=[],ink=new T.Color()
-    let cursor=0,fi=0,ci=0
+    const prior=previous?.geometries[key][name]
+    let cursor=0,fi=0,ci=0,oldCursor=0
     for(const [id,hue,x,y,z,a,b,c,d,e,f,g,h,i] of list){
-      const {p,normal,indices,near,far,count}=cache[id]??=unpack(id)
+      const {p,normal,indices,near,far,count,prefix}=cache[id]??=unpack(id)
+      // The overview vertices form the prefix of each part. Reuse their
+      // final GPU values, only transforming the additional Process vertices.
+      if(prefix!==undefined){
+        const start=3*oldCursor,end=start+3*prefix,at=3*cursor
+        xyz.set(prior.attributes.position.array.subarray(start,end),at)
+        normals.set(prior.attributes.normal.array.subarray(start,end),at)
+        color.set(prior.attributes.color.array.subarray(start,end),at)
+        const src=prior.index.array
+        for(let j=0;j<far;j++,ci++)coarse.array[ci]=src[ci]+cursor-oldCursor
+      }
       ink.setHex(hue)
       const r=Math.round(255*ink.r),s=Math.round(255*ink.g),t=Math.round(255*ink.b)
-      for(let j=0,v=cursor*3;j<p.length;j+=3,v+=3){
+      for(let j=0,v=(cursor+(prefix??0))*3;j<p.length;j+=3,v+=3){
         const u=p[j],w=p[j+1],k=p[j+2]
         xyz[v]=(x+a*u+b*w+c*k)*.001
         xyz[v+1]=(y+d*u+e*w+f*k)*.001
@@ -41,7 +52,8 @@ export function componentSurfaces(buffer,extra){
         color[v]=r;color[v+1]=s;color[v+2]=t
       }
       for(let j=0;j<near;j++)fine.array[fi++]=indices[j]+cursor
-      for(let j=near;j<near+far;j++)coarse.array[ci++]=indices[j]+cursor
+      if(prefix===undefined)for(let j=near;j<near+far;j++)coarse.array[ci++]=indices[j]+cursor
+      oldCursor+=prefix??count
       pieces.push([fi/3,ci/3,cursor,cursor+count])
       cursor+=count
     }
@@ -125,5 +137,5 @@ export function componentSurfaces(buffer,extra){
   const groups={intake:build('intake'),box:build('box'),frame:build('frame'),
     bed1:build('bed1'),bed2:build('bed2'),mill:build('mill'),mill2:build('mill'),exit:build('exit')}
   cache.length=0
-  return {groups,setDetail}
+  return {groups,setDetail,geometries}
 }
