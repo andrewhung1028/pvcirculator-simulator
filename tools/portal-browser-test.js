@@ -27,7 +27,7 @@ async function pageFor(who,staff,width=1340){
       return route.fulfill({status:r.statusCode,headers,json:r.data})
     }
     const name=url.pathname.slice(1)||'index.html'
-    if(!/^(index\.html|showroom\.js|app\.css|wordmark\.svg|portal\.(js|css|html)|Manrope\.woff2|brand\.svg)$/.test(name))return route.abort()
+    if(!/^(?:v-[0-9a-f]{16}-)?(index\.html|showroom\.js|app\.css|wordmark\.svg|portal\.(js|css|html)|Manrope\.woff2|brand\.svg)$/.test(name))return route.abort()
     await route.fulfill({path:'dist/'+name,contentType:types[name.split('.')[1]],headers:{'Content-Security-Policy':csp}})
   })
   const page=await context.newPage()

@@ -111,13 +111,13 @@ export function componentFocus({object,instanceId,point,faceIndex},previousZoom=
 }
 
 export async function createScene(container,pins,onMaterial){
-  const data = await fetch('/line.gz')
+  const data = await fetch(__LINE__)
   if(!data.ok)throw Error('surface unavailable')
   const bytes = data.body.pipeThrough(new DecompressionStream('gzip'))
   const payload=await new Response(bytes).json()
   // A 2.2-only visit should not pay the network or memory cost of 3.0.
-  payload.push(async()=>{
-    const response=await fetch('/components.gz')
+  payload.push(async fine=>{
+    const response=await fetch(fine?__FINE__:__RENDERED__)
     if(!response.ok)throw Error('component surfaces unavailable')
     return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   })
@@ -446,29 +446,57 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   shadow(0,0,6.3,2.6,option)
   const exterior=finish(layers[3].group,surfaces,geometry,layers[2].group)
   const cover30=enclosures30(layers[3].group,exterior.paint,part)
-  let updateIntake,updateFrame,machines,details,loading=false,loadFailed=false
+  let updateIntake,updateFrame,machines,details,assembly
   const updateJunction=createJunction30(line,part)
-  const frameBay=new T.Group()
-  line.add(frameBay)
+  let frameBay,frameOffset=0
   const clean=createBrush30(line,part)
-  function install(buffer){
-    const surfaces=buffer&&componentSurfaces(buffer)
+  function install(buffer,extra){
+    const surfaces=buffer&&componentSurfaces(buffer,extra)
     const groups=surfaces?.groups
-    updateIntake=createIntake30(line,part,groups?.intake)
-    updateFrame=createFrame30(frameBay,part,groups?.frame)
-    if(groups)machines=createMachines30(line,part,groups,geometry)
+    const root=new T.Group(),frame=new T.Group()
+    root.add(frame)
+    const intake=createIntake30(root,part,groups?.intake)
+    const removal=createFrame30(frame,part,groups?.frame)
+    const drive=groups&&createMachines30(root,part,groups,geometry)
+    // Retire the previous assembly only after the replacement is ready.
+    // The unit box and paint library also belong to other parts of the line.
+    if(assembly){
+      assembly.removeFromParent()
+      const resources=new Set(),shared=new Set(paints.values())
+      assembly.traverse(o=>{
+        if(o.isInstancedMesh)resources.add(o)
+        if(o.geometry&&o.geometry!==solid)resources.add(o.geometry)
+        if(o.material&&!shared.has(o.material))resources.add(o.material)
+      })
+      for(const resource of resources)resource.dispose()
+    }
+    frame.position.x=frameOffset
+    assembly=root
+    line.add(root)
+    frameBay=frame
+    updateIntake=intake
+    updateFrame=removal
+    machines=drive
     details=surfaces
   }
   const streamed=typeof source30==='function'
   if(!streamed)install(source30)
   const status=document.getElementById('component-load')
+  let overviewBytes,ready=false,loading=false,loadFailed=false
+  const painted=new Set()
   async function loadComponents(){
-    if(loading||details)return
+    if(loading||ready)return
     loading=true
     loadFailed=false
     dirty=true
     try{
-      install(await source30())
+      overviewBytes??=await source30(false)
+      if(!details){install(overviewBytes);dirty=true}
+      if(modern&&processMode){
+        install(overviewBytes,await source30(true))
+        ready=true
+        overviewBytes=null
+      }
     }catch(error){
       loadFailed=true
       console.warn('Could not load 3.0 components',error)
@@ -499,7 +527,6 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   function configure(plan,version){
     if(plan===current&&modern===(version==='3.0'))return
     modern=version==='3.0'
-    if(modern&&streamed&&!loadFailed)loadComponents()
     current=plan
     exterior.select(modern,plan)
     cover30(modern,plan)
@@ -507,7 +534,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     if(modern&&plan==='Premium')arrangeBags.groups[0].position.x=-4.49
     showEnds=chooseSurfaces(modern,plan)
     const collectorOffset=projectX(0,plan)
-    frameBay.position.x=collectorOffset
+    frameOffset=collectorOffset
+    if(frameBay)frameBay.position.x=collectorOffset
     // Collapse the omitted equipment bays in the fused exterior and shift
     // the remaining batches together. No manufacturing dimensions are inferred.
     for(const {obj,pivot,pos,fixed,collector} of geometry){
@@ -729,7 +757,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     configure(plan,state.version)
     // Never show the previous 2.2 mechanism under a 3.0 Process label,
     // including on a slow connection or if the component download fails.
-    const pending=streamed&&modern&&!shell&&!details
+    const pending=streamed&&modern&&!shell&&!ready
+    if(streamed&&modern&&!loading&&!loadFailed&&(pending||!details))loadComponents()
     if(status)status.hidden=!pending
     canvas.hidden=pending
     if(pending){
@@ -943,6 +972,13 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     else{
       render.render(stage,camera)
       if(still)shadeContacts(w,h)
+    }
+    if(streamed&&modern&&details){
+      const mark=shell?'rendered-3d':'process-3d'
+      if(!painted.has(mark)){
+        painted.add(mark)
+        requestAnimationFrame(()=>performance.mark(mark))
+      }
     }
     dirty=flowing
   }

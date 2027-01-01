@@ -43,7 +43,7 @@ function limit(group, max) {
 const service=createServer(async(req,res)=>{
   const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
   try{
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'sha256-c8fZBKsvy+Am6IOU9vzt3HP9ReayaP3RmodVHAWewsE='; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -69,6 +69,7 @@ const service=createServer(async(req,res)=>{
     const file=path==='/'?'index.html':path.slice(1)
     const mime=types[extname(file)]
     if(!['GET','HEAD'].includes(req.method)||!files.has(file)||!mime)fail(404,'not_found')
+    if(/^v-[0-9a-f]{16}-/.test(file))res.setHeader('Cache-Control','public, max-age=31536000, immutable')
     if(mime==='video/mp4'){
       // Stream bounded byte ranges so video seeking works like the public CDN.
       const {size}=statSync('dist/'+file)

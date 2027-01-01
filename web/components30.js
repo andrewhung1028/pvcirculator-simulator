@@ -1,14 +1,12 @@
+import {surfaceLayers} from './surfaceData.js'
 import * as T from 'three'
 import {extrusionMaterial} from './processStyle.js'
 
 // Compact, anonymous display surfaces. Neither the engineering tree nor
 // product identifiers, constraints or STEP files are required by the viewer.
 // The two index streams share vertices. Only the viewed bay needs fine detail.
-export function componentSurfaces(buffer){
-  const bytes=new Uint8Array(buffer)
-  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
-  const start=4+view.getUint32(0,true)
-  const [shapes,sets]=JSON.parse(new TextDecoder().decode(bytes.subarray(4,start)))
+export function componentSurfaces(buffer,extra){
+  const {shapes,sets,bounds,unpack}=surfaceLayers(buffer,extra)
   const cache=[],geometries={},detail=[]
   const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.58,side:T.DoubleSide})
   const rail=extrusionMaterial(metal)
@@ -16,33 +14,6 @@ export function componentSurfaces(buffer){
   Object.assign(sheet,{transparent:true,depthWrite:false,opacity:.25,forceSinglePass:true})
   const cabinet=sheet.clone()
   cabinet.opacity=.15
-  function unpack(i){
-    if(cache[i])return cache[i]
-    const [offset,count,near,far,scale]=shapes[i]
-    const at=start+offset
-    const p=new Float32Array(3*count),normal=new Int8Array(3*count)
-    for(let d=0;d<3;d++){
-      let q=0
-      for(let j=0;j<count;j++){
-        q=(q+view.getInt16(at+2*(d*count+j),true))<<16>>16
-        p[3*j+d]=q/scale
-        normal[3*j+d]=bytes[at+6*count+d*count+j]
-      }
-    }
-    const indices=new Uint32Array(near+far)
-    let ptr=at+9*count,last=0
-    for(let j=0;j<indices.length;j++){
-      let b=0,value=0,shift=0
-      do{
-        b=bytes[ptr++]
-        value|=(b&127)<<shift
-        shift+=7
-      }while(b&128)
-      last+=(value>>>1)^-(value&1)
-      indices[j]=last
-    }
-    return cache[i]={p,normal,indices,near,far,count}
-  }
   function merge(key,name,list){
     let count=0,n=0,m=0
     for(const [id] of list){
@@ -55,7 +26,7 @@ export function componentSurfaces(buffer){
     const pieces=[],ink=new T.Color()
     let cursor=0,fi=0,ci=0
     for(const [id,hue,x,y,z,a,b,c,d,e,f,g,h,i] of list){
-      const {p,normal,indices,near,far,count}=unpack(id)
+      const {p,normal,indices,near,far,count}=cache[id]??=unpack(id)
       ink.setHex(hue)
       const r=Math.round(255*ink.r),s=Math.round(255*ink.g),t=Math.round(255*ink.b)
       for(let j=0,v=cursor*3;j<p.length;j+=3,v+=3){
@@ -79,8 +50,15 @@ export function componentSurfaces(buffer){
     geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
     geo.setAttribute('color',new T.BufferAttribute(color,3,true))
     geo.setIndex(coarse)
-    geo.computeBoundingBox()
-    geo.computeBoundingSphere()
+    // Keep pivots and shadow cutoffs identical before and after the upgrade.
+    const bound=bounds?.[key+' '+name]
+    if(bound){
+      geo.boundingBox=new T.Box3(new T.Vector3(...bound[0]),new T.Vector3(...bound[1]))
+      geo.boundingSphere=new T.Sphere(new T.Vector3(...bound[2]),bound[3])
+    }else{
+      geo.computeBoundingBox()
+      geo.computeBoundingSphere()
+    }
     // Remember a part by its row, since the face number changes when
     // the camera switches from whole-line to detailed tessellation.
     geo.userData.partRange=face=>{

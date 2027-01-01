@@ -352,7 +352,7 @@ export function mobileTour({enter,leave}){
     display(['service','rendered'].includes(preset)?'rendered':preset==='process'?'process':'deploy')
     if(preset==='video')movie()
     try{
-      loading??=import('/mobile.js').then(async m=>{await m.init(()=>{if(mode==='deploy')pause()},select);return m})
+      loading??=import(__MOBILE_JS__).then(async m=>{await m.init(()=>{if(mode==='deploy')pause()},select);return m})
       const loaded=await loading
       if(!active)return
       model=loaded;$('mobile-busy').hidden=true

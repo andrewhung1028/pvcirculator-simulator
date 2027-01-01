@@ -1,0 +1,51 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {createHash} from 'node:crypto'
+import {splitSurfaces} from '../tools/split-surfaces.js'
+import {surfaceLayers} from '../web/surfaceData.js'
+
+test('Rendered and Process preserve every indexed position and normal in triangle order',()=>{
+  const source=readFileSync('web/static/components.gz')
+  const [first,rest]=splitSurfaces(source)
+  assert.ok(first.length<source.length/2)
+  const base=gunzipSync(first)
+  const original=surfaceLayers(gunzipSync(source))
+  const overview=surfaceLayers(base)
+  const full=surfaceLayers(base,gunzipSync(rest))
+  assert.deepEqual(overview.sets,original.sets)
+  const rollers=new Set()
+  for(const [bay,groups] of Object.entries(original.sets))for(const [name,rows] of Object.entries(groups)){
+    assert.ok(overview.bounds[bay+' '+name])
+    if(name.startsWith('roller'))for(const [i] of rows)rollers.add(i)
+  }
+  function compare(a,b,start,end,offset){
+    for(let j=start;j<end;j++){
+      const u=a.indices[j]*3,v=b.indices[j-start+offset]*3
+      for(let d=0;d<3;d++){
+        if(a.p[u+d]!==b.p[v+d]||a.normal[u+d]!==b.normal[v+d])assert.fail('Vertex mismatch at index '+j)
+      }
+    }
+  }
+  for(let i=0;i<original.shapes.length;i++){
+    const a=original.unpack(i),b=overview.unpack(i),c=full.unpack(i)
+    assert.equal(c.near,a.near)
+    assert.equal(c.far,a.far)
+    assert.equal(b.far,a.far)
+    assert.equal(b.near,rollers.has(i)?a.near:0)
+    compare(a,b,a.near,a.near+a.far,b.near)
+    if(rollers.has(i))compare(a,b,0,a.near,0)
+    compare(a,c,0,a.near+a.far,0)
+  }
+})
+
+test('CSP allows the exact model-aware preload, without enabling arbitrary inline scripts',()=>{
+  const html=readFileSync('web/index.html','utf8')
+  const code=html.match(/<script data-line="\/line.gz">([\s\S]*?)<\/script>/)[1]
+  const hash=createHash('sha256').update(code).digest('base64')
+  for(const path of ['vercel.json','tools/serve.js']){
+    const policy=readFileSync(path,'utf8')
+    assert.ok(policy.includes("script-src 'self' 'sha256-"+hash+"';"))
+  }
+})

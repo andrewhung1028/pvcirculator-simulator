@@ -24,7 +24,7 @@ const form=async(p,fields)=>{for(const [key,value] of Object.entries(fields))awa
 const contact={company:'Sandbox Co',email:'visitor@example.invalid'}
 try{
   const geo=await browser.newPage()
-  await geo.route('**/line.gz',route=>route.abort())
+  await geo.route('**/*line.gz',route=>route.abort())
   await geo.route('**/api/ces',route=>route.request().postDataJSON().action==='market'
     ?route.fulfill({json:{country:'DE'}}):route.continue())
   await geo.goto(url+'?market=US&utm_source=linkedin')
@@ -138,7 +138,7 @@ try{
     }}})
   }
   const international=await browser.newPage()
-  await international.route('**/line.gz',route=>route.abort())
+  await international.route('**/*line.gz',route=>route.abort())
   await international.route('**/api/ces',route=>route.request().postDataJSON().action==='market'
     ?route.fulfill({json:{country:'TW'}}):stub(route))
   await international.goto(url+'?utm_source=linkedin&utm_medium=social&utm_campaign=us_demo_2027')

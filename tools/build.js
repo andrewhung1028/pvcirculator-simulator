@@ -1,10 +1,41 @@
+import {createHash} from 'node:crypto'
+import {splitSurfaces} from './split-surfaces.js'
 import { build } from 'esbuild'
-import { cp, mkdir, rm, copyFile } from 'node:fs/promises'
+import { cp, mkdir, rm, readFile, writeFile } from 'node:fs/promises'
 await rm('dist',{recursive:true,force:true})
 await mkdir('dist')
 await cp('web/static','dist',{recursive:true})
-await copyFile('web/index.html','dist/index.html')
-await build({entryPoints:['web/showroom.js','web/app.css','web/portal.js','web/portal.css','web/staff-access.js','web/staff-access.css'],bundle:true,minify:true,format:'esm',outdir:'dist',target:'es2022',external:['*.woff2','/mobile.js'],legalComments:'eof'})
-await build({entryPoints:['web/mobile/show.js'],bundle:true,minify:true,format:'esm',outfile:'dist/mobile.js',target:'es2022',legalComments:'eof'})
+// The HTML and APIs stay uncached. Every immutable URL is derived from
+// the final bytes, including the URLs of its own dependencies.
+async function asset(name,bytes){
+  bytes??=await readFile('dist/'+name)
+  const hash=createHash('sha256').update(bytes).digest('hex').slice(0,16)
+  const file='v-'+hash+'-'+name
+  await writeFile('dist/'+file,bytes)
+  return '/'+file
+}
+const [rendered,fine]=splitSurfaces(await readFile('web/static/components.gz'))
+const line=await asset('line.gz')
+const parts={}
+for(const key of ['shell','hinges','joint'])parts[key]=await asset('mobile-v5-'+key+'.gz')
+const bundle={bundle:true,minify:true,format:'esm',target:'es2022',legalComments:'eof'}
+await build({...bundle,entryPoints:['web/mobile/show.js'],outfile:'dist/mobile.js',define:{
+  __MOBILE_DC__:JSON.stringify(await asset('mobile-dc10.gz')),
+  __MOBILE_PARTS__:JSON.stringify(parts)
+}})
+await build({...bundle,entryPoints:['web/showroom.js','web/app.css','web/portal.js','web/portal.css','web/staff-access.js','web/staff-access.css'],
+  outdir:'dist',external:['*.woff2','/v-*'],define:{
+    __LINE__:JSON.stringify(line),
+    __RENDERED__:JSON.stringify(await asset('rendered.gz',rendered)),
+    __FINE__:JSON.stringify(await asset('components.gz',fine)),
+    __MOBILE_JS__:JSON.stringify(await asset('mobile.js')),
+    __MOBILE_PARTS__:JSON.stringify(parts)
+  }})
+const font=await asset('Manrope.woff2')
+const css=(await readFile('dist/app.css','utf8')).replaceAll('/Manrope.woff2',font)
+let html=(await readFile('web/index.html','utf8')).replace('/line.gz',line)
+  .replace('/Manrope.woff2',font).replace('/app.css',await asset('app.css',css))
+for(const file of ['brand.svg','wordmark.svg','showroom.js'])html=html.replaceAll('/'+file,await asset(file))
+await writeFile('dist/index.html',html)
 await build({entryPoints:['web/calculator/calculator.tsx'],jsx:'automatic',bundle:true,minify:true,format:'esm',outfile:'dist/calculator.js',target:'es2022',legalComments:'eof'})
 await build({stdin:{contents:'@import "./base.css"; @import "./calculator.css"; @import "./showroom.css";',loader:'css',resolveDir:'web/calculator'},bundle:true,minify:true,outfile:'dist/calculator.css',target:'es2022',external:['*.woff2']})

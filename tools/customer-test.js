@@ -11,7 +11,7 @@ const errors=[]
 try{
  const p=await browser.newPage({viewport:{width:1366,height:850}})
  p.setDefaultTimeout(18000)
- await p.route('**/line.gz',r=>r.abort())
+ await p.route('**/*line.gz',r=>r.abort())
  p.on('pageerror',e=>errors.push(e.message))
  p.on('response',r=>{if(r.url().endsWith('/api/ces')&&!r.ok())errors.push([r.request().postDataJSON().action,r.status()])})
  const click=s=>p.click(s)
