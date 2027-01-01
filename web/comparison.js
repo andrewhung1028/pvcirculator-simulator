@@ -1,6 +1,6 @@
 import {models,modelName,economicProcess} from './models.js'
 import {mobileStationCount} from './mobile/mobile.js'
-import {equipmentSize,electricalSpec,footprintValues} from './layout.js'
+import {equipmentSize,powerKW,footprintValues} from './layout.js'
 import {available,stops} from './process.js'
 import {$,dialog,icon} from './ui.js'
 
@@ -44,18 +44,17 @@ const rows=[
   ['Broken panels',m=>m.plan==='Economic'?'Backsheet removal before shredding':'Not supported']
 ]
 
-// Keep kW and panel ratings on separate rows. The Mobile footprint is for the open containers.
+// Keep the kW rows visible even when neither selected model has a published value.
 function siteRows(columns,unit,highlight){
   const specs=columns.map(m=>Object.fromEntries([
-    ...footprintValues(equipmentSize(m),unit),...electricalSpec(m).metrics
+    ...footprintValues(equipmentSize(m),unit),...powerKW(m)
   ]))
   const labels=[
     ['Length × width'],['Footprint'],
-    ['Installed power','Reference'],['Average power','Reference'],
-    ['Connected load','Rev A design'],['Full-load current','Rev A design']
+    ['Installed power','kW'],['Average power','kW']
   ]
-  return labels.filter(([key])=>specs.some(spec=>spec[key])).map(([key,basis])=>
-    `<tr><th scope="row">${key}${basis?` <span>(${basis})</span>`:''}</th>${columns.map((m,i)=>{
+  return labels.map(([key,powerUnit])=>
+    `<tr><th scope="row">${key}${powerUnit?` <span>(${powerUnit})</span>`:''}</th>${columns.map((m,i)=>{
       const value=specs[i][key]??''
       const deployed=m.mobile&&key==='Footprint'
       return `<td${highlight(m)}>${deployed?`<b>≈ ${value}</b> <span>deployed</span>`:value}</td>`
@@ -84,8 +83,7 @@ function comparisonTable(columns,selected,compact,unit){
       `<td${highlight(m)}>${m===mobilePreview?mobileValue:value(m)}</td>`).join('')}</tr>`).join('')}</tbody>
   </table>
   ${columns.some(m=>m.version==='2.2')?'<p class="mobile-note"><strong>2.2 Premium</strong> Dimensions and power are reference values. Collection equipment may extend beyond the nominal width.</p>':''}
-  ${modern?`<p class="mobile-note"><strong>3.0</strong> Footprints include dust collectors, filters and bag stands. Allow extra space for service and access.
-    Rev A ratings are under review. ${electricalSpec(modern).notes.slice(0,2).join(' ')}</p>`:''}
+  ${modern?`<p class="mobile-note"><strong>3.0</strong> Footprints include dust collectors, filters and bag stands. Allow extra space for service and access.</p>`:''}
   ${columns.includes(mobilePreview)?`<p class="mobile-note"><strong>2.0 Mobile · Planned layout</strong>
     The deployed footprint includes the open wings and the aisle between containers. Allow extra space for trucks and lifting.
     The 40 ft container houses the seven-station line, with a dedicated adhesive removal station between the second mill and glass outfeed.

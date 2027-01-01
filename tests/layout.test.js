@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {layoutHTML, measureLayout, equipmentSize, electricalSpec, footprintValues} from '../web/layout.js'
+import {layoutHTML, measureLayout, equipmentSize, electricalSpec, footprintValues, powerKW} from '../web/layout.js'
 
 const room = {plan: 'Premium', lines: 1, length: 30, roomWidth: 14, aisle: 3.5}
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`)
@@ -11,6 +11,14 @@ test('Mobile uses the deployed envelope for both units and has no confirmed line
   assert.deepEqual(footprintValues(size,'m'),[['Length × width','17.8 × 13.1 m'],['Footprint','233.2 m²']])
   assert.deepEqual(footprintValues(size,'ft'),[['Length × width','58.399 × 42.979 ft'],['Footprint','2509.9 ft²']])
   assert.deepEqual(electricalSpec(mobile).metrics,[])
+})
+
+test('power comparison leaves unknown kW blank regardless of panel and PLUS ratings',()=>{
+  assert.deepEqual(powerKW({version:'2.2',plan:'Premium'}),[['Installed power','103.66'],['Average power','46.07']])
+  assert.deepEqual(powerKW({mobile:true}),[])
+  for(const plan of ['Premium','Basic','Economic']){
+    for(const plus of [false,true])assert.deepEqual(powerKW({version:'3.0',plan,plus}),[])
+  }
 })
 
 test('3.0 uses the submitted main panel loads and excludes PLUS from electrical figures', () => {

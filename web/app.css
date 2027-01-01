@@ -966,6 +966,7 @@ dialog:has(#model-comparison){max-width:min(1120px,95vw)}
   #model-comparison tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   #model-comparison tbody th:first-child{grid-column:1/-1;width:auto;text-align:center;font-size:12px;padding:5px;color:var(--grey);background:var(--soft);border:0}
   #model-comparison :is(th,td){padding:7px 4px;border:0}
+  #model-comparison .site-requirements td:empty{min-height:32px}
   #model-comparison .comparison-name{justify-content:flex-start;min-height:0;gap:7px}
   #model-comparison thead:has(small) .comparison-name{min-height:66px}
   #model-comparison select{width:100%;font-weight:750;font-size:14px;padding:6px 4px}

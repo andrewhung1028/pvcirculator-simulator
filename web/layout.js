@@ -34,12 +34,19 @@ const mainPanel = {
   Economic: {kVA:99,  fullLoadA:150.3}
 }
 
+// Only documented kW figures belong in the comparison. Panel ratings are separate.
+export function powerKW(config) {
+  const {version,plan,plus}=options(config)
+  if(version!=='2.2')return []
+  const kw=key=>(plans[plan][key]+(plus?plans.PLUS[key]:0)).toFixed(2)
+  return [['Installed power',kw('power')],['Average power',kw('avg')]]
+}
+
 export function electricalSpec(config) {
   if(config?.mobile)return {metrics:[],notes:[]}
   const {version,plan,plus}=options(config)
   if(version==='2.2'){
-    const kw=key=>(plans[plan][key]+(plus?plans.PLUS[key]:0)).toFixed(2)+' kW'
-    return {metrics:[['Installed power',kw('power')],['Average power',kw('avg')]],notes:[]}
+    return {metrics:powerKW(config).map(([label,value])=>[label,value+' kW']),notes:[]}
   }
   const {kVA,fullLoadA}=mainPanel[plan]
   return {
