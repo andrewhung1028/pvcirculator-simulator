@@ -45,7 +45,20 @@ import Copy from 'lucide/dist/esm/icons/copy.js'
 import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.js'
 import Settings2 from 'lucide/dist/esm/icons/settings-2.js'
 import MapPin from 'lucide/dist/esm/icons/map-pin.js'
-const icons={compare:Columns,globe:Globe,gauge:Gauge,weight:Weight,earnings:Chart,payback:CalendarClock,account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
+import Worktasks from 'lucide/dist/esm/icons/list-checks.js'
+import Workbell from 'lucide/dist/esm/icons/bell.js'
+import Workclock from 'lucide/dist/esm/icons/clock-3.js'
+import Workbuilding from 'lucide/dist/esm/icons/building-2.js'
+import Workkey from 'lucide/dist/esm/icons/key-round.js'
+import Workreview from 'lucide/dist/esm/icons/clipboard-check.js'
+import Workhistory from 'lucide/dist/esm/icons/history.js'
+import Worktraining from 'lucide/dist/esm/icons/graduation-cap.js'
+import Worksupport from 'lucide/dist/esm/icons/headset.js'
+import Workfolder from 'lucide/dist/esm/icons/folder.js'
+import Workrestore from 'lucide/dist/esm/icons/panel-right-open.js'
+import Workdown from 'lucide/dist/esm/icons/chevron-down.js'
+import Workshield from 'lucide/dist/esm/icons/shield-check.js'
+const icons={tasks:Worktasks,bell:Workbell,clock:Workclock,building:Workbuilding,key:Workkey,review:Workreview,history:Workhistory,training:Worktraining,support:Worksupport,folder:Workfolder,restore:Workrestore,down:Workdown,shield:Workshield,compare:Columns,globe:Globe,gauge:Gauge,weight:Weight,earnings:Chart,payback:CalendarClock,account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
   full:Maximize,plus:Plus,minus:Minus,fit:Scan,orbit:Orbit,top:Square,front:PanelTop,inside:Eye,calendar:CalendarDays,
   arrow:ArrowUpRight,plc:Cpu,step:Step,play:Play,reset:RotateCcw,close:X,mouse:Mouse,pause:Pause,next:ChevronRight,
   prev:ChevronLeft,check:Check,pen:PenLine,clear:Trash2,share:Share2,lock:Lock,video:Video,outside:EyeOff,

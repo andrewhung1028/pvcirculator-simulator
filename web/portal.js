@@ -1,3 +1,4 @@
+import {sections,titles} from './workspace-data.js'
 import {teamPanel,bindTeam} from './customer-access.js'
 import {staffLogin,customerLogin,firstTime,microsoft} from './signin.js'
 import {activate,issuePanel} from './activate.js'
@@ -5,8 +6,6 @@ import {activate,issuePanel} from './activate.js'
 const $=id=>document.getElementById(id)
 const view=$('view'), notice=$('notice')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const titles={CS01:'Overall project progress',CS02:'Manufacturing progress',CS03:'Project milestones',
-  CS04:'Estimated delivery date',CS05:'Delivery readiness',CS06:'Formal equipment delivery'}
 const labels={record:'Record change',submit:'Submit for review',verify:'Verify',approve:'Approve release',
   publish:'Publish to customer',withdraw:'Withdraw',discard:'Discard draft',return:'Return for correction'}
 const time=x=>new Date(x).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})
@@ -19,7 +18,7 @@ $('title').textContent=staff?'My Overview':'Customer Portal'
 $('switch').textContent=staff?'Customer Portal':'Staff sign-in'
 $('switch').href=staff?'/portal.html':'/portal.html?staff'
 document.title=$('title').textContent+' | PV Circulator'
-let scope='',epoch=0,connected=false,version='',writing=false
+let scope=callback?'':args.get('scope')||'',epoch=0,connected=false,version='',writing=false
 
 async function api(action,body={}){
   const response=await fetch('/api/ces',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -33,6 +32,8 @@ function clear(){
   connected=false
   version=''
   view.replaceChildren()
+  $('back-overview').hidden=true
+  $('back-overview').removeAttribute('href')
   $('logout').hidden=true
   notice.textContent='Checking access…'
 }
@@ -49,7 +50,7 @@ function login(message){
     button.disabled=true
     try{
       if(staff)await staffLogin(api,button)
-      else if(await customerLogin(api,button))await refresh()
+      else if(await customerLogin(api,button))location.replace('/#workspace=customer')
     }catch{login('Sign-in unavailable. Check your account and try again.')}
   }
 }
@@ -197,6 +198,17 @@ async function refresh(message='',poll=false){
       view.innerHTML=order?selector(orders)+teamPanel(order,team,esc)+(order.invitation?'':customer(order))+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>':
         '<section class="panel"><h2>No equipment assigned</h2><p>Ask your organization administrator to assign access. If requested, share this account ID with your project contact.</p><code>'+esc(data.account)+'</code></section>'
     }
+    const area=!callback&&args.get('section')
+    const selectedArea=area&&sections({...data,staff,order,detail}).find(x=>x.id===area)
+    const back=$('back-overview')
+    back.hidden=false
+    back.href='/#'+new URLSearchParams({workspace:staff?'staff':'customer',scope,section:selectedArea?.id||''})
+    if(selectedArea){
+      view.insertAdjacentHTML('afterbegin','<section class="panel"><h2>'+esc(selectedArea.title)+'</h2>'+
+        selectedArea.lines.map(x=>'<p>'+esc(x)+'</p>').join('')+
+        (selectedArea.guide.length?'<h3>Role guide</h3><ul>'+selectedArea.guide.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'</section>')
+      if(area==='organization'&&$('team'))$('team').open=true
+    }
     if($('orders'))$('orders').onchange=e=>{scope=e.target.value;clear();refresh()}
     if(staff){
       view.querySelectorAll('form[data-kind]').forEach(bind)
@@ -267,7 +279,7 @@ if(setup){
     else if(!document.hidden&&!connected&&!$('login'))refresh()
   })
   setInterval(()=>{if(connected&&!document.hidden&&!writing&&!$('issued-password'))refresh('',true)},15000)
-  if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>refresh()).catch(err=>{
+  if(callback)api('portal-return',{state:args.get('state'),code:args.get('code')}).then(()=>location.replace('/#workspace=staff')).catch(err=>{
     const message=err.message==='staff_access_required'?'Microsoft sign-in succeeded. This account has no active staff access.':
       err.status===401?'Microsoft sign-in could not be verified. Please sign in again.':'Sign-in service unavailable. Please try again.'
     login(message)

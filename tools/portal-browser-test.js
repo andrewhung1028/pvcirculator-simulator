@@ -26,8 +26,8 @@ async function pageFor(who,staff,width=1340){
       if(headers['Set-Cookie']){headers['Set-Cookie']=headers['Set-Cookie'].join('\n')}
       return route.fulfill({status:r.statusCode,headers,json:r.data})
     }
-    const name=url.pathname.slice(1)
-    if(!/^(portal\.(js|css|html)|Manrope\.woff2|brand\.svg)$/.test(name))return route.abort()
+    const name=url.pathname.slice(1)||'index.html'
+    if(!/^(index\.html|showroom\.js|app\.css|wordmark\.svg|portal\.(js|css|html)|Manrope\.woff2|brand\.svg)$/.test(name))return route.abort()
     await route.fulfill({path:'dist/'+name,contentType:types[name.split('.')[1]],headers:{'Content-Security-Policy':csp}})
   })
   const page=await context.newPage()
@@ -80,6 +80,8 @@ try{
   await guest.locator('#proof').fill(contact.verificationCode)
   assert.equal(await guest.locator('#admin').count(),0)
   await guest.locator('form button').click()
+  await guest.locator('#task-pane').getByText('No equipment assigned').waitFor()
+  await guest.locator('#workspace-portal').click()
   await guest.getByText('No equipment assigned').waitFor()
   assert.equal(await guest.locator('#orders').count(),0)
   const {rows:[member]}=await f.db.query('SELECT reader FROM pv_role_current WHERE customer=$1',[contact.id])
@@ -92,6 +94,8 @@ try{
   await guest.locator('#logout').click()
   await guest.getByText('Signed out.').waitFor()
   await guest.locator('#login').click()
+  await guest.locator('#task-pane').getByText(/SO-2027-001/).waitFor()
+  await guest.locator('#workspace-portal').click()
   await guest.getByText('SO-2027-001',{exact:true}).waitFor()
   const pm=await pageFor(f.pm,true)
   await change(pm,'record','34.40')

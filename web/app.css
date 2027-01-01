@@ -1,3 +1,4 @@
+@import "./workspace.css";
 @import "./mobile/player.css";
 @font-face{font-family:Manrope;src:url('/Manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box}

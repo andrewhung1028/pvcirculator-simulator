@@ -52,7 +52,7 @@ export function activate(view,notice,api){
         if(!form.isConnected)return
         const result=await api('account-verify',{response})
         if(!result.activated)throw Error()
-        location.replace('/portal.html')
+        location.replace('/#workspace=customer')
       }catch{
         if(!form.isConnected)return
         notice.textContent=prompt?'Passkey setup was not confirmed. Try again or go back to sign in.':'Check your verification code or request new activation details.'

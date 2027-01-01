@@ -103,5 +103,7 @@ export async function account(db,body,{origin,cookie='',setCookie}){
     await db.query('UPDATE public.pv_ces_customers SET saved=$1 WHERE id=$2',[JSON.stringify({version,plan,plus}),user.id])
     return {ok:true}
   }
-  return {customer:user?{name:'Customer '+user.id.slice(0,8),saved:user.saved}:null}
+  // A cookie only prompts a fresh portal-orders check. It never grants staff access.
+  const employee=cookie.split(';').some(x=>x.trim().startsWith(prefix+'employee='))
+  return {...(employee?{checkStaff:true}:{}),customer:user?{name:'Customer '+user.id.slice(0,8),saved:user.saved}:null}
 }

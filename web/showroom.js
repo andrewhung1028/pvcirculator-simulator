@@ -668,7 +668,7 @@ bindPreferences(()=>{
   if(!mobile.active&&!$('measure').hidden)prepareMeasure()
 })
 client.init()
-accounts(state,client)
+accounts(state,client,{mobile,refresh,closeSide(){closeQuick(false);suspendSide()}})
 tours.init()
 if(new URLSearchParams(location.search).get('tour')==='1')client.visit()
 for(const id of ['case-open','earnings','payback'])$(id).onclick=()=>calculator(state)
