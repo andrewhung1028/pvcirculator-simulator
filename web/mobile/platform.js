@@ -6,6 +6,9 @@ import {ease} from './lift.js'
 // tray and the two 1100 mm pivot spans, retaining the original base plate.
 export function platform(deck,x,infeed){
   const folded=deck.children.find(m=>m.name==='motor')
+  const wire=deck.children.find(m=>m.userData.role==='drawWire')
+  const end=deck.children.find(m=>m.userData.role==='terminal')
+  const span=wire&&new T.Box3().setFromBufferAttribute(wire.geometry.attributes.position)
   const lift=new T.Group(),tray=new T.Group(),arms=[]
   lift.position.x=x
   deck.add(lift);lift.add(tray)
@@ -40,6 +43,12 @@ export function platform(deck,x,infeed){
     folded.visible=!active;lift.visible=active
     const rise=.889*u,angle=Math.asin((.153+rise)/1.1)
     tray.position.y=.2+rise
+    // Q02 is modelled in the folded position. Keep the encoder end stationary.
+    if(wire&&end){
+      end.position.y=rise
+      wire.scale.y=1+rise/(span.max.y-span.min.y)
+      wire.position.y=span.min.y*(1-wire.scale.y)
+    }
     for(const [link,sign]of arms){
       link.position.y=.1+rise/2;link.rotation.z=sign*angle
     }

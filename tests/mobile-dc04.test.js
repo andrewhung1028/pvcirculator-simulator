@@ -14,13 +14,13 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   const fetch=globalThis.fetch
   t.after(()=>{globalThis.fetch=fetch})
   globalThis.fetch=async path=>{
-    assert.equal(path,'/mobile-dc09.gz')
+    assert.equal(path,'/mobile-dc10.gz')
     return new Response(readFileSync('web/static'+path))
   }
   const model=await loadAssembly(new T.Texture())
   const {layers,bridge,shell,style}=model
-  // The DC09 assembly contains 5,530 solid and 26 surface occurrences.
-  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),5556)
+  // The DC10 assembly contains 6,210 solid and 26 surface occurrences.
+  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6236)
   for(const g of [layers.Intake,layers.Deframe,layers.Transport,layers.Exit]){
     for(const m of g.children){
       const {index,attributes:{position}}=m.geometry
@@ -33,6 +33,15 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   const count=g=>g.children.reduce((a,m)=>a+(m.userData.parts||0),0)
   assert.deepEqual([count(layers.Intake),count(layers.Deframe),count(layers.Transport),count(layers.Milling),count(layers.Exit)],[540,951,654,853,284])
   assert.equal(count(layers.dust),240)
+  assert.equal(count(layers.mainFeet),35*8)
+  assert.equal(count(layers.supportFeet),32*11)
+  assert.equal(layers.mainFeet.parent,model.line)
+  assert.equal(layers.supportFeet.parent,model.support)
+  assert.deepEqual(['Q01','lift1','Q03','scale','Q05'].map(k=>count(layers[k])),[5,10,14,18,3])
+  for(const [k,y] of [['mainFeet',170],['supportFeet',173],['scale',-105]]){
+    assert.equal(mm(limits(layers[k]).min.y),y)
+  }
+  assert.equal(mm(limits(layers.scale).max.y),0)
   assert.equal(count(layers.pusher)+count(layers.drop)+count(layers.stroke),46)
   assert.equal(mm(layers.second.position.x),2462)
   const endRoller=layers.Deframe.localToWorld(new T.Vector3(-4.6185,1.264,.64))
@@ -87,6 +96,27 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
     assert.fail('Missing bore at '+[x,y,z].join(','))
   }
   for(const z of [-280,280])checkBore(layers.Milling,[-1625.5,2242,z],'y',50)
+  // Check the bore through the second R150 turn, not just at its ends.
+  // A reversed far elbow can intersect its straight run with both ports intact.
+  const bends=layers.Milling.getObjectByName('466177')
+  const ray=new T.Raycaster()
+  for(const side of [-1,1]){
+    const turn=Math.PI/4+Math.asin(((side===1?40:100)/150-1)/Math.SQRT2)
+    const cx=-1655.5+side*(70-150)
+    const cz=-280*side-150*(Math.cos(turn)+Math.sin(turn))
+    for(let j=0;j<=4;j++){
+      const t=turn*j/4
+      const radial=new T.Vector3(side*Math.cos(t),0,Math.sin(t))
+      const center=new T.Vector3(cx,2450,cz).addScaledVector(radial,150).multiplyScalar(.001)
+      for(let k=0;k<8;k++){
+        const a=k*Math.PI/4
+        const dir=radial.clone().multiplyScalar(Math.cos(a)).setY(Math.sin(a))
+        ray.set(bends.localToWorld(center.clone()),dir.transformDirection(bends.matrixWorld))
+        const hit=ray.intersectObject(bends,false)[0]
+        assert.ok(hit&&Math.abs(hit.distance-.05)<.001,`ID100 bend ${side} section ${j} ray ${k}: ${hit?.distance}`)
+      }
+    }
+  }
   for(const [main,filter] of [[-1655.5,-2234.5],[806.5,155.5]]){
     checkBore(layers.header,[main,2450,-934],'z',70)
     checkBore(layers.ducts,[main,2450,-1084],'z',70)
@@ -165,6 +195,17 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   for(const [deck,x,feed] of [[layers.lift0,-11.1105,true],[layers.lift1,3.1675,false]]){
     const move=platform(deck,x,feed)
     assert.equal(mm(move(feed?.26:6)),1289)
+    if(!feed){
+      const wire=deck.children.find(m=>m.userData.role==='drawWire')
+      const terminal=deck.children.find(m=>m.userData.role==='terminal')
+      for(const t of [0,4.98,6,6.66,7,6]){
+        const rise=mm(move(t))-400
+        assert.equal(mm(limits(wire).min.y),96)
+        assert.equal(mm(limits(wire).max.y),177+rise)
+        assert.equal(mm(limits(terminal).min.y),177+rise)
+        assert.equal(mm(limits(layers.scale).max.y),0)
+      }
+    }
     move(0);assert.equal(deck.getObjectByName('motor').visible,true)
   }
 })

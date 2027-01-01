@@ -56,7 +56,7 @@ export async function init(onOrbit,onSelect){
  assembly.decorate(logo)
  internal=model.line
  W.add(model.shell,model.support,model.bridge)
- outside.add(model.layers.lift0,model.layers.lift1)
+ outside.add(model.layers.lift0,model.layers.lift1,model.layers.scale)
  film=deployment(W,cad,model)
  feedLift=platform(model.layers.lift0,xs[0],true)
  exitLift=platform(model.layers.lift1,xs[6],false)

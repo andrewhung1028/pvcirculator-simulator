@@ -12,7 +12,7 @@ export function unpack(buffer){
   const batches=JSON.parse(new TextDecoder().decode(bytes.subarray(4,end)))
   let offset=end
   const layers={}
-  for(const {layer,material,center,step,n,m,v,i,parts,fixed} of batches){
+  for(const {layer,material,center,step,n,m,v,i,parts,fixed,role} of batches){
     const p=new Float32Array(3*n),normals=new Int8Array(3*n),idx=n<65536?new Uint16Array(m):new Uint32Array(m)
     for(let a=0;a<3;a++){
       let x=0
@@ -41,6 +41,7 @@ export function unpack(buffer){
     const mesh=new T.Mesh(g,null)
     mesh.name=material;mesh.userData.parts=parts
     mesh.userData.fixed=!!fixed
+    if(role)mesh.userData.role=role
     group.add(mesh)
   }
   if(offset!==bytes.length)throw Error('Incomplete Mobile geometry')
@@ -72,7 +73,7 @@ function displayMap(){
 }
 
 export async function loadAssembly(environment){
-  const res=await fetch('/mobile-dc09.gz')
+  const res=await fetch('/mobile-dc10.gz')
   if(!res.ok)throw Error('Mobile assembly unavailable')
   const buf=await res.arrayBuffer()
   const layers=unpack(new Uint8Array(buf)[0]===31?
@@ -126,10 +127,10 @@ export async function loadAssembly(environment){
     layers.dust.add(bag)
   }
   const line=new T.Group(),drive=new T.Group(),shell=new T.Group(),support=new T.Group()
-  drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit)
-  line.add(drive,layers.header,layers.panels)
+  drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit,layers.Q01,layers.Q03,layers.Q05)
+  line.add(drive,layers.header,layers.panels,layers.mainFeet)
   shell.add(layers.mainShell,layers.shortShell,layers.wall,layers.vent)
-  support.add(layers.dust,layers.air)
+  support.add(layers.dust,layers.air,layers.supportFeet)
   const bridge=new T.Group();bridge.add(layers.ducts,layers.utilities)
   function decorate(logo){
     for(const [map,w,h,x,y,z]of [[displayMap(),.264,.452,-9.78,1.456,-.9985],[logo,.87,.095,-9.11,1.231,-.9465]]){

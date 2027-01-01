@@ -168,6 +168,10 @@ function travel(a,b,t){
 function install(scene,layers) {
  const crew=group(scene)
  const jobs=[]
+ // The recessed weigh deck stays at the site, independent of the trolley.
+ const scale=layers.scale.clone()
+ crew.add(scale)
+ jobs.push(t=>{scale.visible=t>=35.6})
  for(const s of [-1,1]){
    const x=s<0?-11.1105:3.1675,platform=group(crew)
    const deck=(s<0?layers.lift0:layers.lift1).clone()
@@ -236,7 +240,7 @@ export function deployment(world,cad,assembly){
  cad[0].position.set(dx,0,dz)
  const dust=group(cad[1])
  dust.position.set(-dx,0,-dz)
- dust.add(layers.dust.clone(),layers.air.clone())
+ dust.add(layers.dust.clone(),layers.air.clone(),layers.supportFeet.clone())
  const hood=layers.vent.clone()
  hood.position.copy(dust.position);cad[1].add(hood)
  const update=[setArms,t=>{dust.visible=t>=30.5;hood.visible=t>=35.5},links,wingCatches(site),overlap,delivery(site,cad[3],false),delivery(site,cad[1],true),
