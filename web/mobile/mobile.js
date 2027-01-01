@@ -152,7 +152,7 @@ export function mobileTour({enter,leave}){
       '<button class="bare" id="back" aria-label="Return to overview">'+icon('close')+'</button></div>'+
       '<h2>'+title+'</h2><p>'+note+'</p>'
     if(mode==='process'&&i===5){
-      card.querySelector('p').textContent+=' Purple dots mark proposed sensor locations.'
+      card.querySelector('p').textContent+=' The 25 sensor assemblies show a proposed installation.'
     }
     if($('mobile-dust'))$('mobile-dust').onclick=()=>select(7)
     $('next').onclick=()=>select((i+1)%7)

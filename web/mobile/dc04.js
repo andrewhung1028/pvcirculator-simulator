@@ -135,8 +135,7 @@ export async function loadAssembly(environment){
     layers.dust.add(bag)
   }
   const line=new T.Group(),drive=new T.Group(),shell=new T.Group(),support=new T.Group()
-  layers.sensorRefs.visible=false
-  drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit,layers.palletCheck,layers.sensorRefs,layers.Q01,layers.Q03,layers.Q05)
+  drive.add(layers.Intake,layers.Deframe,layers.Transport,layers.Milling,layers.second,layers.Exit,layers.palletCheck,layers.brushSensors,layers.Q01,layers.Q03,layers.Q05)
   line.add(drive,layers.header,layers.panels,layers.mainFeet)
   shell.add(layers.mainShell,layers.shortShell,layers.wall,layers.vent)
   support.add(layers.dust,layers.air,layers.supportFeet)
@@ -153,7 +152,6 @@ export async function loadAssembly(environment){
       m.material=process?processMaterial:original
       m.castShadow=m.receiveShadow=!m.material.transparent
     }
-    layers.sensorRefs.visible=process
     layers.panels.visible=!process
     shell.visible=mode==='rendered'
     bridge.visible=support.visible=mode!=='deploy'

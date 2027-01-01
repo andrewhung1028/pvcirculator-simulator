@@ -71,7 +71,7 @@ export async function init(onOrbit,onSelect){
    const hits=[]
    for(const root of [internal,outside,assembly.support,assembly.bridge])root.traverseVisible(m=>{if(m.isMesh)hits.push(m)})
    const hit=ray.intersectObjects(hits,false)[0]
-   if(hit)onSelect(hit.point.z < -2.5?7:nearest(hit.point.x))
+   if(hit)onSelect(hit.object.parent===assembly.layers.brushSensors?5:hit.point.z < -2.5?7:nearest(hit.point.x))
  })
  ready=true
 }

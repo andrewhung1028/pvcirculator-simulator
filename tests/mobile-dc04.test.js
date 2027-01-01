@@ -19,8 +19,8 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
   const model=await loadAssembly(new T.Texture())
   const {layers,bridge,shell,style}=model
-  // The DC10 assembly contains 6,222 solids, 26 surface groups and 25 reference points.
-  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6273)
+  // The DC10 assembly contains 6,448 solids and 26 surface groups.
+  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6474)
   for(const g of [layers.Intake,layers.Deframe,layers.Transport,layers.Exit]){
     for(const m of g.children){
       const {index,attributes:{position}}=m.geometry
@@ -200,10 +200,24 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   assert.equal(color(layers.Exit,209),processColor.motor)
   assert.equal(color(layers.Exit,227),0x54a0df)
   assert.equal(color(layers.Exit,255),processColor.digital)
-  assert.ok(layers.sensorRefs.visible)
-  assert.equal(count(layers.sensorRefs),25)
+  const sensors=layers.brushSensors
+  assert.equal(sensors.parent,model.drive)
+  assert.ok(sensors.visible)
+  assert.equal(count(sensors),226)
+  const sets=new Set(sensors.children.map(m=>m.userData.unit))
+  assert.equal(sets.size,25)
+  for(let i=1;i<=25;i++){
+    const unit='S06 S'+String(i).padStart(2,'0')
+    const parts=sensors.children.filter(m=>m.userData.unit===unit)
+    const name=i===1?'CX-442':i<=8?'PM-T45-P fork':i<=20?'Cylinder switch CS-9D fit':
+      i<=22?'DP-101 fit':i<=24?'Pt100 head':'GD1 switch fit'
+    const body=parts.find(m=>m.userData.ids.includes(name))
+    assert.equal(body.material.color.getHex(),i===23||i===24?0x7d37d1:processColor.digital)
+    assert.ok(parts.some(ghosted))
+    assert.ok(parts.every(m=>m.geometry.attributes.position.array.every(Number.isFinite)))
+  }
   style('rendered')
-  assert.ok(!layers.sensorRefs.visible)
+  assert.ok(sensors.visible&&sensors.children.every(m=>m.material.opacity===1))
   assert.equal(color(layers.Exit,1),processColor.motor)
   assert.ok(fixed.every(m=>m.visible&&m.material.opacity===1))
   assert.equal(layers.dust.getObjectByName('hooks').visible,true)
@@ -212,7 +226,7 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   assert.equal(barrel.material.metalness,.93)
   assert.equal(layers.panels.getObjectByName('smoke').material.opacity,.43)
   style('deploy')
-  assert.ok(!layers.sensorRefs.visible)
+  assert.ok(sensors.visible&&sensors.children.every(m=>m.material.opacity===1))
   assert.ok(fixed.every(m=>m.visible&&m.material.opacity===1))
   assert.ok(!shell.visible&&!bridge.visible&&!model.support.visible&&layers.panels.visible)
   const arms=installPusher(new T.Group(),layers)
