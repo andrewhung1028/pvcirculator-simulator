@@ -2,13 +2,13 @@ import {releaseAt} from './s04-release.js'
 import {timing,referenceLength,stagePosition,stageTicks} from '../timing.js'
 import {replayFeed} from './s04-feed.js'
 import {stepAt,checkpoints} from './g4.js'
-import {index} from './infeed-position.js'
+import {index,contactAt} from './infeed-position.js'
 
 // The compressed handoff and pallet exchange are illustration times.
 const premium=timing('Premium',referenceLength,'2.2')
 const [,,,,first,second]=premium.windows
 const feed=[[0,0],[.025,50],[.05,110],[.06,460],[.065,560],[.068,605],
-  [.074,815],[.08,1025],[.11,1150],[.20,1280],[.22,1333],[.30,1414],[.84,1743],[1,1849]]
+  [.074,815],[.08,1025],[.11,1150],[.20,1280],[.22,1333],[.30,1414],[contactAt,1462],[.50,1536],[.84,1743],[.85,1761],[.91,1790],[.96,1823],[.99,1843],[1,1849]]
 const measure=[[0,0],[.07,86],[.16,186],[.25,291],[.37,520],[.74,1345],[.82,1385],[1,1789]]
 const frame=[[0,0],[.21,308],[.31,545],[.5625,975],[.75,1280],[1,1883]]
 const out=[[0,0],[.2,313],[.47,640],[.61,930],[.91,1730],[1,2030]]

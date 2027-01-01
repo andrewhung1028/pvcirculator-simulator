@@ -1,5 +1,7 @@
 import {collectorParts,materialFlow} from './collection.js'
 import {bagLayout} from './layout.js'
+import {beamOrigin} from './infeed-position.js'
+import {renderedPanels} from './g4-panels.js'
 import * as T from 'three'
 import {processColor,extrusionMaterial} from '../processStyle.js'
 import {brushed,coat,powderCoat} from '../finish.js'
@@ -162,10 +164,34 @@ export async function loadAssembly(environment){
   support.add(layers.dust,layers.air,layers.supportFeet)
   const flow=materialFlow(support)
   const bridge=new T.Group();bridge.add(layers.ducts,layers.utilities)
+  // I052 faces the leading frame. The metal batch includes the hanger
+  // and studs as well as the 106 x 4 x 48 arm. Reverse the arm at its
+  // mounting face without pulling the hanger away from the optical head.
+  const sensor=layers.Intake.children.filter(m=>m.userData.unit==='S01 I052 horizontal')
+  const mount=sensor.find(m=>m.userData.ids.includes('I052 mounting arm'))
+  const arm=mount.geometry.clone(),vertices=arm.attributes.position
+  const dx=beamOrigin[0]+10.05
+  for(let i=0;i<vertices.count;i++){
+    if(vertices.getY(i)>1.3699&&Math.abs(Math.abs(vertices.getZ(i)+.570)-.024)<.00001)
+      vertices.setX(i,vertices.getX(i)+.106-dx)
+  }
+  arm.computeBoundingBox();arm.computeBoundingSphere()
+  const originalArm=mount.geometry
+  const cladding=renderedPanels(layers.panels,grain)
+  const originals=[...layers.panels.children]
+  layers.panels.add(cladding)
+  const decals=[]
+  function faceOperator(front){
+    for(const badge of decals)badge.scale.x=front?-1:1
+  }
   function decorate(logo){
     for(const [map,w,h,x,y,z]of [[displayMap(),.264,.452,-9.78,1.456,-.9985],[logo,.87,.095,-9.11,1.231,-.9465]]){
       const badge=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
       badge.rotation.y=Math.PI;badge.position.set(x,y,z);layers.panels.add(badge)
+      originals.push(badge)
+      const label=badge.clone()
+      label.position.set(x,map===logo?1.065:y,map===logo?-.8465:-.8985)
+      cladding.add(label);decals.push(label)
     }
   }
   function style(mode){
@@ -174,13 +200,20 @@ export async function loadAssembly(environment){
       m.material=process?processMaterial:original
       m.castShadow=m.receiveShadow=!m.material.transparent
     }
+    mount.geometry=mode==='deploy'?originalArm:arm
+    for(const part of sensor){
+      if(mode==='deploy')part.position.set(0,0,0)
+      else part.position.set(dx,0,beamOrigin[2]+.556)
+    }
     layers.Cart.visible=mode!=='deploy'
     layers.air.visible=!process
     flow(0)
     layers.panels.visible=!process
+    cladding.visible=mode==='rendered'
+    for(const mesh of originals)mesh.visible=!cladding.visible
     shell.visible=mode==='rendered'
     bridge.visible=support.visible=mode!=='deploy'
     drive.visible=true
   }
-  return {layers,line,drive,shell,support,bridge,style,decorate,flow}
+  return {layers,line,drive,shell,support,bridge,style,decorate,flow,faceOperator}
 }

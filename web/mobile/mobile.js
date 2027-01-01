@@ -357,6 +357,11 @@ export function mobileTour({enter,leave}){
       if(!active)return
       model=loaded;$('mobile-busy').hidden=true
       model.display(mode,select);overview(preset==='service'?'service':view);controls()
+      const review=new URLSearchParams(location.search).get('review')
+      if(mode==='process'&&['infeed','return'].includes(review)){
+        if(side!=='hmi')monitor()
+        select(0);seek(review==='return'?17.43:13.33)
+      }
     }catch(err){
       console.error(err);loading=null
       $('mobile-busy').innerHTML='<button>3D unavailable · Watch video</button>'

@@ -1,7 +1,7 @@
 import {createAGV} from '../agv.js'
 import * as T from 'three'
 import {ease} from './lift.js'
-import {liftPosition,frameHeight} from './infeed-position.js'
+import {liftPosition,frameHeight,stackOffset} from './infeed-position.js'
 
 // DC04 exports the tray and both crossed links as one fused solid.
 // At rest keep that solid untouched. For the animation separate the folded
@@ -78,12 +78,13 @@ export function platform(deck,x,infeed){
   }
   const sheets=new T.Group()
   stack.add(sheets)
+  if(infeed)sheets.position.x=stackOffset
   for(let i=0;i<(infeed?4:20);i++){
     const pitch=infeed?(.20-frameHeight)/3:.01
     if(infeed&&i===3){
       // Show the next frame at the same datum as the tracked panel.
       const y=.20-frameHeight/2
-      box(sheets,1.584,.009,.954,y+.005,0,steel)
+      box(sheets,1.584,.009,.954,y-frameHeight/2+.00205,0,steel)
       for(const side of [-1,1]){
         box(sheets,1.584,frameHeight,.022,y,side*.488,steel)
         const end=box(sheets,.023,frameHeight,.998,y,0,steel)
@@ -96,7 +97,7 @@ export function platform(deck,x,infeed){
     const rise=state.rise
     const active=rise>0
     folded.visible=!active;lift.visible=active
-    const angle=Math.asin((.153+rise)/1.1)
+    const angle=Math.asin((.153090411056+rise)/1.1)
     tray.position.y=.2+rise
     stack.position.y=tray.position.y+pallet
     stack.position.z=state.z

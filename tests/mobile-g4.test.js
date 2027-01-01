@@ -101,7 +101,7 @@ test('S01 AGV sets down the complete load before fork withdrawal, lift and pushe
  assert.equal(at(10.25).visible,false)
  assert.equal(cycleState(progressAt(10.25)).id,'S01-03')
  for(const t of [12.80,13.20,13.33]){
-   close(at(t).rise,.779)
+   close(at(t).rise,.7809)
    assert.equal(poseAt(progressAt(t)).down,0)
  }
  assert.equal(cycleState(progressAt(12.8)).id,'S01-05')
@@ -113,9 +113,9 @@ test('S01 AGV sets down the complete load before fork withdrawal, lift and pushe
 test('S01 lift uses constant speed on panel one, measured pitch for re-index and I052 for the final datum',()=>{
  const at=t=>infeedAt(progressAt(t)).rise
  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' vs '+b)
- for(let i=0;i<=130;i++)near(at(11.5+i/100),.779*i/130)
- for(const t of [12.8,13.33,14.14,17.9,18.23])near(at(t),.779)
- for(const t of [20,27,35.71,36.37,36.38])near(at(t),.729)
+ for(let i=0;i<=130;i++)near(at(11.5+i/100),.7809*i/130)
+ for(const t of [12.8,13.33,14.14,17.9,18.23])near(at(t),.7809)
+ for(const t of [20,27,35.71,36.37,36.38])near(at(t),.7309)
  const phase=t=>cycleState(progressAt(t)).parallel.join(' ')
  assert.match(phase(36.37),/Wait for new S02/)
  assert.match(phase(36.38),/Fast lift/)
@@ -129,7 +129,7 @@ test('S01 lift uses constant speed on panel one, measured pitch for re-index and
  const thinner=indexPlan(.028),early=indexPlan(.036,.060)
  assert.ok(thinner.slowAt<index.slowAt)
  near(liftPosition(2.2,thinner),liftPosition(2.2))
- near(liftPosition(2.2,early),.789)
+ near(liftPosition(2.2,early),.7909)
  assert.equal(indexPlan(null).fastDistance,0)
 })
 test('S01 holds the lowered head before belt-ready advance and raises it before full retraction',()=>{
@@ -138,7 +138,7 @@ test('S01 holds the lowered head before belt-ready advance and raises it before 
  assert.equal(check.push,0)
  for(const t of [.30,.40,.5,.84,.85])assert.equal(poseAt(t).down,1)
  assert.equal(poseAt(.5).push,1)
- assert.equal(poseAt(.88).push,.96)
+ assert.equal(Math.round(poseAt(.88).push*350),320)
  assert.equal(poseAt(.91).down,0)
  assert.equal(poseAt(.96).push,0)
 })

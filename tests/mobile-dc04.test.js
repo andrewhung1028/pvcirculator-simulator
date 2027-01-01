@@ -269,6 +269,18 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
     assert.ok(parts.every(m=>m.geometry.attributes.position.array.every(Number.isFinite)))
   }
   style('rendered')
+  const laser=row(layers.Intake,'I052 Optical window')
+  const mount=row(layers.Intake,'I052 mounting arm')
+  const port=limits(laser)
+  assert.equal(mm(port.getCenter(new T.Vector3()).x),-9850)
+  assert.equal(mm(limits(mount).min.x),-9940)
+  const skin=layers.panels.getObjectByName('G4 · extrusion-mounted enclosure')
+  assert.ok(skin.visible)
+  for(const [key,side] of [['window',-1],['smoke',1]]){
+    const glass=limits(skin.getObjectByName(key))
+    assert.equal(mm(glass.min.z),side*839-3)
+    assert.equal(mm(glass.max.z),side*839+3)
+  }
   assert.ok(sensors.visible&&sensors.children.every(m=>m.material.opacity===1))
   assert.equal(color(layers.Exit,1),processColor.motor)
   assert.ok(fixed.every(m=>m.visible&&m.material.opacity===1))
@@ -284,6 +296,8 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   style('process')
   model.flow(4.5)
   style('deploy')
+  assert.ok(!skin.visible)
+  assert.equal(mm(limits(laser).getCenter(new T.Vector3()).x),-10050)
   assert.equal(cycloneShell.material,cabinet.material)
   assert.equal(layers.air.visible,true)
   assert.deepEqual(visible(),[])
@@ -296,12 +310,12 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   assert.equal(mm(installed.max.x-installed.min.x),763)
   arms.place(.883)
   assert.equal(mm(layers.stroke.position.x),350)
-  assert.equal(mm(layers.drop.position.y),-135)
+  assert.equal(mm(layers.drop.position.y),-136)
   arms.place(.02);arms.place(1)
   assert.ok(installed.equals(limits(layers.pusher)))
   for(const [deck,x,feed] of [[layers.lift0,-11.1105,true],[layers.lift1,3.1675,false]]){
     const move=platform(deck,x,feed)
-    assert.equal(mm(move(feed?.26:6)),1289)
+    assert.equal(mm(move(feed?.26:6)),feed?1291:1289)
     if(feed){
       const wire=row(deck,'Draw wire'),reed=row(deck,'Hydraulic cylinder lower reed')
       for(const t of [0,.12,.22,1.5,2,.22]){
