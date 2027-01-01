@@ -345,18 +345,7 @@ function display(shell){
   if(state.focus<0)camera(defaultView())
   refresh()
 }
-const processButton=$('process')
-let warmTimer
-function warmProcess(){
-  if(!mobile.active&&state.shell&&state.version==='3.0')scene?.prepareProcess()
-}
-processButton.onpointerenter=e=>{
-  if(e.pointerType==='mouse')warmTimer=setTimeout(warmProcess,100)
-}
-processButton.onpointerdown=warmProcess
-processButton.onpointerleave=()=>clearTimeout(warmTimer)
-processButton.onfocus=()=>{if(processButton.matches(':focus-visible'))warmProcess()}
-processButton.onclick=()=>{clearTimeout(warmTimer);display(false)}
+$('process').onclick=()=>display(false)
 $('rendered').onclick=()=>display(true)
 $('detail-back').onclick=()=>{camera(state.focus<0?'orbit':['filter','bags','receiver'].includes(scene.cam.view)?scene.cam.view:'station');refresh()}
 $('fit').onclick=()=>overview()

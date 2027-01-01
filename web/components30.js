@@ -5,7 +5,16 @@ import {extrusionMaterial} from './processStyle.js'
 // Compact, anonymous display surfaces. Neither the engineering tree nor
 // product identifiers, constraints or STEP files are required by the viewer.
 // The two index streams share vertices. Only the viewed bay needs fine detail.
+// Foreground loads and the offline viewer drain the same builder in one pass.
+// Background loads can yield between meshes without changing their order.
 export function componentSurfaces(buffer,extra,previous){
+  const steps=componentSteps(buffer,extra,previous)
+  let result
+  do{result=steps.next()}while(!result.done)
+  return result.value
+}
+
+export function* componentSteps(buffer,extra,previous){
   const {shapes,sets,bounds,unpack}=surfaceLayers(buffer,extra,!!previous)
   const cache=[],geometries={},detail=[]
   const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.58,side:T.DoubleSide})
@@ -99,7 +108,7 @@ export function componentSurfaces(buffer,extra,previous){
     else detail.push([key,geo,fine,coarse])
     return geo
   }
-  function build(bay){
+  function* build(bay){
     const groups={}
     geometries[bay]??={}
     for(const [key,rows] of Object.entries(sets[bay])){
@@ -111,6 +120,7 @@ export function componentSurfaces(buffer,extra,previous){
       mesh.receiveShadow=true
       mesh.name=bay+' '+key
       groups[key]=mesh
+      yield
     }
     // Moving extrusions share the joint of the parent mechanism while
     // retaining their own single-layer transparent render pass.
@@ -134,8 +144,11 @@ export function componentSurfaces(buffer,extra,previous){
     }
   }
   // Build only one copy of each draw buffer for the two identical mills.
-  const groups={intake:build('intake'),box:sets.box?build('box'):null,frame:build('frame'),
-    bed1:build('bed1'),bed2:build('bed2'),mill:build('mill'),mill2:build('mill'),exit:build('exit')}
+  const groups={}
+  for(const bay of ['intake','box','frame','bed1','bed2','mill','mill2','exit']){
+    if(bay==='box'&&!sets.box)groups.box=null
+    else groups[bay]=yield* build(bay==='mill2'?'mill':bay)
+  }
   cache.length=0
   return {groups,setDetail,geometries}
 }

@@ -19,7 +19,7 @@ import {createIntake30} from './intake30.js'
 import {createJunction30} from './junction30.js'
 import {createBrush30} from './brush30.js'
 import {extrusionMaterial} from './processStyle.js'
-import {componentSurfaces} from './components30.js'
+import {componentSteps,componentSurfaces} from './components30.js'
 import {createMachines30} from './machines30.js'
 import {createFrame30} from './frame30.js'
 import {projectX,available,stopsFor,panelTimes,palletView,palletLift,palletSize} from './process.js'
@@ -183,7 +183,7 @@ export async function createScene(container,pins,onMaterial,initialVersion){
     new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))).then(prepareRenderer)
   ])
   // Once the critical transfer finishes, overlap the observation-window
-  // download with CPU geometry setup. Leave Process entirely on demand.
+  // download with CPU geometry setup. Fine detail waits for the first paint.
   const requests=new Map()
   function layer(fine,junction=false,priority='auto'){
     const files=fine?__FINE__:__RENDERED__
@@ -510,8 +510,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   const updateJunction=createJunction30(line,part)
   let frameBay,frameOffset=0
   const clean=createBrush30(line,part)
-  function install(buffer,extra,previous){
-    const surfaces=buffer&&componentSurfaces(buffer,extra,previous)
+  function install(surfaces){
     const groups=surfaces?.groups
     const root=new T.Group(),frame=new T.Group()
     root.add(frame)
@@ -540,41 +539,75 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     details=surfaces
   }
   const streamed=typeof source30==='function'
-  if(!streamed)install(source30)
+  if(!streamed)install(source30&&componentSurfaces(source30))
   const status=document.getElementById('component-load')
-  let installed,active,failed
+  let installed,active,failed,scheduled
   const painted=new Set()
-  function prepareProcess(){
-    if(!streamed||!modern||installed?.fine||!details||!navigator.onLine)return
-    const network=navigator.connection
-    if(network?.saveData||['slow-2g','2g','3g'].includes(network?.effectiveType))return
-    // Warm only on intent. Reuse the pending transfer on click, but leave
-    // the current scene, GPU buffers and selection untouched until then.
-    source30(true,current==='Premium','low').catch(()=>{})
+  function prepareShaders(){
+    // Use a separate lighting context. Never change the visible camera,
+    // scene environment or output buffer while warming Process programs.
+    const lighting=new T.Scene()
+    lighting.environment=environment
+    lighting.add(processLights.clone())
+    lighting.children[0].visible=true
+    for(const root of [assembly,layers[1].group,layers[2].group,floor]){
+      render.compile(root,camera,lighting)
+    }
   }
-  function loadComponents(retry=false){
-    const fine=processMode||!!installed?.fine
+  function prepareProcess(base){
+    if(base!==installed||active||processMode||!modern||document.body.classList.contains('mobile-tour')){
+      if(scheduled===base)scheduled=null
+      return
+    }
+    if(navigator.connection?.saveData)return
+    loadComponents(false,true)
+  }
+  function loadComponents(retry=false,background=false){
+    const fine=processMode||background
     const junction=current==='Premium'||!!installed?.junction
-    if(active?.fine===fine&&active.junction===junction)return
+    if(active?.fine===fine&&active.junction===junction){
+      // A click promotes the same download and finishes pending work now.
+      if(!background)active.background=false
+      return
+    }
     if(!retry&&failed?.fine===fine&&failed.junction===junction)return
-    const job=active={fine,junction}
+    const job=active={fine,junction,background}
     failed=null
     fetchComponents(job)
+  }
+  function idle(){
+    return new Promise(resolve=>{
+      if(window.requestIdleCallback)window.requestIdleCallback(resolve,{timeout:60})
+      else setTimeout(resolve,0)
+    })
   }
   async function fetchComponents(job){
     const {fine,junction}=job
     try{
-      const [base,extra]=await Promise.all([source30(false,junction),fine?source30(true,junction):null])
+      const [base,extra]=await Promise.all([source30(false,junction),fine?source30(true,junction,job.background?'low':'auto'):null])
       // A later configuration or view can supersede this request. Reuse
       // overview attributes only if their station layout still matches.
       if(active!==job)return
       const reuse=fine&&!installed?.fine&&installed?.junction===junction
-      install(base,extra,reuse?details:null)
+      const steps=componentSteps(base,extra,reuse?details:null)
+      let result
+      do{
+        if(job.background)await idle()
+        if(active!==job)return
+        const until=performance.now()+8
+        do{result=steps.next()}while(!result.done&&(!job.background||performance.now()<until))
+      }while(!result.done)
+      install(result.value)
       installed=job
+      if(job.background){
+        try{prepareShaders()}catch(error){console.warn('Process shader warmup skipped',error)}
+      }
+      if(fine)performance.mark('process-ready')
       if(fine&&junction)source30.release()
     }catch(error){
       if(active!==job)return
-      failed=job
+      // A speculative failure must not block Rendered or the next click.
+      if(!job.background)failed=job
       console.warn('Could not load 3.0 components',error)
     }finally{
       if(active===job){active=null;dirty=true}
@@ -838,7 +871,10 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     const missing=streamed&&modern&&(!installed||(!shell&&!installed.fine)||(plan==='Premium'&&!installed.junction))
     const pending=missing&&!shell
     if(!missing){
-      active=null
+      if(!modern||!active?.background){
+        if(active)scheduled=null
+        active=null
+      }
       failed=null
     }else loadComponents()
     if(status)status.hidden=!pending
@@ -1061,10 +1097,16 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
         painted.add(mark)
         requestAnimationFrame(()=>performance.mark(mark))
       }
+      // Queue once per fully rendered assembly, including a later Premium
+      // upgrade. The frame above gets to the screen before network work.
+      if(shell&&!installed.fine&&scheduled!==installed){
+        const base=scheduled=installed
+        requestAnimationFrame(()=>prepareProcess(base))
+      }
     }
     dirty=flowing
   }
-  return {projection,draw,view,zoom,prepareProcess,dirty:()=>dirty||tween,cam,restore(value){
+  return {projection,draw,view,zoom,dirty:()=>dirty||tween,cam,restore(value){
     if(value && Object.keys(base).every(key=>typeof value[key]===typeof base[key])){
       selection=null
       for(const key of Object.keys(base))cam[key]=value[key]
