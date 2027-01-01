@@ -28,8 +28,8 @@ export function sections({staff,platform,account,order:o,detail:d}){
   add('alerts','Notifications','bell','',alerts.length?alerts:['No current alerts in this scope.'])
   add('recent','Activity','clock','',activity.length?activity:['No recent updates in this scope.'])
   if(staff){
-    if(admin)add('staff','Staff & Roles','users','Microsoft identities and role assignments',
-      ['M01 · Manufacturer Administrator',platform.email,'Staff role changes require a verified assignment and are managed outside this portal.'],[adminGuide[0],adminGuide[4]])
+    if(admin||platform?.delegate)add('staff','Staff & Roles','users','Microsoft identities and role assignments',
+      [platform.email,admin?'M01 includes MS08 staff administration.':'MS08 is limited to the delegated department.'],[adminGuide[0],adminGuide[4]])
     add('customers','Customers & Sites','building','Organizations, sites and ownership',
       o?[o.organization,o.site,o.audience]:['No customers assigned.'],admin?[adminGuide[1]]:[])
     add('orders','Orders & Equipment','box','Order scope and equipment IDs',o?assigned:['No orders assigned.'])
@@ -41,7 +41,7 @@ export function sections({staff,platform,account,order:o,detail:d}){
     add('reviews','Reviews & Releases','review','Pending actions and publication',queue.length?queue:['No release actions pending.'])
     add('history','Change History','history','Order changes and review decisions',activity.length?activity:['No changes to show.'])
     add('account','My Account','account','Microsoft sign-in and current access',
-      [platform?.email,admin?'M01 · Manufacturer Administrator':'Microsoft staff',o?.roles?.join(' · '),admin?'Customer data and special permissions require separate approval.':null].filter(Boolean))
+      [platform?.email,admin?'M01 · Manufacturer Administrator':platform?.role||'Microsoft staff',o?.roles?.join(' · '),admin?'MS08 staff administration is included. Customer content requires an assignment.':null].filter(Boolean))
   }else{
     const permitted=i=>access?.rights.some(r=>Math.floor(r/5)===i)
     if(access)add('equipment','Equipment','box','Assigned equipment and site',[...assigned,phase])

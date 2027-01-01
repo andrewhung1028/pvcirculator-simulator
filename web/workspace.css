@@ -1,6 +1,6 @@
 #account.signed-in{background:#fff7ce;color:#161c23;border:1px solid #ebd760}
 #task-pane{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;container-type:size;background:#fff;border-left:1px solid #ccd4dc}
-.with-tasks #exhibit{--side-width:var(--task-pane-width,30vw);grid-template-columns:minmax(0,1fr) var(--side-width)}
+.with-tasks #exhibit{--side-width:var(--task-pane-width,25vw);grid-template-columns:minmax(0,1fr) var(--side-width)}
 .with-tasks main{--m:2.1vw;container-type:inline-size}
 .task-head,.task-head>div,.task-head h2{display:flex;align-items:center}
 .task-head{justify-content:space-between;gap:8px;padding:19px 18px 8px 23px;background:white}
@@ -90,4 +90,37 @@
  .ws-menu button:nth-child(2){border:0}
  .ws-menu button svg:first-child{width:17px}
  .ws-menu button svg:last-child{display:none}
+}
+#people{width:100%;height:100%;border:0;display:block;min-height:0}
+#task-pane.people{grid-template-rows:auto minmax(0,1fr)}
+.people #workspace-body,.people .workspace-foot{display:none}
+#task-pane.people .task-head{border-bottom:1px solid var(--line);padding-bottom:14px}
+#people-full svg{width:17px}
+body.staff-full #exhibit #task-pane{position:fixed;inset:0;width:100vw;height:100dvh;z-index:999;background:#f4f6f8;grid-template-rows:auto minmax(0,1fr)}
+.staff-full #task-pane .task-head{padding:14px max(4vw, (100% - 1120px)/2)}
+.staff-full #task-minimize,.staff-full #task-close,.staff-full #task-pane-divider{display:none}
+#task-pane.people #pane-title{font-size:21px}
+#task-pane.people #workspace-tag{color:#126241;background:#dff5ea}
+@media(max-width:849px){#task-pane.people .task-head{padding-block:6px}.with-tasks:has(.people) #exhibit{grid-template-rows:22% 78%}.with-tasks:has(.people) #views{display:none}}
+@media(max-width:420px){#task-pane.people #pane-title{font-size:17px}.task-head .task-tools{gap:0}#task-pane.people .task-head{padding-inline:12px}}
+
+
+body:not(.staff-full) #people-full{display:none}
+#task-pane.people #pane-sub{display:block;line-height:1.4}
+@media(max-width:520px){#task-pane.people #pane-sub{font-size:10px}.with-tasks:has(.people) #exhibit{grid-template-rows:20% 80%}}
+
+@container (max-width:335px){
+ .task-head{padding:11px 9px 9px 12px;gap:2px}
+ .task-head h2,#task-pane.people #pane-title{font-size:16px;gap:5px;flex-wrap:wrap}
+ .task-head p{font-size:11px}
+ .task-head button{width:29px}
+ #workspace-list{padding-inline:10px}
+ .ws-daily{gap:4px}.ws-daily button{font-size:10px}
+ .ws-menu button{gap:7px;font-size:13px}
+ .ws-menu small{font-size:11px}
+}
+@container (max-width:280px){
+ .ws-menu small{display:none}
+ .ws-daily button{font-size:9px}
+ .ws-menu{grid-template-columns:1fr}
 }

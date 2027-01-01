@@ -115,6 +115,11 @@ export async function verifyGrants(db){
     AND has_table_privilege('web_app','public.pv_staff_current','SELECT')
     AND NOT has_table_privilege('web_app','public.pv_staff_current','INSERT,UPDATE,DELETE') AS limited`)
   check(platform.limited)
+  const {rows:[access]}=await db.query(`SELECT has_table_privilege('web_app','public.pv_staff_live','SELECT')
+    AND NOT has_table_privilege('web_app','public.pv_staff_directory','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+    AND NOT has_table_privilege('web_app','public.pv_staff_audit','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+    AND has_function_privilege('web_app','public.pv_staff_apply(text,uuid,uuid,uuid,int,text,jsonb)','EXECUTE') AS ok`)
+  check(access.ok)
   const {rows}=await db.query(`SELECT relname, array_agg(priv ORDER BY priv) AS grants FROM pg_class
     CROSS JOIN unnest(ARRAY['DELETE','INSERT','REFERENCES','SELECT','TRIGGER','TRUNCATE','UPDATE']) priv
     WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname LIKE 'pv_portal_%'
@@ -132,7 +137,7 @@ async function main(mode){
     const result=await transaction(pool,async db=>{
       if(mode==='rehearse'||mode==='install'){
         await db.query("SET LOCAL lock_timeout='2s'")
-        for(const file of ['portal','customer-roles','equipment-access','staff-access'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
+        for(const file of ['portal','customer-roles','equipment-access','staff-access','staff-directory'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
       }
       await verifyGrants(db)
       if(mode==='rehearse')throw rollback

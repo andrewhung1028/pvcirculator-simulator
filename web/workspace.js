@@ -1,12 +1,13 @@
+import matrix from '../server/staff-matrix.json' with {type:'json'}
 import {$,api,icon,esc,notify,fragment} from './ui.js'
 import {sections} from './workspace-data.js'
 
 export function workspace({mobile,refresh,closeSide}){
   const dock=$('restore-pane'),pane=$('task-pane'),divider=$('task-pane-divider'),small=$('task-minimize'),avatar=$('account')
-  let loggedIn=false,preferred=30,requested='closed'
+  let loggedIn=false,preferred=25,requested='closed'
   function resizeTasks(percent=preferred){
     const w=innerWidth
-    const min=Math.min(45,Math.max(22,100*366/w))
+    const min=Math.min(25,Math.max(22,100*244/w))
     const max=Math.max(min,Math.min(51,100*(1-500/w)))
     preferred=Math.max(22,Math.min(51,percent))
     const width=Math.max(min,Math.min(max,preferred))
@@ -17,10 +18,10 @@ export function workspace({mobile,refresh,closeSide}){
   }
   divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);e.preventDefault()}
   divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId))resizeTasks(100*(1-e.clientX/innerWidth))}
-  divider.ondblclick=()=>resizeTasks(30)
+  divider.ondblclick=()=>resizeTasks(25)
   divider.onkeydown=e=>{
    const n=Number(divider.getAttribute('aria-valuenow'))
-   const val=({ArrowLeft:n+2,ArrowRight:n-2,Home:30,End:51})[e.key]
+   const val=({ArrowLeft:n+2,ArrowRight:n-2,Home:25,End:51})[e.key]
    if(val!=null){e.preventDefault();resizeTasks(val)}
   }
   addEventListener('resize',()=>resizeTasks())
@@ -50,13 +51,45 @@ export function workspace({mobile,refresh,closeSide}){
   const list=$('workspace-list'),portal=$('workspace-portal')
   let data=null,section=fragment.get('section')||'',scope=fragment.get('scope')||'',version='',turn=0,kind='',busy=false
   const title=o=>[o.organization,o.site,o.order_ref,o.equipment,o.audience].join(' · ')
+  const people=$('people'),fullBtn=$('people-full')
+  let draft=null
+  function full(on){
+    document.body.classList.toggle('staff-full',on)
+    for(const el of document.querySelectorAll('header,main,footer'))el.inert=on
+    people.contentWindow?.postMessage({full:on},location.origin)
+  }
+  fullBtn.onclick=()=>full(false)
+  function staffView(on){
+    if(!on&&document.body.classList.contains('staff-full'))full(false)
+    pane.classList.toggle('people',on)
+    $('pane-title').textContent=on?'Staff & Roles':'My Overview'
+    people.hidden=fullBtn.hidden=!on
+    if(!on){people.removeAttribute('src');return}
+    if(!people.hasAttribute('src'))people.src='/staff.html'
+  }
+  addEventListener('message',e=>{
+    if(e.origin!==location.origin||e.source!==people.contentWindow||people.hidden||!data)return
+    if(e.data==='ready'){
+      if(draft)people.contentWindow.postMessage({draft},location.origin)
+      draft=null
+    }else if(e.data==='overview'){section='';render()}
+    else if(e.data==='minimize'){full(false);small.click()}
+    else if(e.data==='expand'||e.data==='shrink')full(e.data==='expand')
+  })
   function render(){
     const {platform,orders,order,staff}=data
     const admin=platform?.role==='M01'
-    $('workspace-tag').textContent=admin?'M01 · Active':staff?'Staff':'Customer'
-    $('pane-sub').textContent=admin?'Manufacturer Administrator':staff?'Microsoft · '+order.roles.join(' · '):'Customer workspace'
+    $('workspace-tag').textContent=admin?'M01 · Active':staff?(platform?.role||'Staff'):'Customer'
+    $('pane-sub').textContent=admin?'Manufacturer Administrator':platform?matrix.roles[Number(platform.role.slice(1))-1]:staff?'Microsoft · '+order.roles.join(' · '):'Customer workspace'
     const items=sections(data)
     const current=items.find(x=>x.id===section)
+    if(current?.id!=='staff')draft=null
+    staffView(current?.id==='staff')
+    if(!people.hidden){
+      $('pane-sub').textContent+=admin?' · MS08 included':' · MS08 delegated'
+      list.replaceChildren()
+      return
+    }
     const link=new URL('/portal.html',location.origin)
     if(staff)link.search='?staff'
     link.hash=new URLSearchParams({scope,section:current?.id||''})
@@ -91,10 +124,14 @@ export function workspace({mobile,refresh,closeSide}){
   pane.addEventListener('keydown',e=>{
     if(e.key!=='Escape'||e.target.matches('select')||!data)return
     e.preventDefault()
-    if(section)$('workspace-back').click()
+    if(section==='staff'){section='';render()}
+    else if(section)$('workspace-back').click()
     else small.click()
   })
   function clear(reset=true){
+    if(reset)draft=null
+    else if(!people.hidden)draft=people.contentWindow?.staffDraft?.()||null
+    staffView(false)
     ++turn
     busy=loggedIn=false
     version=''

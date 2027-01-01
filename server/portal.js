@@ -1,3 +1,4 @@
+import {manageStaff} from './staff-directory.js'
 import {authorizedContacts,issuePassword} from './equipment-access.js'
 import {cleanOrder,team} from './customer-team.js'
 import {authenticate, directory, requireThat as guard, ticket, uuid} from './portal-auth.js'
@@ -48,32 +49,39 @@ async function customer(db,ctx){
 async function assignments(db,ctx,id){
   const {tenant,client}=directory(ctx),key=ticket(ctx,'employee')
   guard(key,401,'login_required')
-  const {rows}=await db.query(`SELECT ${labels},o.planned::text,o.committed,g.id AS grant_id,g.principal,g.roles,g.rights
-    FROM public.pv_portal_sessions u JOIN public.pv_portal_staff g ON u.tenant=g.tenant AND u.principal=g.principal
+  const {rows}=await db.query(`SELECT ${labels},o.planned::text,o.committed,g.id AS grant_id,g.principal,g.roles,g.rights,g.assignment->'actions' AS permissions
+    FROM public.pv_portal_sessions u JOIN public.pv_staff_grants g ON u.tenant=g.tenant AND u.principal=g.principal AND (g.client_id IS NULL OR g.client_id=u.client_id)
     JOIN public.pv_portal_scopes s ON s.id=g.scope JOIN public.pv_portal_orders o ON o.id=s.machine
     WHERE u.digest=$1 AND u.tenant=$2 AND u.client_id=$3 AND u.expires>clock_timestamp()
     AND NOT s.disabled AND NOT g.revoked AND g.expires>clock_timestamp() AND ($4::uuid IS NULL OR s.id=$4)
     ORDER BY o.order_ref,o.equipment,s.audience`,[key,tenant,client,id||null])
   // The platform role never supplies a scoped assignment, even for a known order ID.
   if(id)guard(rows.length,401,'login_required')
-  return rows
+  return rows.map(({permissions,...o})=>permissions?{...o,permissions}:o)
 }
 async function staffHome(db,ctx){
   const orders=await assignments(db,ctx)
   const {tenant,client}=directory(ctx)
-  const {rows:[platform]}=await db.query(`SELECT p.role_code AS role,p.email
-    FROM public.pv_portal_sessions u JOIN public.pv_staff_current p
+  const {rows:[platform]}=await db.query(`SELECT p.role_code AS role,p.email,p.assignment
+    FROM public.pv_portal_sessions u JOIN public.pv_staff_live p
     ON (p.tenant,p.client_id,p.principal)=(u.tenant,u.client_id,u.principal)
     WHERE u.digest=$1 AND u.tenant=$2 AND u.client_id=$3 AND u.expires>clock_timestamp()`,
     [ticket(ctx,'employee'),tenant,client])
   guard(orders.length||platform,401,'login_required')
-  return platform?{orders,platform}:{orders}
+  if(!platform)return {orders}
+  const {assignment,...identity}=platform
+  if(assignment){
+    identity.delegate=assignment.delegate
+    identity.actions=assignment.actions
+    identity.until=assignment.end
+  }
+  return {orders,platform:identity}
 }
 async function snapshot(db,ctx,scope){
   const [order]=await assignments(db,ctx,scope)
   const {tenant}=directory(ctx)
   const actor={id:order.grant_id,principal:order.principal,rights:order.rights}
-  const {rows:active}=await db.query(`SELECT id FROM public.pv_portal_staff
+  const {rows:active}=await db.query(`SELECT id FROM public.pv_staff_grants
     WHERE scope=$1 AND tenant=$2 AND NOT revoked AND expires>clock_timestamp()`,[scope,tenant])
   const {rows:sources}=await db.query('SELECT id,kind,evidence,facts FROM public.pv_portal_sources WHERE scope=$1 AND NOT revoked',[scope])
   const {rows:heads}=await db.query(`SELECT DISTINCT ON (kind) kind,revision,state FROM public.pv_portal_log
@@ -84,7 +92,9 @@ async function snapshot(db,ctx,scope){
 }
 async function overview(db,ctx,id){
   const {actor,order,sources,heads,now,readers,active}=await snapshot(db,ctx,id)
-  const cards=outcomes.map(kind=>{
+  const can=i=>!order.permissions||order.permissions.includes(i)
+  if(!can(55))return {order,cards:[],readers:false,history:[],activation:[],sources:[]}
+  const cards=outcomes.filter(k=>k!=='CS06'||can(70)).map(kind=>{
     const {state={},revision=0}=heads.find(h=>h.kind===kind)||{}
     const revoked=x=>!!x?.source && !sources.some(src=>src.id===x.source)
     const blocked=x=>revoked(x)||x?.grants.some(g=>!active.some(a=>a.id===g))
@@ -100,13 +110,16 @@ async function overview(db,ctx,id){
     CASE WHEN l.operation='record' THEN l.state->'draft'->>'display' ELSE p.display END AS display
     FROM public.pv_portal_log l LEFT JOIN public.pv_portal_public p USING(scope,kind,revision)
     WHERE l.scope=$1 ORDER BY l.created DESC,l.revision DESC LIMIT 100`,[id])
-  return {order,cards,readers,history,activation:await authorizedContacts(db,order),sources:sources.map(({id,kind,evidence})=>({id,kind,evidence}))}
+  const visibleHistory=can(40)?history.filter(h=>h.kind!=='CS06'||can(70)):[]
+  const availableSources=order.permissions?sources.filter(x=>x.kind==='CS03'||x.kind==='CS05'):sources
+  return {order,cards,readers,history:visibleHistory,activation:can(50)?await authorizedContacts(db,order):[],sources:availableSources.map(({id,kind,evidence})=>({id,kind,evidence}))}
 }
 async function write(db,ctx,b){
   const {scope,kind}=b
   guard(outcomes.includes(kind)&&Number.isSafeInteger(b.revision),400,'invalid_report')
   await lockScope(db,scope)
   const {actor,active,sources,order,heads,now,readers}=await snapshot(db,ctx,scope)
+  if(order.permissions)guard(order.permissions.includes(55)&&order.permissions.includes(57)&&kind!=='CS06'&&!b.committed)
   const prior=heads.find(h=>h.kind===kind)
   guard((prior?.revision||0)===b.revision,409,'stale_version')
   const revision=b.revision+1
@@ -129,6 +142,7 @@ async function write(db,ctx,b){
 export async function portal(db,body,ctx){
   guard(ctx.origin==='https://www.pvcirculator.com'||(ctx.sandbox&&new URL(ctx.origin).hostname==='localhost'))
   switch(body.action){
+    case 'portal-staff-list':case 'portal-staff-change':return transaction(db,conn=>manageStaff(conn,body,ctx))
     case 'portal-login':case 'portal-signout':case 'portal-return':return authenticate(db,body,ctx)
     case 'portal-customer':return customer(db,ctx)
     case 'portal-orders':return staffHome(db,ctx)
@@ -149,6 +163,7 @@ export async function portal(db,body,ctx){
         }else await lockScope(conn,body.scope)
         if(body.action==='portal-issue'){
           const [order]=await assignments(conn,ctx,body.scope)
+          if(order.permissions)guard(order.permissions.includes(50)&&order.permissions.includes(55))
           return issuePassword(conn,order,body)
         }
         return body.action==='portal-overview'?overview(conn,ctx,body.scope):team(conn,ctx,body)

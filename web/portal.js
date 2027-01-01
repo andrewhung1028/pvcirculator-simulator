@@ -63,11 +63,14 @@ const selector=orders=>{
     '<option value="'+esc(o.id)+'" '+(o.id===scope?'selected':'')+'>'+name(o)+'</option>').join('')+'</select></label></section>'
 }
 function platformPanel(platform,hasOrders){
-  if(platform?.role!=='M01')return ''
+  if(!platform)return ''
+  if(platform.role!=='M01')return '<section class="panel"><h2>'+esc(platform.role)+' · Staff access</h2><p>'+esc(platform.email)+'</p>'+
+    (platform.delegate?'<p><a href="/#workspace=staff&amp;section=staff">Staff &amp; Roles · MS08</a></p>':'')+
+    (hasOrders?'':'<p>No orders assigned</p>')+'</section>'
   return `<section class="panel staff-profile" aria-label="Platform access">
     <div class="bar"><h2>Manufacturer Administrator</h2><span class="tag active">M01 · Active</span></div>
     <p>${esc(platform.email)}</p>
-    <p class="muted">This role gives you access to My Overview. Customer data and special permissions require separate approval.</p>
+    <p class="muted">MS08 staff administration is included. Customer data requires an order assignment.</p><p><a href="/#workspace=staff&amp;section=staff">Staff &amp; Roles</a></p>
   </section>`+(hasOrders?'':`<section class="panel"><h2>Orders and equipment</h2>
     <p>No orders assigned</p>
     <p class="muted">To issue an initial password, you need an order assignment and approval for the equipment and recipient.</p>
@@ -125,6 +128,7 @@ function card(c,sources){
     actions+'</article>'
 }
 function overview({order,cards,sources,history,readers,activation}){
+  if(order.permissions&&!cards.length)return '<section class="panel"><h2>Assigned equipment</h2><p>Order details are outside your permissions.</p></section>'
   const urgent=cards.filter(c=>[c.reason,c.pending?.reason].some(x=>['progress decrease','major delay'].includes(x)))
   const eligible=cards.filter(c=>c.options.some(o=>['submit','verify','approve','publish'].includes(o)))
   return issuePanel(activation,esc,time)+'<section class="panel"><div class="bar"><h2>Review queue</h2><span class="tag">'+esc(order.roles.join(' · '))+
