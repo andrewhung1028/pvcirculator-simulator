@@ -148,10 +148,12 @@ export async function loadAssembly(environment){
   }
   collectorParts(layers,cutaway,switchFinish)
   const makeBag=textileKit()
-  for(const {x,z,size} of bagLayout){
+  for(const [i,{x,z,size}] of bagLayout.entries()){
     const bag=makeBag(x,size)
     bag.name=size===1?'Filter bag':'Cyclone bag'
     switchFinish(bag.getObjectByName('hooks'),cutaway.extrusion)
+    // Layout order is filter then cyclone, opposite to the PLC outlet order.
+    bag.userData.outlet=[3,2,5,4][i]
     bag.position.set(x,.173,z)
     layers.dust.add(bag)
   }

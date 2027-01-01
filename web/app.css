@@ -877,6 +877,13 @@ body:has(#languages:popover-open) #language{background:var(--soft)}
 .material-links button:hover{border-color:var(--ink)}
 .material-links button svg:last-child{margin-left:auto}
 #card .footage.sample{background:#eaf0f6}
+.sample-components{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;width:100%}
+#card .sample-components{position:absolute;inset:0}
+.sample-components figure{margin:0;position:relative;overflow:hidden;background:#16232d;border-radius:5px}
+.sample-components figure img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0;margin:0}
+.sample-full .sample-components figure img{height:min(40dvh,320px)}
+.sample-components figure figcaption{position:absolute;inset:auto 0 0;padding:14px 1px 5px;background:linear-gradient(transparent,#101820ed);text-align:center;color:white;font-size:11px;line-height:1.2}
+#card .component-note{color:var(--grey);line-height:1.4}
 #card .sample:not(.photo) img{object-fit:contain;padding:10px 14px 22px}
 #card .photo[data-material=glass] img{object-position:center 74%}
 #card .photo[data-material=frames] img{object-position:center 68%}
@@ -990,6 +997,8 @@ dialog:has(#model-comparison){max-width:min(1120px,95vw)}
 /* The Mobile renderer shares the showroom controls and station rail. */
 #mobile-stage,#mobile-stage canvas,#mobile-labels{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #mobile-stage canvas{display:block;cursor:grab}
+#mobile-stage .bag-label{pointer-events:auto;min-height:30px;border:0}
+#mobile-stage .bag-label:hover,#mobile-stage .bag-label:focus-visible{background:var(--gold)}
 #mobile-stage canvas:active{cursor:grabbing}
 #mobile-labels{pointer-events:none}
 #mobile-labels .pin{transform:translate(-50%,calc(-50% - var(--stem,42px)))}

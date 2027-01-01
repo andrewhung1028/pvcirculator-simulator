@@ -490,6 +490,7 @@ function closeBooking(){
 }
 $('booking-close').onclick=closeBooking
 const mobile=mobileTour({
+  ask:item=>client.question(item.station,'2.0 Mobile · '+item.title),
   enter(){
     closeQuick(false)
     suspendSide()

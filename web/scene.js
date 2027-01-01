@@ -792,11 +792,23 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   function outletAt(e){
     if(selection?.isolated||!onMaterial||document.body.classList.contains('following'))return
-    let obj=surfaceAt(e)?.object
-    while(obj){
-      if(obj.userData.outlet!=null)return obj.userData.outlet
-      obj=obj.parent
+    const pick=point=>{
+      let obj=surfaceAt(point)?.object
+      while(obj){
+        if(obj.userData.outlet!=null)return obj.userData.outlet
+        obj=obj.parent
+      }
     }
+    const exact=pick(e)
+    if(exact!=null||e.pointerType!=='touch'||cam.detail)return exact
+    // Small touch allowance around narrow rails and platform edges. Do not
+    // guess when a tap falls between two different collection points.
+    const nearby=new Set()
+    for(const [x,y] of [[0,4],[0,-4],[4,0],[-4,0]]){
+      const hit=pick({clientX:e.clientX+x,clientY:e.clientY+y})
+      if(hit!=null)nearby.add(hit)
+    }
+    if(nearby.size===1)return nearby.values().next().value
   }
   function inspect(e){
     cancelPick()
