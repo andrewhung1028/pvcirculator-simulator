@@ -36,10 +36,13 @@ export function sections({staff,platform,account,order:o,detail:d}){
     if(admin||activation.length)add('activation','Equipment Accounts','key','Activation and initial passwords',
       activation.length?activation.map(a=>a.email+' · '+(a.issue?'Password issued':'Ready to issue')):['No contacts approved for issuance by you.'],
       admin?[adminGuide[2],'Only the approved issuer can issue or reissue a password in the portal.']:[])
-    add('delivery','Project Delivery','truck','Milestones, readiness and handover',
-      d?d.cards.map(c=>titles[c.kind]+' · '+(c.visible&&!c.hidden?c.visible.display:'No release')):['No orders assigned.'],admin?[adminGuide[3]]:[])
-    add('reviews','Reviews & Releases','review','Pending actions and publication',queue.length?queue:['No release actions pending.'])
-    add('history','Change History','history','Order changes and review decisions',activity.length?activity:['No changes to show.'])
+    const can=i=>!o?.permissions||o.permissions.includes(i)
+    if(can(55)){
+      add('delivery','Project Delivery','truck','Milestones, readiness and handover',
+        d?d.cards.map(c=>titles[c.kind]+' · '+(c.visible&&!c.hidden?c.visible.display:'No release')):['No orders assigned.'],admin?[adminGuide[3]]:[])
+      add('reviews','Reviews & Releases','review','Pending actions and publication',queue.length?queue:['No release actions pending.'])
+      if(can(40))add('history','Change History','history','Order changes and review decisions',activity.length?activity:['No changes to show.'])
+    }
     add('account','My Account','account','Microsoft sign-in and current access',
       [platform?.email,admin?'M01 · Manufacturer Administrator':platform?.role||'Microsoft staff',o?.roles?.join(' · '),admin?'MS08 staff administration is included. Customer content requires an assignment.':null].filter(Boolean))
   }else{

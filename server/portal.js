@@ -57,7 +57,12 @@ async function assignments(db,ctx,id){
     ORDER BY o.order_ref,o.equipment,s.audience`,[key,tenant,client,id||null])
   // The platform role never supplies a scoped assignment, even for a known order ID.
   if(id)guard(rows.length,401,'login_required')
-  return rows.map(({permissions,...o})=>permissions?{...o,permissions}:o)
+  return rows.map(({permissions,...o})=>{
+    if(!permissions)return o
+    // Retain assignment labels for the scope picker, not delivery terms.
+    if(!permissions.includes(55)){delete o.planned;delete o.committed}
+    return {...o,permissions}
+  })
 }
 async function staffHome(db,ctx){
   const orders=await assignments(db,ctx)
