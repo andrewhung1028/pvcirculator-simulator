@@ -25,7 +25,7 @@ function button(label, click, style = '') {
   return node
 }
 
-export async function staff({ container, api, startHost, copy, notify }) {
+export async function staff({ container, api, startHost, copy, notify, openUpdates }) {
   const desk = stack()
   desk.style.overflowWrap = 'anywhere'
   container.replaceChildren(desk)
@@ -248,6 +248,7 @@ export async function staff({ container, api, startHost, copy, notify }) {
         desk.replaceChildren(button('Host a guided tour', () =>
           run(startHost, 'Could not start the tour. Try again.'), 'primary'),
           note('Your guests can follow your camera and annotations for 20 minutes.'),
+          button('US delivery updates', openUpdates),
           nav, problem, feedback, records)
       }
       render()

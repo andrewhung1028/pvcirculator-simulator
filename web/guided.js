@@ -3,7 +3,7 @@ import {staff} from './staff.js'
 
 // Only the 3D viewport, simulation controls and pen coordinates are shared.
 // Modal data and invitations never enter the room state.
-export function guided({state,getScene,overview,select,refresh}){
+export function guided({state,getScene,overview,select,refresh,openUpdates}){
   const ink=$('ink'),bar=$('tourline')
   let room=null,strokes=[],stroke=null,lastState='',lastSent='',previous=null
   let anchor
@@ -124,7 +124,7 @@ export function guided({state,getScene,overview,select,refresh}){
   async function startHost(){connect(await api('host'),true)}
   async function desk(){
     show('Sales desk','')
-    await staff({container:$('body'),api,startHost,copy,notify})
+    await staff({container:$('body'),api,startHost,copy,notify,openUpdates})
   }
   async function guide(){
     if(room){notify('Use the tour controls above the machine.');return}

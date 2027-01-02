@@ -543,7 +543,7 @@ $('specs-open').onclick=()=>{
 }
 $('specs-close').onclick=closeSpecs
 const client=customer({state,reset,select,openBooking,closeBooking,mobile})
-const tours=guided({state,getScene:()=>scene,select,overview,refresh})
+const tours=guided({state,getScene:()=>scene,select,overview,refresh,openUpdates:client.updates})
 function page(name){
   if(document.body.classList.contains('following')&&!['guide','help'].includes(name)){notify('Leave the guided tour to explore independently.');return}
   if(name==='overview'&&mobile.active){dialog.close();mobile.closeSide();return mobile.overview()}
@@ -551,7 +551,6 @@ function page(name){
   if(name==='measure')mobile.active?mobile.measure():openMeasure()
   if(name==='quick')openQuick()
   if(name==='configure'){mobile.pause();client.configure()}
-  if(name==='updates')client.updates()
   if(name==='guide')tours.guide()
   if(name==='help'||name==='support'){dialog.close();$(name==='help'?'help':'support-toggle').click()}
 }

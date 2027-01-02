@@ -240,7 +240,7 @@ function result(state, {fits, spare, required, machine, width, area}) {
     .map(k => `${display(-spare[k])} short on ${k}`).join(' · ')
   const name = state.mobile?'2.0 Mobile':modelName(state)
   const modern = state.version==='3.0'
-  const floorArea = state.unit==='ft' ? (area/foot**2).toFixed(1)+' ft²' : area.toFixed(1)+' m²'
+  const floorArea = formatArea(area,state.unit)
   const headline = !fits ? over : modern ? 'Inside your factory footprint' : 'Nominal footprint fits. Check collector clearance.'
   const comparison = `Required for ${state.lines} × ${name} and aisle · ${dimensions(required)}`
   if(state.mobile)return `<strong class="${fits?'':'fit-over'}">${fits?'Inside your site footprint':over}</strong>
