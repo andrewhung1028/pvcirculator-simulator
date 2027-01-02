@@ -25,4 +25,13 @@ test('existing calculator Chinese locale stays zh-TW',()=>{
   const source=readFileSync('web/calculator/calculator.tsx','utf8')
   assert.match(source,/zh-TW/)
   assert.match(source,/showroomLocale/)
+  assert.match(source,/query==='en-US'\|\|query==='en'/)
+})
+
+test('Chinese locale keeps delivery updates, station help and storage fallback stable',()=>{
+  assert.match(readFileSync('web/customer.js','utf8'),/dialog\.dataset\.title!=='US delivery updates'/)
+  assert.match(readFileSync('web/ui.js','utf8'),/dialog\.dataset\.title=title/)
+  assert.match(readFileSync('web/support-assistant.js','utf8'),/data-question/)
+  assert.match(readFileSync('web/support-assistant.js','utf8'),/工站/)
+  assert.match(readFileSync('web/locale.js','utf8'),/if\(!saved\|\|url\.searchParams\.has\('lang'\)/)
 })

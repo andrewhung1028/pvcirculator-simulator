@@ -27,7 +27,8 @@ import {
 const initial=JSON.parse(window.frameElement?.getAttribute('data-inputs')||'{}')
 function showroomLocale(): OurSolutionLocale {
   const query=new URLSearchParams(location.search).get('locale')
-  if(query==='zh-TW'||query==='zh-Hant')return 'zh-TW'
+  if(query==='zh-TW'||query==='zh-Hant'||query==='zh')return 'zh-TW'
+  if(query==='en-US'||query==='en')return 'en-US'
   try{
     if(localStorage.getItem('showroom-locale')==='zh-Hant'||sessionStorage.getItem('showroom-locale')==='zh-Hant')return 'zh-TW'
   }catch{}

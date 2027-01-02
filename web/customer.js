@@ -232,7 +232,7 @@ export function customer({state,reset,select,openBooking,closeBooking,mobile}){
     show('US delivery updates','<p>Loading the latest updates…</p>')
     let info
     try{info=await api('info')}catch{$('body').textContent='Updates unavailable. Please try again.';return}
-    if(!dialog.open||$('dialogtitle').textContent!=='US delivery updates')return
+    if(!dialog.open||dialog.dataset.title!=='US delivery updates')return
     const stations=stopsFor(state.plan,state.version).filter(s=>available(s.at,state.plan))
     const items=info.updates
     const stage=items[0]?.step??-1

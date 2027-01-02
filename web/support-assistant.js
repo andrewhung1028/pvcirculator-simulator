@@ -19,7 +19,7 @@ const topics=[
     'My Overview lists the tools available to your role. Staff administrators select the account icon, My Setting, then Manage staff & roles. Customer administrators use Members & access for their organization.', 'guide','Workspace guide'],
   [/\b(real|contact|email|human|person|agent|team|chat|quote|pricing|service|support|price)\b|聯絡|真人|客服|報價/i,
     'Choose Live chat to check whether a team member is available. If the team is offline, you can prepare an email and review it before sending.', 'live','Live chat'],
-  [/\b(measure|space|layout|dimensions|model|3d|tour|rotate|markers?|zoom|station|showroom)\b|尺寸|廠房|導覽|視角/i,
+  [/\b(measure|space|layout|dimensions|model|3d|tour|rotate|markers?|zoom|station|showroom)\b|尺寸|廠房|導覽|視角|工站/i,
     'Choose a yellow station marker for a close-up. Drag to rotate or scroll to zoom. For a floor plan, select Measure in the top bar.', 'help','Showroom guide']
 ]
 export function assistant(root,{has,go}){
@@ -50,7 +50,7 @@ export function assistant(root,{has,go}){
   }
   function welcome(){
     const list=['How do I use the PLC simulator?',has('documents')?'Where are my equipment manuals?':'How do I explore a station?',has('orders')?'How do I check my order?':'How do I sign in?']
-    find('.ask-suggestions').innerHTML=list.map(q=>'<button type="button">'+esc(q)+icon('next',16)+'</button>').join('')
+    find('.ask-suggestions').innerHTML=list.map(q=>'<button type="button" data-question="'+esc(q)+'">'+esc(q)+icon('next',16)+'</button>').join('')
   }
   async function show(){
     if(!log.children.length)welcome()
@@ -73,7 +73,7 @@ export function assistant(root,{has,go}){
   }
   const scroll=()=>{const el=find('.ask-scroll');el.scrollTop=el.scrollHeight}
   function update(){send.disabled=busy||!input.value.trim()}
-  async function ask(text){
+  async function ask(text,shown=text){
     if(!text||busy)return
     const stamp=epoch
     busy=true
@@ -81,7 +81,7 @@ export function assistant(root,{has,go}){
     update()
     find('.ask-intro').hidden=true
     clear.hidden=false
-    bubble('You',text,true)
+    bubble('You',shown,true)
     const match=topics.find(([pattern])=>pattern.test(text))
     let [,answer,id,label,book]=match||[null,'I can help with the 3D tour, order navigation, manuals and PLC simulation. For other questions, contact our team.','live','Live chat']
     const waiting=bubble(connected?(knowledge?'AI guide':'AI assistant'):'Website guide','Checking…')
@@ -126,7 +126,7 @@ export function assistant(root,{has,go}){
   }
   find('.ask-suggestions').onclick=e=>{
     const q=e.target.closest('button')
-    if(q)ask(q.textContent)
+    if(q)ask(q.dataset.question||q.textContent,q.textContent)
   }
   form.onsubmit=e=>{e.preventDefault();ask(input.value.trim())}
   input.oninput=update

@@ -303,9 +303,14 @@ export function chooseLocale(next){
   const value=next==='zh-Hant'||next==='zh-TW'||next==='zh'?'zh-Hant':'en'
   if(value===locale)return false
   locale=value
-  try{(kiosk?sessionStorage:localStorage).setItem(key,value)}catch{}
+  let saved=false
+  try{
+    (kiosk?sessionStorage:localStorage).setItem(key,value)
+    saved=true
+  }catch{}
   const url=new URL(location.href)
-  if(url.searchParams.has('lang')||url.searchParams.has('locale')){
+  // Keep the choice in the URL when storage cannot remember it, or when the visit already named a locale.
+  if(!saved||url.searchParams.has('lang')||url.searchParams.has('locale')){
     url.searchParams.set('lang',value)
     url.searchParams.delete('locale')
     history.replaceState(history.state,'',url)
