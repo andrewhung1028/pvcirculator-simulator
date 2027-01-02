@@ -119,8 +119,59 @@ function defaults(config) {
   return {...options(config), unit: config.market === 'US' ? 'ft' : 'm', length: side, roomWidth: side, lines: 1, aisle: 3.5}
 }
 
+// Public planning guidance follows Specs. Keep the preliminary panel ratings
+// in Configure. Earlier air-flow tables do not establish site requirements.
+function siteUtilities(state) {
+  const {mobile,version,plus,lines}=state
+  const model=mobile?'2.0 Mobile':modelName(state)
+  const scope=lines===2?'Per line · 2 lines selected':'Per line'
+  const water=mobile
+    ? 'Confirm water supply and drainage for the final mobile package.'
+    : 'Dry separation needs no process water. Check auxiliary equipment for cooling water and drainage needs.'
+  const air=mobile
+    ? 'The support container houses the compressor. Confirm whether the site must supply additional air.'
+    : 'At the machine inlet, confirm the required pressure, normal and peak flow, and air quality.'
+  let power
+  if(mobile){
+    power='Power requirements are pending confirmation. Check voltage, phase, frequency and total load for both containers.'
+  }else if(version==='2.2'){
+    const [[,installed],[,average]]=electricalSpec(state).metrics
+    power=`<b>380 V, 3-phase</b> reference supply.
+      <p>Estimated power${plus?' including PLUS':''} · ${installed} installed, ${average} average.</p>
+      <p>Confirm frequency and service capacity for the installation.</p>`
+  }else{
+    power=`The main panel needs three-phase power with neutral and ground. Confirm voltage, frequency and capacity.
+      <p>The industrial PC cabinet and dry cold-air unit each need a separate circuit.</p>`
+  }
+  const checks=[]
+  if(plus)checks.push('Confirm the additional utilities for PLUS and the combined load.')
+  if(lines===2)checks.push('Confirm combined demand for both lines and any shared services.')
+  return `<p class="fit-scope">${model} · ${scope}</p>
+    <dl>
+      <div><dt>Water</dt><dd>${water}</dd></div>
+      <div><dt>Electrical power</dt><dd>${power}</dd></div>
+      <div><dt>Compressed air</dt><dd>${air}</dd></div>
+    </dl>
+    ${checks.length?`<p class="fit-checks">${checks.join(' ')}</p>`:''}`
+}
+
 const styles = `
 .fit-plan {color:#161c23;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
+.fit-utilities {margin:0 0 12px;border-bottom:1px solid var(--line)}
+.fit-utilities summary {list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;margin-top:-8px;padding:6px 2px;cursor:pointer;font-size:15px;font-weight:750}
+.fit-utilities summary::-webkit-details-marker {display:none}
+.fit-utilities summary span {margin-left:auto;font-size:12px;font-weight:600;color:var(--grey)}
+.fit-utilities summary svg {flex:none}
+.fit-utilities summary:focus-visible {outline-offset:-2px}
+.fit-utilities[open] summary svg {transform:rotate(180deg)}
+.fit-utilities summary:hover {background:var(--soft)}
+.fit-utilities .fit-scope {margin-top:4px;color:var(--grey);font-size:13px;font-weight:650}
+.fit-utilities dl {margin:12px 0 14px}
+.fit-utilities dl div+div {margin-top:12px}
+.fit-utilities dt {font-weight:800}
+.fit-utilities dd {margin:3px 0 0;color:#394b5b}
+.fit-utilities dd p {margin:4px 0 0}
+.fit-utilities .fit-checks {font-size:13px;margin-bottom:14px;color:#85500a}
 .fit-plan .fit-sheet {background:#eff3f6;border-radius:10px;overflow:hidden;border:1px solid #dce2e7}
 .fit-plan svg.fit-svg {display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation;outline-offset:-3px}
 .fit-plan svg.fit-svg:focus:not(:focus-visible) {outline:none}
@@ -154,6 +205,12 @@ export function layoutHTML(config = {}) {
   const field = (key, text) => `<label><span>${text} (<span data-unit>${state.unit}</span>)</span>
     <input type="number" inputmode="decimal" step="any" min="0.001" max="${format(500,state.unit)}" data-size="${key}" value="${format(state[key],state.unit)}"></label>`
   return `<style>${styles}</style><section class="fit-plan">
+    <details class="fit-utilities">
+      <summary>Site utilities <span>Water · Power · Air</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div data-utilities>${siteUtilities(state)}</div>
+    </details>
     <div class="fit-sheet">
       <svg class="fit-svg" viewBox="0 0 500 264" tabindex="0" role="application"
         aria-label="Top view. Select two points to measure, or use arrow keys and Enter.">
@@ -288,6 +345,10 @@ function diagram(state, model) {
 export function bindLayout(container, config = {}, onLayout = () => {}) {
   const root = container.querySelector('.fit-plan')
   const get = selector => root.querySelector(selector)
+  // Keep native Space activation from toggling the process playback shortcut.
+  get('.fit-utilities summary').addEventListener('keydown',event=>{
+    if(event.code==='Space')event.stopPropagation()
+  })
   const sizes = [...root.querySelectorAll('[data-size]')]
   const svg = get('.fit-svg'), readout = get('.fit-readout')
   const state = defaults(config)
@@ -362,7 +423,11 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
       render()
     }
   }
-  get('[data-lines]').onchange = event => {state.lines = Number(event.target.value); render()}
+  get('[data-lines]').onchange = event => {
+    state.lines = Number(event.target.value)
+    get('[data-utilities]').innerHTML = siteUtilities(state)
+    render()
+  }
   function setUnit(unit) {
     state.unit = unit
     get('[data-units]').value = unit
@@ -384,6 +449,7 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
     if (lastMarket !== market) setUnit(market === 'US' ? 'ft' : 'm')
     lastMarket = market
     Object.assign(state, next)
+    if(changed)get('[data-utilities]').innerHTML = siteUtilities(state)
     render(!changed)
   }
 }
