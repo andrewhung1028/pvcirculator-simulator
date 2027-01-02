@@ -1,3 +1,5 @@
+import './locale.js'
+import {bindLocale,chinese} from './locale.js'
 import M from '../server/staff-matrix.json' with {type:'json'}
 import sym0 from 'lucide/dist/esm/icons/user-plus.js'
 import sym1 from 'lucide/dist/esm/icons/arrow-left.js'
@@ -22,6 +24,8 @@ for(const [name,paths] of Object.entries({'user-plus':sym0,'arrow-left':sym1,'ar
  icons[name]='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+paths.map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 }
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const staffStatus={Active:'有效',Scheduled:'已排程','Pending review':'待審核',Suspended:'已停權',Revoked:'已撤銷',Expired:'已到期'}
+const staffText=text=>chinese()?(staffStatus[text]||(text==='Service'?'服務':text==='Standard'?'標準權限':text)):text
 const departments=['Executive Management','Information Technology','Sales','Project Management','Mechanical Engineering','Automation Engineering','Quality Assurance','Installation & Commissioning','Training','After-sales Service','Finance & Contracts','Audit']
 const roles=M.roles.map((x,i)=>'M'+String(i+1).padStart(2,'0')+' · '+x)
 const special=M.special.map((x,i)=>'MS'+String(i+1).padStart(2,'0')+' · '+x)
@@ -58,7 +62,7 @@ const send=msg=>{
 }
 const btn=(act,txt,cls='',ico='')=>'<button type="button" data-action="'+act+'" class="'+cls+'">'+(ico?icons[ico]:'')+txt+'</button>'
 const title=(ico,h,p)=>'<div class="title"><div class="tile">'+icons[ico]+'</div><div><h1>'+h+'</h1><p>'+p+'</p></div></div>'
-const badge=(s,c='')=>'<span class="badge '+c+'">'+esc(s)+'</span>'
+const badge=(s,c='')=>'<span class="badge '+c+'">'+esc(staffText(s))+'</span>'
 const hint=(s,c='',i='shield-check')=>'<div class="hint '+c+'">'+icons[i]+'<span>'+s+'</span></div>'
 const field=(k,t,ph='',type='text')=>'<label class="field"><span>'+t+'</span><input id="'+k+'" name="'+k+'" value="'+esc(D[k])+'" type="'+type+'" placeholder="'+esc(ph)+'" maxlength="120" '+(type==='date'&&(id<0||k==='end')?'min="'+dateAt(0)+'"':'')+'></label>'
 function select(k,label,arr,placeholder=''){
@@ -93,8 +97,8 @@ function separate(){
  return '<div class="separate"><b>Separate review · '+D.extra.length+'</b><ul>'+specialList().map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul><p>These permissions remain off. '+(D.extra.some(i=>[1,4,5].includes(i))?'Customer consent is also required for the applicable item.':'Each needs its own authorization.')+'</p></div>'
 }
 function side(){
- $('summary').innerHTML=currentAdmin()+(mode==='directory'?'<h2>Staff directory</h2>'+dl(['Active','Scheduled','Pending review','Suspended','Revoked','Expired'].map(state=>[state,String(items.filter(x=>x.status===state).length)])):
- '<h2>Assignment summary</h2>'+dl([['Staff',anonymous()],['Email',D.mail],['Department',departments[D.dept]],['Role',roles[D.r]],['Scope',scopeName()],['Ends',D.end],['Standard',D.r!==''?count()+' actions':'—'],['Staff admin',delegated(D)]])+(mode==='success'?'<p class="result">'+badge(D.status,D.status==='Active'?'ok':'warn')+'</p>':outcome())+separate())
+ $('summary').innerHTML=currentAdmin()+(mode==='directory'?'<h2>Staff directory</h2>'+dl(['Active','Scheduled','Pending review','Suspended','Revoked','Expired'].map(state=>[staffText(state),String(items.filter(x=>x.status===state).length)])):
+ '<h2>Assignment summary</h2>'+dl([['Staff',anonymous()],['Email',D.mail],['Department',departments[D.dept]],['Role',roles[D.r]],['Scope',scopeName()],['Ends',D.end],[staffText('Standard'),D.r!==''?count()+' actions':'—'],['Staff admin',delegated(D)]])+(mode==='success'?'<p class="result">'+badge(D.status,D.status==='Active'?'ok':'warn')+'</p>':outcome())+separate())
 }
 function delegation(){
  if(!root())return ''
@@ -127,8 +131,8 @@ function assignment(){
 }
 function table(start,end){
  return '<table><thead><tr><th>Function</th>'+ops.map((a,i)=>'<th title="'+a+'"><span class="short">'+(i===1?'DL':i===3?'Appr.':i===4?'Mgr.':a)+'</span><span class="long">'+a+'</span></th>').join('')+'</tr></thead><tbody>'+
- features.slice(start,end).map((name,i)=>'<tr><td>'+name+'</td>'+ops.map((op,j)=>{
- const n=(start+i)*5+j,v=matrix()[n],t=name+' · '+op
+ features.slice(start,end).map((name,i)=>'<tr><td>'+staffText(name)+'</td>'+ops.map((op,j)=>{
+ const n=(start+i)*5+j,v=matrix()[n],t=staffText(name)+' · '+op
  const cell=v==='1'?'<input type="checkbox" data-right="'+n+'" aria-label="'+t+'" '+(!D.deny.includes(n)?'checked':'')+'>':v==='2'?'<span class="lock" title="Separate approval required" aria-label="Separate approval required">'+icons['lock-keyhole']+'</span>':'<span title="'+(v==='-'?'Not applicable':'Unavailable for this role')+'">—</span>'
  return '<td>'+cell+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>'
 }
@@ -177,7 +181,7 @@ function success(){
  const future=D.status==='Scheduled'
  return title(pending?'clock-3':'circle-check',pending?'Awaiting independent review':future?'Access scheduled':'Access activated',pending?'No new access has taken effect.':future?'Standard access will start on '+esc(D.start)+'.':'Standard access is active.')+
  '<div class="box">'+row('<b>'+esc(anonymous())+'</b>',badge(D.status,pending||future?'warn':'ok'))+
- dl([['Role',roles[D.r]],['Scope',scopeName()],['Dates',D.start+' – '+D.end],['Standard',count()+' actions'],['Staff admin',delegated(D)],['Set by',email]])+'</div>'+
+ dl([['Role',roles[D.r]],['Scope',scopeName()],['Dates',D.start+' – '+D.end],[staffText('Standard'),count()+' actions'],['Staff admin',delegated(D)],['Set by',email]])+'</div>'+
  (pending?outcome():'')+separate()+
  hint('No invitation was sent. Staff sign in with Microsoft.','','info')+line+btn('directory','Staff directory','line','users')
 }
@@ -379,4 +383,5 @@ document.addEventListener('keydown',e=>{
 })
 // Keep an unfinished form in this tab only while the parent rechecks the session.
 window.staffDraft=()=>actor&&mode==='form'&&!busy?structuredClone({actor,team,data:D,editing:id>=0,step}):null
+bindLocale($('locale'))
 load().then(()=>{D=blank();render();send('ready')}).catch(blocked)

@@ -28,6 +28,24 @@ test('existing calculator Chinese locale stays zh-TW',()=>{
   assert.match(source,/query==='en-US'\|\|query==='en'/)
 })
 
+test('staff console and staff portal offer English and Traditional Chinese',()=>{
+  const staff=readFileSync('web/static/staff.html','utf8')
+  const portal=readFileSync('web/static/portal.html','utf8')
+  assert.match(staff,/id="locale"/)
+  assert.match(staff,/<option value="en" lang="en">English<\/option>/)
+  assert.match(staff,/<option value="zh-Hant" lang="zh-Hant">中文<\/option>/)
+  assert.match(readFileSync('web/staff-access.js','utf8'),/bindLocale\(\$\('locale'\)\)/)
+  assert.match(portal,/id="staff-locale"/)
+  assert.match(readFileSync('web/portal.js','utf8'),/if\(staff\)\{\s*\$\('staff-locale'\)\.hidden=false/)
+  assert.equal(zh['Staff directory'],'同仁名冊')
+  assert.equal(zh['Post a verified update'],'張貼已核對的更新')
+  assert.equal(zh['Sales desk'],'業務台')
+  assert.equal(zh['Manage staff & roles'],'管理同仁與角色')
+  assert.equal(zh['Standard'],undefined)
+  assert.equal(zh['Active'],'進行中')
+  assert.equal(zh['Service'],'維修側')
+})
+
 test('Chinese locale keeps delivery updates, station help and storage fallback stable',()=>{
   assert.match(readFileSync('web/customer.js','utf8'),/dialog\.dataset\.title!=='US delivery updates'/)
   assert.match(readFileSync('web/ui.js','utf8'),/dialog\.dataset\.title=title/)

@@ -10,6 +10,8 @@ header{background:#161c23;padding:16px max(5vw, (100vw - 1152px)/2);color:white}
 a{color:inherit;text-underline-offset:4px;font-size:14px}
 .brand{text-decoration:none;margin-right:auto;font-weight:800;font-size:20px;letter-spacing:-.045em}
 .brand:before{content:'';display:inline-block;width:13px;height:17px;background:var(--accent);transform:skew(-14deg);margin-right:10px}
+#staff-locale{display:flex;align-items:center;gap:8px;flex:none;white-space:nowrap;font-size:13px;color:white}
+#staff-locale select{min-height:36px;width:auto;background:#fff;color:#161c23}
 main{width:min(90vw,1152px);margin:38px auto 80px}
 .top,.bar,summary{justify-content:space-between}
 h1,h2,h3{line-height:1.23;letter-spacing:-.035em}
