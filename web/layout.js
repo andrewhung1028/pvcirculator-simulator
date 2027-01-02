@@ -119,18 +119,23 @@ function defaults(config) {
   return {...options(config), unit: config.market === 'US' ? 'ft' : 'm', length: side, roomWidth: side, lines: 1, aisle: 3.5}
 }
 
-// Only confirmed site connections for one base line belong here. Panel loads,
-// reference voltages and estimated power in Configure are different quantities.
 const siteModels=[...models,{version:'2.0',plan:'Mobile',label:'Mobile'}]
 
-function utilitiesTable({version,plan,unit}) {
-  const us=unit==='ft'
-  const rows=siteModels.map(model=>{
+function siteRows({version,plan},valuesFor) {
+  return siteModels.map(model=>{
     const current=model.version===version&&model.plan===plan
-    const site=model.siteUtilities??{}
-    const values=[site.voltageV,site.capacityKVA,us?site.pressurePsi:site.pressureBar,us?site.flowCfm:site.flowLpm]
-    return `<tr${current?' aria-current="true"':''}><th scope="row">${model.version} ${model.label}</th>${values.map(value=>`<td>${value??''}</td>`).join('')}</tr>`
-  })
+    const cells=valuesFor(model).map(value=>`<td>${value??''}</td>`).join('')
+    return `<tr${current?' aria-current="true"':''}><th scope="row">${model.version} ${model.label}</th>${cells}</tr>`
+  }).join('')
+}
+
+// Only confirmed site connections for one base line belong here. Panel loads,
+// reference voltages and estimated power in Configure are different quantities.
+function utilitiesTable(state) {
+  const us=state.unit==='ft'
+  const rows=siteRows(state,({siteUtilities:site={}})=>[
+    site.voltageV,site.capacityKVA,us?site.pressurePsi:site.pressureBar,us?site.flowCfm:site.flowLpm
+  ])
   return `<table class="fit-ratings" aria-label="Site requirements per base line">
     <colgroup><col class="fit-model"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
     <thead>
@@ -138,7 +143,7 @@ function utilitiesTable({version,plan,unit}) {
       <tr><th scope="col">Voltage<span>V</span></th><th scope="col">Capacity<span>kVA</span></th>
         <th scope="col">Pressure<span>${us?'psi':'bar'}</span></th><th scope="col">Flow<span>${us?'ft³/min':'L/min'}</span></th></tr>
     </thead>
-    <tbody>${rows.join('')}</tbody>
+    <tbody>${rows}</tbody>
   </table>
   <p class="fit-ratings-note">Each row covers one base line. Blank cells indicate unconfirmed requirements.</p>`
 }
@@ -171,38 +176,77 @@ function siteUtilities(state) {
     ${checks.length?`<p class="fit-checks">${checks.join(' ')}</p>`:''}`
 }
 
+// Floor capacity requires model-specific support loads. Never infer it from
+// weight divided by area, shipping weights or the displayed layout.
+function floorFoundation(state) {
+  const us=state.unit==='ft'
+  const rows=siteRows(state,({foundation={}})=>[
+    us?foundation.weightLb:foundation.weightKg,
+    us?foundation.capacityLbFt2:foundation.capacityKgM2,
+    us?foundation.flatnessIn:foundation.flatnessMm,
+    foundation.fixingMethod
+  ])
+  return `<table class="fit-ratings" aria-label="Floor and foundation requirements per base line">
+    <colgroup><col class="fit-model"><col span="4"></colgroup>
+    <thead><tr>
+      <th scope="col">Model</th>
+      <th scope="col">Weight<span>${us?'lb':'kg'}</span></th>
+      <th scope="col">Floor capacity<span>${us?'lb/ft²':'kg/m²'}</span></th>
+      <th scope="col">Flatness<span>${us?'in':'mm'}</span></th>
+      <th scope="col">Fixing method</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <p class="fit-ratings-note">Blank cells indicate unconfirmed requirements. Check loads at each support point against the approved foundation drawing.</p>
+  ${state.plus||state.lines===2?'<p class="fit-checks">Confirm the foundation requirements for the full configuration.</p>':''}`
+}
+
+function siteSection(key,title,subtitle,content) {
+  return `<details class="fit-${key} fit-site">
+    <summary>${title} <span>${subtitle}</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div data-${key}>${content}</div>
+  </details>`
+}
+
 const styles = `
 .fit-plan {color:#161c23;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
-.fit-utilities {container-type:inline-size;margin:0 0 12px;border-bottom:1px solid var(--line)}
-.fit-utilities summary {list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;margin-top:-8px;padding:6px 2px;cursor:pointer;font-size:15px;font-weight:750}
-.fit-utilities summary::-webkit-details-marker {display:none}
-.fit-utilities summary span {margin-left:auto;font-size:12px;font-weight:600;color:var(--grey)}
-.fit-utilities summary svg {flex:none}
-.fit-utilities summary:focus-visible {outline-offset:-2px}
-.fit-utilities[open] summary svg {transform:rotate(180deg)}
-.fit-utilities summary:hover {background:var(--soft)}
+.fit-site {container-type:inline-size;margin:0 0 12px;border-bottom:1px solid var(--line)}
+.fit-site summary {list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;margin-top:-8px;padding:6px 2px;cursor:pointer;font-size:15px;font-weight:750}
+.fit-site summary::-webkit-details-marker {display:none}
+.fit-site summary span {margin-left:auto;font-size:12px;font-weight:600;color:var(--grey)}
+.fit-site summary svg {flex:none}
+.fit-site summary:focus-visible {outline-offset:-2px}
+.fit-site[open] summary svg {transform:rotate(180deg)}
+.fit-site summary:hover {background:var(--soft)}
 .fit-ratings {width:100%;overflow-wrap:normal;border-collapse:collapse;margin-top:4px;font-size:clamp(11px,3.6cqw,13px);line-height:1.35}
 .fit-ratings .fit-model {width:30%}
 .fit-ratings :is(th,td) {text-align:center;padding:6px 1px;border:1px solid #dce2e7}
 .fit-ratings th {font-weight:650}
 .fit-ratings :is([scope=row],[rowspan]) {text-align:left;padding-left:6px}
 .fit-ratings thead {background:var(--soft)}
-.fit-ratings thead tr:first-child th {font-weight:800}
-.fit-ratings thead tr:last-child th {white-space:nowrap;padding-inline:3px}
+.fit-utilities .fit-ratings thead tr:first-child th {font-weight:800}
+.fit-utilities .fit-ratings thead tr:last-child th {white-space:nowrap;padding-inline:3px}
+.fit-foundation .fit-ratings thead th {font-weight:700;padding:8px 3px}
+.fit-foundation thead th:first-child {text-align:left;padding-left:6px}
 @container (max-width:275px) {
-  .fit-ratings thead tr:last-child th {padding-inline:0}
+  .fit-foundation .fit-ratings thead th {padding-inline:1px;font-weight:650;letter-spacing:-.015em}
+  .fit-foundation thead th:first-child {padding-left:2px}
+  .fit-foundation .fit-ratings tbody th {padding-inline:2px;letter-spacing:-.015em}
+  .fit-utilities .fit-ratings thead tr:last-child th {padding-inline:0}
   .fit-ratings :is([scope=row],[rowspan]) {padding-left:2px}
 }
 .fit-ratings span {display:block;color:#536271;font-weight:500}
 .fit-ratings [aria-current] {background:#fff6c4}
 .fit-ratings [aria-current] th {font-weight:800}
-.fit-utilities .fit-ratings-note {margin:7px 0 16px;color:#536271;font-size:12px}
-.fit-utilities .fit-scope {margin:0;color:var(--grey);font-size:13px;font-weight:650}
-.fit-utilities dl {margin:12px 0 14px}
-.fit-utilities dl div+div {margin-top:12px}
-.fit-utilities dt {font-weight:800}
-.fit-utilities dd {margin:3px 0 0;color:#394b5b}
-.fit-utilities .fit-checks {font-size:13px;margin-bottom:14px;color:#85500a}
+.fit-site .fit-ratings-note {margin:7px 0 16px;color:#536271;font-size:12px}
+.fit-site .fit-scope {margin:0;color:var(--grey);font-size:13px;font-weight:650}
+.fit-site dl {margin:12px 0 14px}
+.fit-site dl div+div {margin-top:12px}
+.fit-site dt {font-weight:800}
+.fit-site dd {margin:3px 0 0;color:#394b5b}
+.fit-site .fit-checks {font-size:13px;margin-bottom:14px;color:#85500a}
 .fit-plan .fit-sheet {background:#eff3f6;border-radius:10px;overflow:hidden;border:1px solid #dce2e7}
 .fit-plan svg.fit-svg {display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation;outline-offset:-3px}
 .fit-plan svg.fit-svg:focus:not(:focus-visible) {outline:none}
@@ -236,12 +280,8 @@ export function layoutHTML(config = {}) {
   const field = (key, text) => `<label><span>${text} (<span data-unit>${state.unit}</span>)</span>
     <input type="number" inputmode="decimal" step="any" min="0.001" max="${format(500,state.unit)}" data-size="${key}" value="${format(state[key],state.unit)}"></label>`
   return `<style>${styles}</style><section class="fit-plan">
-    <details class="fit-utilities">
-      <summary>Site utilities <span>Water · Power · Air</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      </summary>
-      <div data-utilities>${siteUtilities(state)}</div>
-    </details>
+    ${siteSection('utilities','Site utilities','Water · Power · Air',siteUtilities(state))}
+    ${siteSection('foundation','Floor &amp; Foundation','Per line',floorFoundation(state))}
     <div class="fit-sheet">
       <svg class="fit-svg" viewBox="0 0 500 264" tabindex="0" role="application"
         aria-label="Top view. Select two points to measure, or use arrow keys and Enter.">
@@ -377,9 +417,11 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
   const root = container.querySelector('.fit-plan')
   const get = selector => root.querySelector(selector)
   // Keep native Space activation from toggling the process playback shortcut.
-  get('.fit-utilities summary').addEventListener('keydown',event=>{
-    if(event.code==='Space')event.stopPropagation()
-  })
+  for(const summary of root.querySelectorAll('.fit-site summary')){
+    summary.addEventListener('keydown',event=>{
+      if(event.code==='Space')event.stopPropagation()
+    })
+  }
   const sizes = [...root.querySelectorAll('[data-size]')]
   const svg = get('.fit-svg'), readout = get('.fit-readout')
   const state = defaults(config)
@@ -454,12 +496,13 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
       render()
     }
   }
-  function updateUtilities() {
+  function updateSiteSections() {
     get('[data-utilities]').innerHTML = siteUtilities(state)
+    get('[data-foundation]').innerHTML = floorFoundation(state)
   }
   get('[data-lines]').onchange = event => {
     state.lines = Number(event.target.value)
-    updateUtilities()
+    updateSiteSections()
     render()
   }
   function setUnit(unit) {
@@ -471,7 +514,7 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
       input.value = String(format(state[input.dataset.size], state.unit))
     }
   }
-  get('[data-units]').onchange = event => {setUnit(event.target.value); updateUtilities(); render(true)}
+  get('[data-units]').onchange = event => {setUnit(event.target.value); updateSiteSections(); render(true)}
   render()
 
   // The adjacent 3D view can change configuration without closing Measure.
@@ -483,7 +526,7 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
     if (lastMarket !== market) setUnit(market === 'US' ? 'ft' : 'm')
     lastMarket = market
     Object.assign(state, next)
-    updateUtilities()
+    updateSiteSections()
     render(!changed)
   }
 }

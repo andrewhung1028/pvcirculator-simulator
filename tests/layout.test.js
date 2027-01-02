@@ -5,27 +5,56 @@ import {layoutHTML, measureLayout, equipmentSize, electricalSpec, footprintValue
 const room = {plan: 'Premium', lines: 1, length: 30, roomWidth: 14, aisle: 3.5}
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`)
 
+const siteModels=[
+  [{version:'2.2',plan:'Premium'},'2.2 Premium'],
+  [{version:'3.0',plan:'Premium'},'3.0 Premium'],
+  [{version:'3.0',plan:'Basic'},'3.0 Standard'],
+  [{version:'3.0',plan:'Economic'},'3.0 Economic'],
+  [{mobile:true},'2.0 Mobile']
+]
+
+function checkSiteRows(table,name){
+  const rows=[...table.matchAll(/<tr(.*?)><th scope="row">([^<]+)<\/th>(.*?)<\/tr>/g)]
+  assert.deepEqual(rows.map(row=>row[2]),siteModels.map(([,label])=>label))
+  for(const [,attr,label,cells] of rows){
+    assert.equal(attr,label===name?' aria-current="true"':'')
+    assert.equal(cells,'<td></td>'.repeat(4))
+  }
+}
+
 test('Site utilities lists every base model with four empty cells until site ratings are confirmed',()=>{
-  const lines=[
-    [{version:'2.2',plan:'Premium'},'2.2 Premium'],
-    [{version:'3.0',plan:'Premium'},'3.0 Premium'],
-    [{version:'3.0',plan:'Basic'},'3.0 Standard'],
-    [{version:'3.0',plan:'Economic'},'3.0 Economic'],
-    [{mobile:true},'2.0 Mobile']
-  ]
-  for(const [config,name] of lines){
+  for(const [config,name] of siteModels){
     const html=layoutHTML(config)
-    const table=html.match(/<table class="fit-ratings"[^>]*>([\s\S]+?)<\/table>/)[1]
+    const table=html.match(/<div data-utilities>([\s\S]+?)<\/table>/)[1]
     assert.match(table,/Voltage<span>V.*Capacity<span>kVA.*Pressure<span>bar.*Flow<span>L\/min/s)
-    const rows=[...table.matchAll(/<tr(.*?)><th scope="row">([^<]+)<\/th>(.*?)<\/tr>/g)]
-    assert.deepEqual(rows.map(row=>row[2]),lines.map(([,label])=>label))
-    for(const [,attr,label,cells] of rows){
-      assert.equal(attr,label===name?' aria-current="true"':'')
-      assert.equal(cells,'<td></td>'.repeat(4))
-    }
+    checkSiteRows(table,name)
     assert.match(html,/Blank cells indicate unconfirmed requirements/)
     assert.doesNotMatch(html,/\d+ (?:kVA|kW|V|A|HP|bar|psi)\b/)
   }
+})
+
+test('Floor & Foundation keeps all four unconfirmed requirements blank for each base model',()=>{
+  for(const [config,name] of siteModels){
+    for(const market of ['US','JP']){
+      const html=layoutHTML({...config,market})
+      assert.match(html,/Site utilities.*Floor &amp; Foundation.*fit-sheet/s)
+      const section=html.match(/<div data-foundation>([\s\S]+?)<\/details>/)[1]
+      const units=market==='US'?['lb','lb/ft²','in']:['kg','kg/m²','mm']
+      assert.deepEqual([...section.matchAll(/<th scope="col">([^<]+)/g)].map(m=>m[1]),
+        ['Model','Weight','Floor capacity','Flatness','Fixing method'])
+      assert.deepEqual([...section.matchAll(/<span>([^<]+)<\/span>/g)].map(m=>m[1]),units)
+      checkSiteRows(section,name)
+      assert.match(section,/Blank cells indicate unconfirmed requirements/)
+      assert.doesNotMatch(section,/full configuration/)
+    }
+  }
+})
+
+test('Floor & Foundation keeps optional PLUS separate from base line ratings',()=>{
+  const html=layoutHTML({version:'2.2',plan:'Premium',plus:true})
+  const section=html.match(/<div data-foundation>([\s\S]+?)<\/details>/)[1]
+  checkSiteRows(section,'2.2 Premium')
+  assert.match(section,/foundation requirements for the full configuration/)
 })
 
 test('Measure selects air units by market and keeps PLUS outside base line requirements',()=>{
