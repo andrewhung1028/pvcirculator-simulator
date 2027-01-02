@@ -1,3 +1,4 @@
+import './locale.js'
 import {showSpecs} from './specifications.js'
 import {mobileTour} from './mobile/mobile.js'
 import {bindPreferences,marketReady,market} from './preferences.js'

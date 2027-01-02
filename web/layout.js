@@ -321,7 +321,7 @@ const styles = `
 
 export function layoutHTML(config = {}) {
   const state = defaults(config)
-  const field = (key, text) => `<label><span>${text} (<span data-unit>${state.unit}</span>)</span>
+  const field = (key, text) => `<label><span><span>${text}</span> (<span data-unit>${state.unit}</span>)</span>
     <input type="number" inputmode="decimal" step="any" min="0.001" max="${format(500,state.unit)}" data-size="${key}" value="${format(state[key],state.unit)}"></label>`
   return `<style>${styles}</style><section class="fit-plan">
     ${siteSection('utilities','Site utilities','Water · Power · Air',siteUtilities(state))}

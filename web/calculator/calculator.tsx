@@ -25,6 +25,14 @@ import {
 } from 'react';
 
 const initial=JSON.parse(window.frameElement?.getAttribute('data-inputs')||'{}')
+function showroomLocale(): OurSolutionLocale {
+  const query=new URLSearchParams(location.search).get('locale')
+  if(query==='zh-TW'||query==='zh-Hant')return 'zh-TW'
+  try{
+    if(localStorage.getItem('showroom-locale')==='zh-Hant'||sessionStorage.getItem('showroom-locale')==='zh-Hant')return 'zh-TW'
+  }catch{}
+  return document.documentElement.lang==='zh-Hant'?'zh-TW':'en-US'
+}
 function signal(type:string,summary?:ReturnType<typeof caseSummary>,market?:PublicSolutionMarket){
   if(window.parent!==window)window.parent.postMessage({type,summary,market},location.origin)
 }
@@ -2003,6 +2011,6 @@ function Page({sourceLabel, locale = 'en-US', initialRegion, requestedMarket, in
 
 const volume=initial.volume??new URLSearchParams(location.search).get('panelsPerMonth')
 createRoot(document.querySelector('.bc-calculator')!).render(
-  <Page sourceLabel="PV Circonomy" requestedMarket={initial.market===null?undefined:initial.market??'US'} initialRegion={initial.region}
+  <Page sourceLabel="PV Circonomy" locale={showroomLocale()} requestedMarket={initial.market===null?undefined:initial.market??'US'} initialRegion={initial.region}
     initialComparison={initial.compare} initialFee={initial.fee?.toString()} initialMonthlyVolume={volume?.toString()}/>
 )

@@ -1,3 +1,4 @@
+import './locale.js'
 import {sections,titles} from './workspace-data.js'
 import {teamPanel,bindTeam} from './customer-access.js'
 import {signInPanel,bindSignIn,changed,watchAccount,rememberBox,until} from './signin.js'

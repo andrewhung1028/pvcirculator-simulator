@@ -281,7 +281,7 @@ try{
   await p.waitForSelector('#pins .pin:nth-child(3):visible')
   assert.equal(await p.locator('.pin:visible').count(),7)
   await p.click('#language')
-  assert.deepEqual(await p.locator('#locale option').allTextContents(),['English'])
+  assert.deepEqual(await p.locator('#locale option').allTextContents(),['English','中文'])
   assert.deepEqual(await p.locator('#markets button').allTextContents(),['United States','Japan','Australia','Canada','United Kingdom','Europe'])
   assert.equal(await p.getAttribute('#markets [aria-pressed=true]','value'),'US')
   assert.equal(await p.getAttribute('#auto-market','aria-pressed'),'false')
