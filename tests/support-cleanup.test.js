@@ -45,6 +45,21 @@ test('Only a production GET with the exact cron path, host and credential can re
   assert.equal(connections, 0)
 })
 
+test('Scheduled requests accept only the current deployment host with production auth', async () => {
+  const url = 'pvcirculator-simulator-example-pv-circulator.vercel.app'
+  let calls = 0
+  const connect = () => ({ query: async () => { calls++ } })
+  const production = { ...env, VERCEL_URL: url }
+  const handler = createHandler(production, connect)
+  await request(handler, 204, { host: url })
+  await request(handler, 401, { host: url, authorization: undefined })
+  await request(handler, 403, { host: 'other.vercel.app', 'x-forwarded-host': url })
+  await request(handler, 403, { host: url + '.example.test' })
+  await request(createHandler(env, connect), 403, { host: url })
+  await request(createHandler({ ...production, VERCEL_ENV: 'preview' }, connect), 503, { host: url })
+  assert.equal(calls, 1)
+})
+
 test('The cron can issue only the fixed database call and never returns query results or errors', async () => {
   let connections = 0
   const calls = []

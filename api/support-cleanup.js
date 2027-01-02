@@ -34,7 +34,11 @@ export function createHandler(env = process.env, createDatabase = connect) {
     }
     if (env.VERCEL !== '1' || env.VERCEL_ENV !== 'production' || env.VERCEL_GIT_COMMIT_REF !== 'main')
       return finish(503)
-    if (req.url !== '/api/support-cleanup' || !hosts.has(req.headers.host)) return finish(403)
+    // Scheduled requests use the deployment's unique hostname, not its public alias.
+    const host = req.headers.host
+    const deploymentHost = typeof host === 'string' && host === env.VERCEL_URL &&
+      /^[a-z0-9-]+\.vercel\.app$/.test(host)
+    if (req.url !== '/api/support-cleanup' || !(hosts.has(host) || deploymentHost)) return finish(403)
     if (!authorized(req.headers.authorization, env.CRON_SECRET)) return finish(401)
 
     try {
