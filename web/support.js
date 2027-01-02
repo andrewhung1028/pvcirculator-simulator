@@ -4,7 +4,7 @@ import {liveChat} from './live-chat.js'
 import {assistant} from './support-assistant.js'
 
 export function supportPanel({root,display,help,choose}){
-  const trigger=$('support-toggle'),question=$('help')
+  const trigger=$('help')
   const modes=[['ask','Ask AI'],['live','Live chat'],['help','Help & manuals']]
   root.innerHTML='<div class="support-head"><h2>'+icon('support',22)+'Support</h2>'+
     '<button id="support-close" aria-label="Close Support" title="Close Support">'+icon('close',17)+'</button></div>'+
@@ -17,7 +17,7 @@ export function supportPanel({root,display,help,choose}){
   const live=liveChat($('support-live'),n=>{
     waiting.hidden=!n
     waiting.textContent=n?String(n):''
-    trigger.setAttribute('aria-label',trigger.title+(n?' · '+n+' waiting':''))
+    labelTrigger()
   })
   let mode='ask',shown=false,active=false,identity='',info=null,features=[]
   const has=id=>features.some(f=>f.id===id)
@@ -54,18 +54,21 @@ export function supportPanel({root,display,help,choose}){
     }
     sync()
   }
+  function labelTrigger(){
+    const label=info?'My Support':'Support'
+    const count=waiting.hidden?'':' · '+waiting.textContent+' waiting'
+    trigger.setAttribute('aria-label',label+count)
+    trigger.title=label+count+' · Ask AI, Live chat, Help & manuals'
+  }
   function title(){
     const text=info?'My Support':'Support'
-    trigger.querySelector('span').textContent=text
-    trigger.title=text
-    trigger.setAttribute('aria-label',text)
+    labelTrigger()
     root.querySelector('h2').innerHTML=icon('support',22)+text
     root.setAttribute('aria-label',text)
   }
   function sync(){
     const on=shown&&active
-    trigger.setAttribute('aria-expanded',String(on&&mode!=='help'))
-    question.setAttribute('aria-expanded',String(on&&mode==='help'))
+    trigger.setAttribute('aria-expanded',String(on))
     $('my-support')?.setAttribute('aria-expanded',String(on))
     live.visible(on&&mode==='live')
     if(on&&mode==='ask')ai.show()
@@ -73,18 +76,19 @@ export function supportPanel({root,display,help,choose}){
   function close(){
     shown=false
     display(false)
-    ;(mode==='help'?question:trigger).focus({preventScroll:true})
+    trigger.focus({preventScroll:true})
   }
-  function toggle(target){
+  function open(){
     if(dialog.open)dialog.close()
-    if(shown&&active&&(target==='help'?mode==='help':mode!=='help'))return close()
     shown=true
-    select(target==='help'?'help':!waiting.hidden||mode==='live'?'live':'ask')
+    select(!waiting.hidden||mode==='live'?'live':'ask')
     display(true)
     root.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
   }
-  question.onclick=()=>toggle('help')
-  trigger.onclick=()=>toggle('ask')
+  trigger.onclick=()=>{
+    if(shown&&active&&(waiting.hidden||mode==='live'))close()
+    else open()
+  }
   $('support-close').onclick=close
   root.querySelector('nav').onclick=e=>{
     const tab=e.target.closest('[data-support-mode]')
@@ -109,14 +113,12 @@ export function supportPanel({root,display,help,choose}){
     live.reset()
     identity=''
     waiting.hidden=true
+    waiting.textContent=''
+    labelTrigger()
   }
   addEventListener('pagehide',reset)
   return {
-    open(){
-      shown=true
-      select(!waiting.hidden||mode==='live'?'live':'ask')
-      display(true)
-    },
+    open,
     visible(value){if(active!==value){active=value;sync()}},
     clear(full){
       if(full&&identity){

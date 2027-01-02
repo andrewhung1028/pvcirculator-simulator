@@ -148,6 +148,7 @@ try{
     ['activation','alerts','customers','delivery','documents','guide','history','orders','recent','reviews','tasks'])
   assert.equal(await p.locator('#task-pane [aria-controls="manual-links"]').getAttribute('aria-expanded'),'false')
   await p.click('#help')
+  await p.click('[data-support-mode="help"]')
   await p.locator('#support-help').waitFor()
   const shortcuts=p.locator('[aria-controls="support-manual-links"]')
   assert.equal(await shortcuts.getAttribute('aria-expanded'),'false')

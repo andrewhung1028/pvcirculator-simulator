@@ -41,7 +41,7 @@ header button,.float button,.dialoghead button,#card .bare,#menu,#close{border:0
 #pages button.active,#pages button:hover{color:#10161b;background:none}
 #pages button.active:after,#pages button:hover:after{content:"";position:absolute;bottom:0;height:4px;border-radius:2px 2px 0 0;left:0;right:0;background:var(--gold)}
 header .right{gap:9px}
-.right button:not(#quick-toggle,#plc-toggle,#support-toggle){width:40px;padding:0}
+.right button:not(#quick-toggle,#plc-toggle){width:40px;padding:0}
 #quick-toggle{font-size:14px;font-weight:800;min-height:38px;padding:0 13px}
 #menu{display:none}
 main{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(168deg,#fafbfc 0%,#eff3f6 50%,#e1e7ec 100%);--m:3vw}
@@ -150,7 +150,7 @@ dialog::backdrop{background:#1a28355c}
 @media(max-width:719px){
   main{--m:15px}
   header{padding:0 10px 0 16px}header .right{gap:0}.wordmark{gap:7px}.wordmark img:last-child{width:115px}
-  .wordmark img:first-child{width:34px}#help{display:none}
+  .wordmark img:first-child{width:34px}
   h1{font-size:26px}#sub{font-size:12px;margin-top:3px}
   #heading{top:16px}
   .pin{width:31px;height:31px;font-size:12px;border-width:2px}.pin:after{height:calc(var(--stem) - 16px)}
@@ -502,7 +502,7 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   header{padding-inline:10px;gap:4px}
   .wordmark img:first-child{width:27px}.wordmark img:last-child{width:100px}
   .wordmark{gap:5px}
-  .right button:not(#quick-toggle,#plc-toggle,#support-toggle),button#quick-toggle{width:32px}
+  .right button:not(#quick-toggle,#plc-toggle),button#quick-toggle{width:32px}
 }
 @media(max-width:365px){#plc-toggle svg,.wordmark img:first-child{display:none}}
 @media(max-height:889px) and (min-width:1024px){

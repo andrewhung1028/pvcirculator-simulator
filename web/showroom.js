@@ -10,7 +10,7 @@ import {dispatch,deliver,canPlay,automaticService,resumeService} from './transfe
 import {expandClip} from './clip.js'
 import {blocked,emptyBins,emptyCart,advanceExchange,outlets,byAGV} from './recovery.js'
 import {modelFor} from './models.js'
-import {$,all,bindDivider,dialog,icon,notify,show} from './ui.js'
+import {$,all,bindDivider,dialog,esc,icon,notify,show} from './ui.js'
 import {inspectLink} from './inspection30.js'
 import {createScene} from './scene.js'
 import {materialFor,materialList} from './recovered.js'
@@ -552,11 +552,11 @@ function page(name){
   if(name==='quick')openQuick()
   if(name==='configure'){mobile.pause();client.configure()}
   if(name==='guide')tours.guide()
-  if(name==='help'||name==='support'){dialog.close();$(name==='help'?'help':'support-toggle').click()}
+  if(name==='help'){dialog.close();$('help').click()}
 }
 all('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
 $('menu').onclick=()=>{
-  show('Showroom tools','<div class="stack">'+all('#pages button').map(b=>b.outerHTML).join('')+'<button data-page="quick">Quick Estimate</button><button data-page="help">Help &amp; manuals</button><button data-page="support">Support</button></div>')
+  show('Showroom tools','<div class="stack">'+all('#pages button').map(b=>b.outerHTML).join('')+'<button data-page="quick">Quick Estimate</button><button data-page="help">'+esc($('help').getAttribute('aria-label'))+'</button></div>')
   all('#body [data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
 }
 $('book').onclick=()=>client.visit()
