@@ -8,22 +8,24 @@ import {unpack} from '../web/mobile/dc04.js'
 import {starts,progressAt,phase,windows} from '../web/mobile/cycle.js'
 import {poseAt,bindMotion} from '../web/mobile/motion.js'
 
+import {contactAt,infeedCenter,palletDecision,liftLimit,lastRise,returnAt,liftPosition} from '../web/mobile/infeed-position.js'
+
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
 test('DC10 uses the repeated 2.2 feed and omits box removal, then adds brush travel',()=>{
-  assert.deepEqual(starts,[0,8.49,26.38,45.21,112.50,178.80,184.80,205.10])
+  assert.deepEqual(starts,[0,18.49,36.38,55.21,122.50,188.80,194.80,215.10])
   assert.deepEqual(starts.map(progressAt),[0,1,2,3,4,5,6,7])
   assert.equal(poseAt(.30).down,1)
   assert.equal(poseAt(.30).push,0)
   assert.equal(poseAt(.50).push,1)
   assert.equal(poseAt(.91).down,0)
-  assert.equal(poseAt(.91).push,.96)
+  near(poseAt(.91).push,320/350)
   assert.equal(poseAt(1.5).lift,1)
   assert.equal(poseAt(2.35).grip,1)
   assert.equal(poseAt(2.35).lift,0)
   assert.ok(poseAt(5).brush>0&&poseAt(5).brush<1)
   assert.equal(poseAt(5.7).brush,1)
   let prev=-12
-  for(let tick=0;tick<=20510;tick++){
+  for(let tick=0;tick<=Math.round(starts[7]*100);tick++){
     const p=progressAt(tick/100),{x}=poseAt(p)
     if(tick)assert.ok(x>=prev-1e-8&&x-prev<.03,'transfer at '+tick)
     prev=x
@@ -74,4 +76,24 @@ test('DC10 STEP motion groups remain independent, reversible and discharge towar
   run(0)
   const home=snapshot()
   run(2.8);run(0);assert.deepEqual(snapshot(),home)
+})
+
+test('S01 contacts the frame after 118 mm and advances the panel only 232 mm',()=>{
+  near(progressAt(14.62),contactAt)
+  for(const p of [.2,.28,.30,.37,contactAt])near(poseAt(p).x,infeedCenter)
+  near(poseAt(contactAt).push*350,118)
+  near(poseAt(.50).x,infeedCenter+.232)
+  near(poseAt(.85).push*350,320)
+  near(poseAt(.96).push,0)
+})
+test('S01 needs an unambiguous height band and stable evidence at rest',()=>{
+  const valid={beforeFrame:true,backgroundStable:true,taken:true,home:true,stationary:true}
+  for(const k of Object.keys(valid))assert.equal(palletDecision({...valid,[k]:false,heightBand:'last'}),'hold')
+  assert.equal(palletDecision(valid),'hold')
+  assert.equal(palletDecision({...valid,heightBand:'multiple'}),'short return')
+  assert.equal(palletDecision({...valid,heightBand:'last'}),'empty')
+  assert.equal(returnAt(.98),'hold')
+  assert.equal(returnAt(.99),'short return')
+  near(liftPosition(1.1,undefined,'ambiguous'),liftPosition(.96))
+  near((liftLimit-lastRise)*1000,146.909588944)
 })

@@ -1,18 +1,29 @@
+import {contactAt} from './infeed-position.js'
 // DC10 R5 G4 • normal cycle, last sheet on the receiving pallet.
 // Successful observations are simulated. There is no controller connection.
 // Progress is the common seekable clock. Parallel steps are resolved below.
 const steps=[
  [0,'01-00','Check the load','Pre-cleared panels · stack within limits'],
  [.025,'01-01','Confirm low position','Lower reed + draw-wire encoder'],
- [.05,'01-02','Confirm pallet alignment','Pallet seated · carrier clear'],
- [.08,'01-03','Check frame clearance','I052 · valid background before lift'],
- [.11,'01-05','Raise to the top frame','I052 · check offset and stack height'],
- [.22,'01-06','Lower pusher A','I048 · check clearance before pushing'],
- [.30,'01-07','Advance I045','S02 belt ready · single sheet'],
+ [.05,'01-02','Bring in the loaded pallet','Operator side · lift and pusher locked'],
+ [.058,'01-02','Align the loaded pallet','Corner post clear · shift the complete load towards the measuring belt'],
+ [.06,'01-02','Lower the pallet onto the lift','Align with the end stops and rear guides'],
+ [.065,'01-02','Lower the forks clear','Pallet seated · platform stationary'],
+ [.068,'01-02','Withdraw the forks','Keep the lift and pusher locked'],
+ [.074,'01-02','Exit the loading area','Forks clear · wait for the AGV to leave'],
+ [.08,'01-03','Check frame clearance','AGV clear · I052 must see background before lift'],
+ [.11,'01-05','Lift at constant speed','Stop at first valid I052 detection'],
+ [.20,'01-05','Hold at the top frame','I052 · verify horizontal gap and stack height before lowering'],
+ [.22,'01-06','Lower pusher A to its stop','Keep the panel stationary · I048 follows I044'],
+ [.28,'01-06','Verify I048 clearance','Single sheet · PushReady · wait for S02 belt'],
+ [.30,'01-07','Approach the inner frame web','I045 · 118 mm free travel · sheet stationary'],
+ [contactAt,'01-07','Push the top panel','232 mm with the frame · 350 mm total'],
  [.50,'01-07','Transfer to the measuring belt','I323-IN · check receiving travel'],
- [.84,'01-07','Clear, lift and retract','Keep platform at measured height'],
- [.96,'01-08','Check remaining panels','Top frame history + lift position'],
- [.99,'01-09','Index the stack','Material remains · short return'],
+ [.84,'01-07','Back off 30 mm','S02_Taken · I323-IN and receiving travel confirmed'],
+ [.85,'01-07','Raise pusher A','I044 and I048 rise together · hold I045 at 320 mm'],
+ [.91,'01-07','Retract I045','Upper position reached · return the remaining 320 mm'],
+ [.96,'01-08','Hold height and check the pallet','Frame seen before feed · stable background · encoder · head home'],
+ [.99,'01-09','Index the stack','Material remains · lower 50 mm or stop at low limit'],
  [1,'02-02','Continue on the measuring belt','Both stops extended · track travel'],
 
  [1.07,'02-03','Hold at the exit stop','I323 continuously active for 1 s'],

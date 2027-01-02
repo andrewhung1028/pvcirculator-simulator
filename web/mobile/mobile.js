@@ -1,3 +1,4 @@
+import {lastSheet} from './infeed-position.js'
 import {starts,progressAt,cycleState,nextAction} from './cycle.js'
 import {$,all,icon,dialog,show} from '../ui.js'
 import {mountVideo} from './player.js'
@@ -42,7 +43,7 @@ const captions=[
  [60.4,'Approx. 17.8 × 13.1 m open footprint','Infeed, outfeed and changeovers face the operator side. Vehicle clearance is additional.']
 ]
 const process=[
- ['Infeed','Feed','I052 checks the top frame. I048 moves down with the pusher to check clearance. A draw-wire encoder tracks lift height and a reed switch indicates the lower limit. Remove junction boxes before loading.'],
+ ['Infeed','Feed','The AGV sets down the pallet and backs out. I052 checks the top frame. I048 moves down with the pusher to check clearance. A draw-wire encoder tracks lift height and a reed switch indicates the lower limit. Remove junction boxes before loading.'],
  ['Measurement','Measure','The belt stops after a one-second hold. The fixture lifts and centers the panel, then releases the stops. Weighing precedes contact gauging.'],
  ['Frame removal','Frame','Eight clamps hold the rails. The panel returns to the rollers before the rails drop onto the belt and travel to the weighing cart.'],
  ['Milling I','Mill I','The first mill removes the backsheet and routes the material to the first dust collector.'],
@@ -247,8 +248,13 @@ export function mobileTour({enter,leave,ask}){
     overview()
     controls()
   }
+  function focusFinished(){
+    const p=progressAt(track.time)
+    if(index===0&&lastSheet&&p<=1.20)return false
+    return index!==Math.floor(p)
+  }
   function leaveFocus(){
-    if(mode==='process'&&(index===7||index===Math.floor(progressAt(track.time))))return false
+    if(mode==='process'&&(index===7||!focusFinished()))return false
     return index>=0||mode==='deploy'&&(view!=='orbit'||model?.manualCamera())
   }
   function seek(time){
@@ -271,7 +277,7 @@ export function mobileTour({enter,leave,ask}){
       if(track===line&&loop.checked)track.time=0
       else pause()
     }
-    if(!materialOrigin&&mode==='process'&&index>=0&&index<7&&index!==Math.floor(progressAt(track.time)))overview()
+    if(!materialOrigin&&mode==='process'&&index>=0&&index<7&&focusFinished())overview()
     else draw()
   }
   function key(e){
@@ -393,6 +399,11 @@ export function mobileTour({enter,leave,ask}){
       if(!active)return
       model=loaded;$('mobile-busy').hidden=true
       model.display(mode,select);overview(preset==='service'?'service':view);controls()
+      const review=new URLSearchParams(location.search).get('review')
+      if(mode==='process'&&['infeed','return','last'].includes(review)){
+        if(side!=='hmi')monitor()
+        select(0);seek(review==='return'?17.43:review==='last'?12.80:13.33)
+      }
     }catch(err){
       console.error(err);loading=null
       $('mobile-busy').innerHTML='<button>3D unavailable · Watch video</button>'

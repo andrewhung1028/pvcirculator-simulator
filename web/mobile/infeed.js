@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {dropStroke,forwardStroke} from './infeed-position.js'
 import {technician} from './crew.js'
 
 const sides=[-1,1],pi=Math.PI
@@ -40,14 +41,25 @@ function grip(tech){
 export function installPusher(parent,{pusher,drop,stroke}){
   parent.add(pusher)
   pusher.add(drop);drop.add(stroke)
+  // G4 supplies I045 once. Mirror the block at the second actuator for
+  // playback, as in the two-head 2.2 rig, without editing the CAD inventory.
+  const block=stroke.children.find(m=>m.userData.ids?.includes(45))
+  let pair=stroke.getObjectByName('I045 paired head')
+  if(block&&!pair){
+    pair=block.clone()
+    pair.name='I045 paired head';pair.scale.z=-1
+    pair.userData={pairedHead:true,parts:0}
+    stroke.add(pair)
+  }
   const crew=sides.map((side,i)=>{
     const tech=technician(4+i)
     parent.add(tech.root);tech.root.rotation.y=pi/2
     return {tech,side,hands:grip(tech)}
   })
   function trial(down,push){
-    drop.position.y=-.135*down
-    stroke.position.x=.350*push
+    if(pair)pair.material=block.material
+    drop.position.y=-dropStroke*down
+    stroke.position.x=forwardStroke*push
   }
   function place(u){
     const phase=T.MathUtils.clamp((u-.005)/.406,0,1)

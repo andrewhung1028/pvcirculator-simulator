@@ -1,12 +1,13 @@
 import {windows,syncAt,dischargeX} from './cycle.js'
 import {replayFeed} from './s04-feed.js'
 import {millPose} from '../milling.js'
+import {infeedCenter,forwardStroke,freeTravel,backOff} from './infeed-position.js'
 import {stageTicks} from '../timing.js'
 
 const clamp=t=>Math.min(1,Math.max(0,t))
 const ease=(t,a,b)=>{const f=clamp((t-a)/(b-a));return f*f*(3-2*f)}
 const pulse=(t,a,b,c,d)=>ease(t,a,b)-ease(t,c,d)
-const inlet=-11.1105,measure=-8.263,frame=-5.486
+const inlet=infeedCenter,measure=-8.263,frame=-5.486
 // First approach at 250 mm/s for 1.9912 s to the 127 mm grip segment.
 const entries=[-2.494-.127-.250*1.9912,-.48,1.64]
 
@@ -21,9 +22,13 @@ function mill(j,p){
 }
 export function poseAt(p){
   const mills=[mill(0,p),mill(1,p)]
-  const down=pulse(p,.22,.30,.85,.91),push=pulse(p,.30,.50,.91,.96)-.04*pulse(p,.84,.85,.91,.96)
+  const down=pulse(p,.22,.28,.85,.91)
+  // Only the inner web drives the sheet. The belt owns it during back-off.
+  const advance=forwardStroke*ease(p,.30,.50)
+  const push=(advance-backOff*ease(p,.84,.85))*(1-ease(p,.91,.96))/forwardStroke
+  const carried=Math.max(0,advance-freeTravel)
   const sync=syncAt(p)
-  const x=p<1.07?inlet+.35*ease(p,.30,.50)+(measure-inlet-.35)*ease(p,.50,1.07):
+  const x=p<1.07?inlet+carried+(measure-inlet-carried)*ease(p,.50,1.07):
     p<2?measure+(frame-measure)*ease(p,1.82,1.97):
     p<3?frame+(entries[0]-frame)*ease(p,2.80,3):
     p<4?mills[0].x:p<4.89?mills[1].x:p<6?sync.x:dischargeX(p)

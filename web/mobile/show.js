@@ -1,5 +1,6 @@
 import {bindMotion,poseAt} from './motion.js'
-import {platform,exchange} from './platform.js'
+import {platform,exchange,infeedAt} from './platform.js'
+import {frameHeight,index,lastSheet,beamOrigin,frameFront,dropStroke,beltTop} from './infeed-position.js'
 import {modelData} from './assets.js'
 import {loadFine} from './detail4.js'
 import {pusherPhase} from './timing.js'
@@ -59,7 +60,7 @@ export async function init(onOrbit,onSelect,onMaterial){
  assembly=model
  assembly.decorate(logo)
  internal=model.line
- W.add(model.shell)
+ presentation.add(model.shell)
  animate=bindMotion(model.layers)
  presentation.add(outside,sheet,rails,beam,model.support,model.bridge)
  outside.add(model.layers.lift0,model.layers.lift1,model.layers.scale)
@@ -171,7 +172,7 @@ export function display(next,onSelect){
  C.near=.1;C.far=140;manual=false;station=-1
  film.site.add(cad[1])
  film.site.visible=deploy
- presentation.scale.z=mode==='process'?-1:1
+ presentation.scale.z=deploy?1:-1
  if(deploy)cad[3].add(internal)
  else {presentation.add(internal);film.setArms(61)}
  internal.visible=outside.visible=fill.visible=!deploy
@@ -184,7 +185,7 @@ export function display(next,onSelect){
    mark('40 ft · Processing',-5.19,3,.12);mark('20 ft · Collection',collectionX,3,-centre)
    mark('2.74 m',-2.76,.01,-centre/2)
  }else{
-   xs.forEach((x,i)=>mark(document.querySelectorAll('#stations button')[i].getAttribute('aria-label'),x,i===5?(mode==='rendered'?2.18:1.68):mode==='rendered'?3.12:i===0||i===6?.65:2.48,0,i))
+   xs.forEach((x,i)=>mark(document.querySelectorAll('#stations button')[i].getAttribute('aria-label'),x,i===5?(mode==='rendered'?2.18:1.68):mode==='rendered'?(i===0||i===6?2.5:3.12):i===0||i===6?.65:2.48,0,i))
  }
 }
 export function camera(name,index=-1){
@@ -270,6 +271,11 @@ function fit(){
  const site=mode==='deploy'
  const dust=station===7
  const operator=mode==='process'&&station<0&&view==='operator'
+ // Keep the transport axis pointing screen-right in every line preset.
+ // Reflect the complete installation together, including shell and utilities.
+ const flipped=!site&&view!=='service'
+ presentation.scale.z=flipped?-1:1
+ assembly.faceOperator(flipped)
  // Raise the operator view above the collectors to keep the mill heads visible.
  if(operator)dir.set(-.10,.72,-1)
  const processDust=mode==='process'&&dust
@@ -283,24 +289,33 @@ function fit(){
    target.set(1.155,1.405,0)
    dir.set(1,.36,-.47)
  }
- if(mode==='process'){
-   target.z*=-1
-   if(operator||station>=0||view==='service')dir.z*=-1
- }
+ if(flipped)target.z*=-1
+ if(!site)dir.z=Math.abs(dir.z)
+ if(mode==='rendered'&&station<0&&view==='operator'){dir.set(-.16,.17,1);target.y=1.5}
  const wide=site?23:station<0?(view==='orbit'||mode==='rendered'?22.4:19.4):dust?9.7:5.3
  const high=site?19:station>=0?5.3:view==='top'?15.8:view==='orbit'?12.6:operator?10:mode==='rendered'?7.2:5.6
  const detail=mode==='process'&&station>=0&&!dust
  if(detail&&!brush){
    if(station===0){
-     target.set(-11.00,.81,0)
-     dir.set(-.42,.21,1)
+     target.set(-11.00,1.03,1.42)
+     dir.set(-.90,.52,1)
    }
    if(station===2)target.set(-5.68,.98,.90)
    if(station===6){target.set(3.10,.96,.75);dir.set(-.40,.37,1)}
    if(station===1||station===2)dir.set(-.15,.46,1)
    if(station===3||station===4)dir.set(.57,.42,1)
  }
- const size=brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):detail?Math.max((station===2||station===6?5.8:4.15)/ratio,station===6?4.15:3.25):Math.max(wide/ratio,high)
+ const review=detail&&station===0&&['infeed','return'].includes(new URLSearchParams(location.search).get('review'))
+ if(review){
+   target.set(-10.22,1.41,0)
+   dir.set(-.2,.27,1)
+ }
+ const finalLoad=detail&&station===0&&lastSheet
+ if(finalLoad){
+   target.set(-10.96,.91,0)
+   dir.set(-.12,.19,1)
+ }
+ const size=finalLoad?Math.max(3.95/ratio,2.7):review?Math.max(2.35/ratio,1.35):detail&&station===0?Math.max(6.25/ratio,4.1):brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):detail?Math.max((station===2||station===6?5.8:4.15)/ratio,station===6?4.15:3.25):Math.max(wide/ratio,high)
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
  // Make room for the view switch above the paired Mill II and brush pins.
@@ -328,7 +343,7 @@ function paint(){
  }
  if(tagLayer.hidden)return
  for(const [el,p]of labels){
-   const v=p.clone().project(C)
+   const v=p.clone();if(mode!=='deploy')v.z*=presentation.scale.z;v.project(C)
    el.style.left=(v.x+1)*cachedW/2+'px';el.style.top=(1-v.y)*cachedH/2+'px'
    el.hidden=Math.abs(v.x)>.98||Math.abs(v.y)>.98
  }
@@ -379,7 +394,14 @@ box(cells,0x17385e,0,.006,0,1.567,.003,.94)
 for(let i=-4;i<=4;i++)box(cells,0xbbcad1,i*.157,.008,0,.003,.001,.94)
 for(let i=-2;i<=2;i++)box(cells,0xbbcad1,0,.008,i*.157,1.567,.001,.003)
 box(back,0xe1e6ea,0,.009,0,1.567,.001,.94)
-for(let i=0;i<4;i++)box(rails,steel,0,0,0,i<2?.023:1.584,.036,i<2?.998:.022)
+for(let i=0;i<4;i++){
+ if(i>=2){box(rails,steel,0,0,0,1.584,frameHeight,.022);continue}
+ const end=new T.Group(),side=i?1:-1
+ rails.add(end)
+ // A 12 mm web and a 1.5 mm lip, instead of a solid 23 mm rectangle.
+ box(end,steel,side*.006,0,0,.012,frameHeight,.998)
+ box(end,steel,-side*.0115,frameHeight/2-.00075,0,.023,.0015,.998)
+}
 const beam=box(presentation,0x00d393,0,0,0,.008,.423,.97)
 beam.material=new T.MeshBasicMaterial({color:0x00b592,transparent:true,opacity:.34,depthWrite:false})
 beam.castShadow=beam.receiveShadow=false
@@ -397,8 +419,9 @@ inspection.castShadow=inspection.receiveShadow=false
 inspection.visible=false
 frameRay.rotation.z=Math.PI/2
 frameRay.rotateX(Math.atan2(.28,.96))
-frameRay.scale.y=.245/.96
-frameRay.position.set(-10.05-.245/2,1.3144,-.556+.245*.28/.96/2)
+const beamRun=beamOrigin[0]-frameFront
+frameRay.scale.y=beamRun/.96
+frameRay.position.set(beamOrigin[0]-beamRun/2,beamOrigin[1],beamOrigin[2]+beamRun*.28/.96/2)
 function trim(part,cut){
  part.visible=cut<1
  part.scale.x=Math.max(.00001,1-cut)
@@ -410,23 +433,29 @@ export function processAt(progress){
  if(mode==='process')assembly.flow(progress)
  const i=Math.min(6,Math.floor(progress))
  rails.visible=mode!=='deploy'&&station!==7
- const pallet=exchange(progress)
+ const pallet=exchange(progress),delivery=infeedAt(progress,lastSheet)
  sheet.userData.outlet=progress>=6?6:undefined
  sheet.visible=rails.visible&&!pallet.returning
- const start=feedLift(progress),end=exitLift(progress)
- const bed=progress<.50?start:progress>=6?end:1.289
+ const start=feedLift(progress,lastSheet),end=exitLift(progress)
+ const bed=progress<.50?start+delivery.carried:progress>=6?end:mix(beltTop,1.289,ease(1.81,2,progress))
  const optical=mode==='process'&&station!==7
  heightRay.visible=optical&&progress>=4.22&&progress<6.47
  heightRay.position.set(2.70,(end+1.4872)/2,0)
  heightRay.scale.y=1.4872-end
  inspection.visible=optical&&Math.abs(s.x-1.453)<.8085
  const framed=1-ease(2.58,2.63,progress)
- sheet.position.set(s.x,bed+.005+.013*framed+.035*s.lift+.086*s.grip,progress>=6?pallet.z:0)
+ const frameY=bed+.005+.013*framed+.035*s.lift+.086*s.grip
+ // Back sheet is 6.55 mm above the frame base while under I045.
+ const seated=1-ease(1.16,1.25,progress)
+ const thickness=.00655/.014
+ sheet.scale.y=mix(1,thickness,seated)
+ sheet.position.set(s.x+delivery.offset,frameY-(.018-.0045*thickness)*seated,progress>=6?pallet.z:delivery.z)
  film.trial(s.down,s.push)
  const sampling=mode==='process'&&station!==7&&progress>=.22&&progress<=.30
- frameRay.visible=gapRay.visible=sampling
+ frameRay.visible=optical&&((progress>=.20&&progress<=.30)||(!lastSheet&&progress>=index.stopAt&&progress<2.14))
+ gapRay.visible=sampling
  if(sampling){
-   const head=1.5925-.135*s.down,surface=bed+.0275
+   const head=1.5925-dropStroke*s.down,surface=bed+.00655
    gapRay.position.set(-10.3895,(head+surface)/2,.25)
    gapRay.scale.y=head-surface
  }
@@ -436,8 +465,8 @@ export function processAt(progress){
  trim(cells,s.mills[1].cut)
  for(const [j,r] of s.rails.entries()){
    const rail=rails.children[j]
-   const y=progress<2.25?sheet.position.y:1.393
-   rail.position.set(r.x,y+r.drop,r.z)
+   const y=progress<2.25?frameY:1.393
+   rail.position.set(r.x+delivery.offset,y+r.drop,r.z+delivery.z)
    rail.rotation.y=r.yaw
  }
  tagLayer.hidden=station>=0
