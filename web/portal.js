@@ -1,4 +1,5 @@
 import './locale.js'
+import {bindLocale,translate} from './locale.js'
 import {sections,titles} from './workspace-data.js'
 import {teamPanel,bindTeam} from './customer-access.js'
 import {signInPanel,bindSignIn,changed,watchAccount,rememberBox,until} from './signin.js'
@@ -24,6 +25,10 @@ if(settings){
 }
 $('switch').textContent=staff?'Customer Portal':'Staff sign-in'
 $('switch').href=staff?'/portal.html':'/portal.html?staff'
+if(staff){
+  $('staff-locale').hidden=false
+  bindLocale($('locale'))
+}
 document.title=$('title').textContent+' | PV Circulator'
 let scope=callback?'':args.get('scope')||'',epoch=0,connected=false,version='',writing=false
 
@@ -212,8 +217,8 @@ function bind(form){
     e.preventDefault()
     if(writing)return
     const b=Object.fromEntries(new FormData(form))
-    if(['withdraw','publish','discard','return','approve','submit'].includes(b.operation)&&
-      !confirm(labels[b.operation]+' · '+titles[form.dataset.kind]+'?\n'+$('orders').selectedOptions[0].textContent))return
+      if(['withdraw','publish','discard','return','approve','submit'].includes(b.operation)&&
+      !confirm(translate(labels[b.operation]+' · '+titles[form.dataset.kind]+'?')+'\n'+$('orders').selectedOptions[0].textContent))return
     writing=true
     view.inert=true
     epoch++
@@ -282,7 +287,7 @@ async function refresh(message='',poll=false){
       view.querySelectorAll('[data-issue]').forEach(button=>{
         const item=detail.activation[button.dataset.issue]
         button.onclick=async()=>{
-          if(writing||!confirm('Issue an initial password for '+item.email+' on '+order.equipment+'?'))return
+          if(writing||!confirm(translate('Issue an initial password for '+item.email+' on '+order.equipment+'?')))return
           const request=++epoch
           writing=true
           view.inert=true

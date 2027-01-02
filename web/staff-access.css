@@ -1,9 +1,13 @@
 @import "./cta.css";
 @font-face{font-family:Manrope;src:url('/Manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
 :root{font:540 14px/1.45 Manrope,system-ui,sans-serif;--ink:#161c23;--sub:#536372;--line:#dbe2e8;--wash:#f4f6f8;--yellow:#ffda18;--pad:clamp(16px,4.5vw,30px);color:var(--ink);background:white}
+html[lang="zh-Hant"]{font-family:Manrope,"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif}
+#staff-locale{display:flex;justify-content:flex-end;padding:8px var(--pad) 0}
+#staff-locale label{display:flex;align-items:center;gap:8px;flex:none;white-space:nowrap;font-size:12px;font-weight:700;color:var(--sub)}
+#staff-locale select{min-height:32px;width:auto;padding:4px 8px;border:1px solid var(--line);border-radius:7px;background:white}
 *{box-sizing:border-box}body,h1,h2,h3,p,dl,dd{margin:0}
-body{height:100dvh}
-#shell,#editor{height:100%;min-height:0}#editor{display:flex;flex-direction:column;min-width:0;background:white}
+body{height:100dvh;display:flex;flex-direction:column}
+#shell{flex:1;min-height:0}#editor{height:100%;min-height:0}#editor{display:flex;flex-direction:column;min-width:0;background:white}
 #summary{display:none}
 #form{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
 #panel{overflow:auto;padding:20px var(--pad) 18px;scrollbar-width:thin;overscroll-behavior:contain}
