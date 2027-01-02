@@ -13,12 +13,12 @@ const siteModels=[
   [{mobile:true},'2.0 Mobile']
 ]
 
-function checkSiteRows(table,name){
+function checkSiteRows(table,name,columnCount=4){
   const rows=[...table.matchAll(/<tr(.*?)><th scope="row">([^<]+)<\/th>(.*?)<\/tr>/g)]
   assert.deepEqual(rows.map(row=>row[2]),siteModels.map(([,label])=>label))
   for(const [,attr,label,cells] of rows){
     assert.equal(attr,label===name?' aria-current="true"':'')
-    assert.equal(cells,'<td></td>'.repeat(4))
+    assert.equal(cells,'<td></td>'.repeat(columnCount))
   }
 }
 
@@ -55,6 +55,30 @@ test('Floor & Foundation keeps optional PLUS separate from base line ratings',()
   const section=html.match(/<div data-foundation>([\s\S]+?)<\/details>/)[1]
   checkSiteRows(section,'2.2 Premium')
   assert.match(section,/foundation requirements for the full configuration/)
+})
+
+test('Installation Access shows the two clear door dimensions, unloading space, lifting and forklift needs per model',()=>{
+  for(const [config,name] of siteModels){
+    for(const [market,unit] of [['US','ft'],['JP','m']]){
+      const html=layoutHTML({...config,market})
+      assert.match(html,/Floor &amp; Foundation.*Installation Access.*<div class="fit-sheet">/s)
+      const section=html.match(/<div data-access>([\s\S]+?)<\/details>/)[1]
+      assert.match(section,/<th scope="colgroup" colspan="2">Min\. door opening<\/th>/)
+      assert.deepEqual([...section.matchAll(/<th scope="col"[^>]*>([^<]+)/g)].map(m=>m[1]),
+        ['Model','Unload area','Lifting needs','Forklift specs','Width','Height'])
+      assert.deepEqual([...section.matchAll(/<span>([^<]+)<\/span>/g)].map(m=>m[1]),[`L × W (${unit})`,unit,unit])
+      checkSiteRows(section,name,5)
+      assert.match(section,/Blank cells indicate unconfirmed requirements/)
+      assert.doesNotMatch(section,/PLUS|both lines/)
+    }
+  }
+})
+
+test('Installation Access leaves the base model values unchanged with PLUS selected',()=>{
+  const html=layoutHTML({version:'3.0',plan:'Basic',plus:true})
+  const section=html.match(/<div data-access>([\s\S]+?)<\/details>/)[1]
+  checkSiteRows(section,'3.0 Standard',5)
+  assert.match(section,/access route for PLUS/)
 })
 
 test('Measure selects air units by market and keeps PLUS outside base line requirements',()=>{

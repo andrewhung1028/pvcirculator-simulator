@@ -201,6 +201,35 @@ function floorFoundation(state) {
   ${state.plus||state.lines===2?'<p class="fit-checks">Confirm the foundation requirements for the full configuration.</p>':''}`
 }
 
+// Use shipment-specific access data only. Machine footprints, operating
+// clearances and pallet handling specifications do not describe delivery.
+function installationAccess(state) {
+  const {unit,plus,lines}=state
+  const rows=siteRows(state,model=>{
+    const access=model.installationAccess?.[unit]??{}
+    return [access.minDoorWidth,access.minDoorHeight,access.unloadingSpace,access.lifting,access.forklift]
+  })
+  const checks=[]
+  if(plus)checks.push('Check the access route for PLUS as well.')
+  if(lines===2)checks.push('Confirm unloading space for both lines against the delivery schedule.')
+  return `<table class="fit-ratings" aria-label="Installation access by base model">
+    <colgroup><col class="fit-model"></colgroup><colgroup span="2"></colgroup><colgroup span="3"></colgroup>
+    <thead>
+      <tr>
+        <th scope="col" rowspan="2">Model</th>
+        <th scope="colgroup" colspan="2">Min. door opening</th>
+        <th scope="col" rowspan="2">Unload area<span>L × W (${unit})</span></th>
+        <th scope="col" rowspan="2">Lifting needs</th>
+        <th scope="col" rowspan="2">Forklift specs</th>
+      </tr>
+      <tr><th scope="col">Width<span>${unit}</span></th><th scope="col">Height<span>${unit}</span></th></tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <p class="fit-ratings-note">Blank cells indicate unconfirmed requirements. Check the clear door opening against the largest package. Confirm unloading space and handling needs with the supplier.</p>
+  ${checks.length?`<p class="fit-checks">${checks.join(' ')}</p>`:''}`
+}
+
 function siteSection(key,title,subtitle,content) {
   return `<details class="fit-${key} fit-site">
     <summary>${title} <span>${subtitle}</span>
@@ -230,7 +259,22 @@ const styles = `
 .fit-utilities .fit-ratings thead tr:last-child th {white-space:nowrap;padding-inline:3px}
 .fit-foundation .fit-ratings thead th {font-weight:700;padding:8px 3px}
 .fit-foundation thead th:first-child {text-align:left;padding-left:6px}
+.fit-access .fit-ratings {font-size:clamp(11px,3.35cqw,13px)}
+.fit-access .fit-model {width:28%}
+.fit-access .fit-ratings thead th {font-weight:650;padding:6px 2px}
+.fit-access .fit-ratings [rowspan]:not(:first-child) {text-align:center}
+.fit-access .fit-ratings thead tr:first-child th:first-child {padding-left:5px}
+.fit-access .fit-ratings [scope=colgroup] {font-weight:750}
+.fit-access .fit-ratings span {white-space:nowrap}
+@container (max-width:300px) {
+  .fit-access .fit-ratings th {letter-spacing:-.015em}
+  .fit-access .fit-ratings thead th {padding-inline:1px}
+  .fit-access .fit-ratings tbody th {padding-inline:3px}
+}
 @container (max-width:275px) {
+  .fit-access .fit-ratings th {letter-spacing:-.02em}
+  .fit-access .fit-ratings tbody th {padding-inline:1px}
+  .fit-access .fit-ratings span {white-space:normal}
   .fit-foundation .fit-ratings thead th {padding-inline:1px;font-weight:650;letter-spacing:-.015em}
   .fit-foundation thead th:first-child {padding-left:2px}
   .fit-foundation .fit-ratings tbody th {padding-inline:2px;letter-spacing:-.015em}
@@ -282,6 +326,7 @@ export function layoutHTML(config = {}) {
   return `<style>${styles}</style><section class="fit-plan">
     ${siteSection('utilities','Site utilities','Water · Power · Air',siteUtilities(state))}
     ${siteSection('foundation','Floor &amp; Foundation','Per line',floorFoundation(state))}
+    ${siteSection('access','Installation Access','Delivery',installationAccess(state))}
     <div class="fit-sheet">
       <svg class="fit-svg" viewBox="0 0 500 264" tabindex="0" role="application"
         aria-label="Top view. Select two points to measure, or use arrow keys and Enter.">
@@ -499,6 +544,7 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
   function updateSiteSections() {
     get('[data-utilities]').innerHTML = siteUtilities(state)
     get('[data-foundation]').innerHTML = floorFoundation(state)
+    get('[data-access]').innerHTML = installationAccess(state)
   }
   get('[data-lines]').onchange = event => {
     state.lines = Number(event.target.value)
