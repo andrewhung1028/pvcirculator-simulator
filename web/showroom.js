@@ -711,7 +711,10 @@ bindPreferences(()=>{
   setScenario(null)
   quick.marketChanged()
   syncSpecs()
-  if(!mobile.active&&!$('measure').hidden)prepareMeasure()
+  if(!$('measure').hidden){
+    if(mobile.active)mobile.syncMeasureMarket()
+    else prepareMeasure()
+  }
 })
 client.init()
 desk=accounts(state,client,{

@@ -1,4 +1,4 @@
-import {modelFor,modelName} from './models.js'
+import {models,modelFor,modelName} from './models.js'
 import {available,projectX} from './process.js'
 
 // Legacy 2.2 and the optional inline PLUS reference, in metres and kW.
@@ -119,8 +119,30 @@ function defaults(config) {
   return {...options(config), unit: config.market === 'US' ? 'ft' : 'm', length: side, roomWidth: side, lines: 1, aisle: 3.5}
 }
 
-// Public planning guidance follows Specs. Keep the preliminary panel ratings
-// in Configure. Earlier air-flow tables do not establish site requirements.
+// Only confirmed site connections for one base line belong here. Panel loads,
+// reference voltages and estimated power in Configure are different quantities.
+const siteModels=[...models,{version:'2.0',plan:'Mobile',label:'Mobile'}]
+
+function utilitiesTable({version,plan,unit}) {
+  const us=unit==='ft'
+  const rows=siteModels.map(model=>{
+    const current=model.version===version&&model.plan===plan
+    const site=model.siteUtilities??{}
+    const values=[site.voltageV,site.capacityKVA,us?site.pressurePsi:site.pressureBar,us?site.flowCfm:site.flowLpm]
+    return `<tr${current?' aria-current="true"':''}><th scope="row">${model.version} ${model.label}</th>${values.map(value=>`<td>${value??''}</td>`).join('')}</tr>`
+  })
+  return `<table class="fit-ratings" aria-label="Site requirements per base line">
+    <colgroup><col class="fit-model"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
+    <thead>
+      <tr><th scope="col" rowspan="2">Model</th><th scope="colgroup" colspan="2">Electrical power</th><th scope="colgroup" colspan="2">Compressed air</th></tr>
+      <tr><th scope="col">Voltage<span>V</span></th><th scope="col">Capacity<span>kVA</span></th>
+        <th scope="col">Pressure<span>${us?'psi':'bar'}</span></th><th scope="col">Flow<span>${us?'ft³/min':'L/min'}</span></th></tr>
+    </thead>
+    <tbody>${rows.join('')}</tbody>
+  </table>
+  <p class="fit-ratings-note">Each row covers one base line. Blank cells indicate unconfirmed requirements.</p>`
+}
+
 function siteUtilities(state) {
   const {mobile,version,plus,lines}=state
   const model=mobile?'2.0 Mobile':modelName(state)
@@ -131,22 +153,16 @@ function siteUtilities(state) {
   const air=mobile
     ? 'The support container houses the compressor. Confirm whether the site must supply additional air.'
     : 'At the machine inlet, confirm the required pressure, normal and peak flow, and air quality.'
-  let power
-  if(mobile){
-    power='Power requirements are pending confirmation. Check voltage, phase, frequency and total load for both containers.'
-  }else if(version==='2.2'){
-    const [[,installed],[,average]]=electricalSpec(state).metrics
-    power=`<b>380 V, 3-phase</b> reference supply.
-      <p>Estimated power${plus?' including PLUS':''} · ${installed} installed, ${average} average.</p>
-      <p>Confirm frequency and service capacity for the installation.</p>`
-  }else{
-    power=`The main panel needs three-phase power with neutral and ground. Confirm voltage, frequency and capacity.
-      <p>The industrial PC cabinet and dry cold-air unit each need a separate circuit.</p>`
-  }
+  const power=mobile
+    ? 'Confirm voltage, phase, frequency and total load for both containers.'
+    : version==='2.2'
+      ? 'Confirm three-phase supply, frequency and service capacity for the installation.'
+      : 'Confirm three-phase power with neutral and ground. The industrial PC cabinet and dry cold-air unit each need a separate circuit.'
   const checks=[]
   if(plus)checks.push('Confirm the additional utilities for PLUS and the combined load.')
   if(lines===2)checks.push('Confirm combined demand for both lines and any shared services.')
-  return `<p class="fit-scope">${model} · ${scope}</p>
+  return `${utilitiesTable(state)}
+    <p class="fit-scope">${model} · ${scope}</p>
     <dl>
       <div><dt>Water</dt><dd>${water}</dd></div>
       <div><dt>Electrical power</dt><dd>${power}</dd></div>
@@ -157,7 +173,7 @@ function siteUtilities(state) {
 
 const styles = `
 .fit-plan {color:#161c23;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
-.fit-utilities {margin:0 0 12px;border-bottom:1px solid var(--line)}
+.fit-utilities {container-type:inline-size;margin:0 0 12px;border-bottom:1px solid var(--line)}
 .fit-utilities summary {list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;margin-top:-8px;padding:6px 2px;cursor:pointer;font-size:15px;font-weight:750}
 .fit-utilities summary::-webkit-details-marker {display:none}
 .fit-utilities summary span {margin-left:auto;font-size:12px;font-weight:600;color:var(--grey)}
@@ -165,12 +181,27 @@ const styles = `
 .fit-utilities summary:focus-visible {outline-offset:-2px}
 .fit-utilities[open] summary svg {transform:rotate(180deg)}
 .fit-utilities summary:hover {background:var(--soft)}
-.fit-utilities .fit-scope {margin-top:4px;color:var(--grey);font-size:13px;font-weight:650}
+.fit-ratings {width:100%;overflow-wrap:normal;border-collapse:collapse;margin-top:4px;font-size:clamp(11px,3.6cqw,13px);line-height:1.35}
+.fit-ratings .fit-model {width:30%}
+.fit-ratings :is(th,td) {text-align:center;padding:6px 1px;border:1px solid #dce2e7}
+.fit-ratings th {font-weight:650}
+.fit-ratings :is([scope=row],[rowspan]) {text-align:left;padding-left:6px}
+.fit-ratings thead {background:var(--soft)}
+.fit-ratings thead tr:first-child th {font-weight:800}
+.fit-ratings thead tr:last-child th {white-space:nowrap;padding-inline:3px}
+@container (max-width:275px) {
+  .fit-ratings thead tr:last-child th {padding-inline:0}
+  .fit-ratings :is([scope=row],[rowspan]) {padding-left:2px}
+}
+.fit-ratings span {display:block;color:#536271;font-weight:500}
+.fit-ratings [aria-current] {background:#fff6c4}
+.fit-ratings [aria-current] th {font-weight:800}
+.fit-utilities .fit-ratings-note {margin:7px 0 16px;color:#536271;font-size:12px}
+.fit-utilities .fit-scope {margin:0;color:var(--grey);font-size:13px;font-weight:650}
 .fit-utilities dl {margin:12px 0 14px}
 .fit-utilities dl div+div {margin-top:12px}
 .fit-utilities dt {font-weight:800}
 .fit-utilities dd {margin:3px 0 0;color:#394b5b}
-.fit-utilities dd p {margin:4px 0 0}
 .fit-utilities .fit-checks {font-size:13px;margin-bottom:14px;color:#85500a}
 .fit-plan .fit-sheet {background:#eff3f6;border-radius:10px;overflow:hidden;border:1px solid #dce2e7}
 .fit-plan svg.fit-svg {display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation;outline-offset:-3px}
@@ -423,9 +454,12 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
       render()
     }
   }
+  function updateUtilities() {
+    get('[data-utilities]').innerHTML = siteUtilities(state)
+  }
   get('[data-lines]').onchange = event => {
     state.lines = Number(event.target.value)
-    get('[data-utilities]').innerHTML = siteUtilities(state)
+    updateUtilities()
     render()
   }
   function setUnit(unit) {
@@ -437,7 +471,7 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
       input.value = String(format(state[input.dataset.size], state.unit))
     }
   }
-  get('[data-units]').onchange = event => {setUnit(event.target.value); render(true)}
+  get('[data-units]').onchange = event => {setUnit(event.target.value); updateUtilities(); render(true)}
   render()
 
   // The adjacent 3D view can change configuration without closing Measure.
@@ -449,7 +483,7 @@ export function bindLayout(container, config = {}, onLayout = () => {}) {
     if (lastMarket !== market) setUnit(market === 'US' ? 'ft' : 'm')
     lastMarket = market
     Object.assign(state, next)
-    if(changed)get('[data-utilities]').innerHTML = siteUtilities(state)
+    updateUtilities()
     render(!changed)
   }
 }

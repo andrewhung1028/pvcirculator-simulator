@@ -6,7 +6,7 @@ import {toScene,toSeconds,runTime} from './timing.js'
 import {layoutHTML,bindLayout} from '../layout.js'
 import {materialFor,materialList} from '../recovered.js'
 import {materialLinks,renderMaterial} from '../material-card.js'
-import {market} from '../preferences.js'
+import {market,marketReady} from '../preferences.js'
 
 const number=i=>String(i+1).padStart(2,'0')
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
@@ -57,7 +57,7 @@ export function mobileTour({enter,leave,ask}){
   let active=false,model,loading,mode,playing=false,view,index=-1,last=-1,buttons=[]
   const transport=document.querySelector('footer .transport'),rail=$('stations'),slider=$('time')
   const loop=$('loop')
-  let side=null,rows=[]
+  let side=null,rows=[],syncMeasure
   const saved=[],originalStops=[...rail.children]
   const deploy={time:0,duration:runTime,speed:1}
   // Animation time only. No changes to throughput, PLC recipes or pricing.
@@ -342,6 +342,10 @@ export function mobileTour({enter,leave,ask}){
     restore=()=>{pane.replaceChildren(...nodes);rows=[]}
     controls()
   }
+  async function syncMeasureMarket(){
+    await marketReady()
+    syncMeasure?.({mobile:true},market)
+  }
   function measure(){
     if(dialog.open)dialog.close()
     if(side==='measure')return closeSide()
@@ -358,9 +362,10 @@ export function mobileTour({enter,leave,ask}){
     $('measure').hidden=$('measure-divider').hidden=false
     document.body.classList.add('with-measure')
     body.innerHTML=layoutHTML(config)
-    bindLayout(body,config)
+    syncMeasure=bindLayout(body,config)
+    if(market===undefined)syncMeasureMarket()
     side='measure'
-    restore=()=>body.replaceChildren(...nodes)
+    restore=()=>{syncMeasure=null;body.replaceChildren(...nodes)}
   }
   function estimate(){
     pause()
@@ -433,5 +438,5 @@ export function mobileTour({enter,leave,ask}){
     }
     leave()
   }
-  return {get active(){return active},open,close,closeSide,overview,key,pause,tick,measure,estimate}
+  return {get active(){return active},open,close,closeSide,overview,key,pause,tick,measure,syncMeasureMarket,estimate}
 }
