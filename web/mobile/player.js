@@ -1,3 +1,5 @@
+export const mobilePoster='/mobile-dc04-truck.jpg'
+
 // Reuse one player in Configure and the full-screen tour. Load only on play.
 export function mountVideo(host,{showOptions=false}={}){
   const sources=[
@@ -7,7 +9,7 @@ export function mountVideo(host,{showOptions=false}={}){
   ]
   host.classList.add('mobile-video')
   host.innerHTML=`
-    <div class="movie-frame"><video playsinline muted preload="none" aria-label="Deployment animation" poster="/mobile-dc04-poster.jpg" src="${sources[0][1]}"></video>
+    <div class="movie-frame"><video playsinline muted preload="none" aria-label="Deployment animation" poster="${mobilePoster}" src="${sources[0][1]}"></video>
     <button class="movie-start" aria-label="Play deployment video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z" fill="currentColor"/></svg></button></div>
     <div class="movie-options">
       <span>Deployment · 1:17</span>

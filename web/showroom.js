@@ -41,6 +41,7 @@ function camera(mode){
   all('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===button))
 }
 function refresh(){
+  syncSpecs()
   if(mobile.active)return
   dirty=true
   const {plan,plus,focus,shell,run,loop,speed,time}=state
@@ -423,18 +424,40 @@ function openMeasure(){
   if(dialog.open)dialog.close()
   if(!$('measure').hidden)return closeMeasure()
   closeQuick(false)
+  if(!$('specs-panel').hidden)setSpecs(false)
   if(!$('booking').hidden)setBooking(false)
   if(!$('hmi').hidden)plc.show(false)
   setMeasure(true)
   $('measure-title').focus({preventScroll:true})
 }
 $('measure-close').onclick=closeMeasure
+let specsKey
+function syncSpecs(){
+  if($('specs-panel').hidden)return
+  const config=mobile.active?{mobile:true}:state
+  const key=[config.mobile,config.version,config.plan,config.plus,market].join('|')
+  if(specsKey===key)return
+  showSpecs(config,market)
+  specsKey=key
+}
+function setSpecs(open){
+  $('specs-panel').hidden=!open
+  $('specs-open').setAttribute('aria-expanded',String(open))
+  document.body.classList.toggle('with-specs',open)
+  refresh()
+}
+function closeSpecs(){
+  setSpecs(false)
+  $('specs-open').focus({preventScroll:true})
+}
 function suspendSide(){
+  if(!$('specs-panel').hidden){setSpecs(false);return 'specs'}
   if(!$('measure').hidden){setMeasure(false);return 'measure'}
   if(!$('hmi').hidden){plc.show(false);return 'plc'}
   if(!$('booking').hidden){setBooking(false);return 'booking'}
 }
 function restoreSide(side){
+  if(side==='specs')setSpecs(true)
   if(side==='measure')setMeasure(true)
   if(side==='plc')plc.show(true,true)
   if(side==='booking')setBooking(true)
@@ -494,13 +517,23 @@ const mobile=mobileTour({
   ask:item=>client.question(item.station,'2.0 Mobile · '+item.title),
   enter(){
     closeQuick(false)
-    suspendSide()
+    if($('specs-panel').hidden)suspendSide()
+    queueMicrotask(syncSpecs)
     state.run=false
     overview()
   },
   leave(){if(!lineStarted)loadLine();overview()}
 })
-$('specs-open').onclick=()=>showSpecs(mobile.active?{mobile:true}:state,market)
+$('specs-open').onclick=()=>{
+  if(!$('specs-panel').hidden)return closeSpecs()
+  if(mobile.active)mobile.closeSide()
+  closeQuick(false)
+  suspendSide()
+  specsKey=null
+  setSpecs(true)
+  $('specs-title').focus({preventScroll:true})
+}
+$('specs-close').onclick=closeSpecs
 const client=customer({state,reset,select,openBooking,closeBooking,mobile})
 const tours=guided({state,getScene:()=>scene,select,overview,refresh})
 function page(name){
@@ -524,6 +557,7 @@ $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
   if(e.defaultPrevented||dialog.open||$('languages').matches(':popover-open'))return
+  if(e.key==='Escape'&&!$('specs-panel').hidden)return closeSpecs()
   if(mobile.active&&mobile.key(e))return
   if(e.key==='Escape'&&returnView&&!e.target.closest('aside'))return closeMaterial()
   if(e.key==='Escape'&&!$('measure').hidden){closeMeasure();return}
@@ -624,6 +658,7 @@ function frame(now){
 }
 plc=consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen(){
   closeQuick(false)
+  if(!$('specs-panel').hidden)setSpecs(false)
   if(!$('booking').hidden)setBooking(false)
   if(!$('measure').hidden)setMeasure(false)
 }})
@@ -668,6 +703,7 @@ if(new URLSearchParams(location.search).has('kiosk')&&!sessionStorage.getItem('d
 bindPreferences(()=>{
   setScenario(null)
   quick.marketChanged()
+  syncSpecs()
   if(!mobile.active&&!$('measure').hidden)prepareMeasure()
 })
 client.init()

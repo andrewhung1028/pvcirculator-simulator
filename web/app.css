@@ -531,18 +531,18 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
 }
 
 /* Side tools scroll independently of the 3D view. */
-:is(.with-booking,.with-estimate) #exhibit{grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
-:is(.with-booking,.with-estimate) main{--m:2.1vw;container-type:inline-size}
+:is(.with-booking,.with-estimate,.with-specs) #exhibit{grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
+:is(.with-booking,.with-estimate,.with-specs) main{--m:2.1vw;container-type:inline-size}
 .with-booking #book{display:none}
-:is(#booking,#quick-estimate,#measure){
+:is(#booking,#quick-estimate,#measure,#specs-panel){
   min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;container-type:inline-size;
   background:white;border-left:1px solid var(--line);scrollbar-width:thin;scroll-padding-top:76px
 }
-:is(#booking,#measure) .dialoghead{padding:15px 14px 15px 5cqw;gap:6px}
-:is(#booking-title,#measure-title){font-size:clamp(17px,5.5cqw,23px);outline:none}
-:is(#booking-close,#measure-close){padding:0;min-width:36px;min-height:36px}
-:is(#booking-close,#measure-close):hover{background:var(--soft)}
-:is(#booking-body,#measure-body){padding:clamp(14px,5cqw,26px);font-size:14px;overflow-wrap:anywhere}
+:is(#booking,#measure,#specs-panel) .dialoghead{padding:15px 14px 15px 5cqw;gap:6px}
+:is(#booking-title,#measure-title,#specs-title){font-size:clamp(17px,5.5cqw,23px);outline:none}
+:is(#booking-close,#measure-close,#specs-close){padding:0;min-width:36px;min-height:36px}
+:is(#booking-close,#measure-close,#specs-close):hover{background:var(--soft)}
+:is(#booking-body,#measure-body,#specs-body){padding:clamp(14px,5cqw,26px);font-size:14px;overflow-wrap:anywhere}
 #booking-body p{color:var(--grey)}
 #booking-body .note a{white-space:nowrap}
 #booking-body .stack{gap:16px;grid-template-columns:minmax(0,1fr)}
@@ -564,22 +564,22 @@ dialog:has(#feed-settings) #close:hover{background:#414141}
   #booking-body button{white-space:normal}
 }
 @media(max-width:1023px){
-  :is(.with-booking,.with-estimate,.with-measure) #exhibit{grid-template-columns:minmax(0,1fr);grid-template-rows:42% 58%}
-  :is(.with-booking,.with-estimate,.with-measure) footer,:is(.with-booking,.with-estimate,.with-measure) :is(#tools,#tip,#active,#card,#sub){display:none}
-  :is(.with-booking,.with-estimate,.with-measure) main{--m:12px}
-  :is(.with-booking,.with-estimate,.with-measure) #heading{top:12px}
-  :is(.with-booking,.with-estimate,.with-measure) #heading h1{font-size:21px}
-  :is(.with-booking,.with-estimate,.with-measure) #mode{top:9px}
-  :is(.with-booking,.with-estimate,.with-measure) #views{left:12px;bottom:8px;transform:none}
-  :is(.with-booking,.with-estimate,.with-measure) #views button{width:31px}
-  :is(#booking,#quick-estimate,#measure){border-left:0;border-top:1px solid var(--line)}
-  :is(#booking,#measure) .dialoghead{padding:8px 14px 8px 18px}
-  :is(#booking-body,#measure-body){padding:16px 18px calc(24px + env(safe-area-inset-bottom))}
-  :is(#booking-body,#measure-body) :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) #exhibit{grid-template-columns:minmax(0,1fr);grid-template-rows:42% 58%}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) footer,:is(.with-booking,.with-estimate,.with-specs,.with-measure) :is(#tools,#tip,#active,#card,#sub){display:none}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) main{--m:12px}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) #heading{top:12px}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) #heading h1{font-size:21px}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) #mode{top:9px}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) #views{left:12px;bottom:8px;transform:none}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) #views button{width:31px}
+  :is(#booking,#quick-estimate,#measure,#specs-panel){border-left:0;border-top:1px solid var(--line)}
+  :is(#booking,#measure,#specs-panel) .dialoghead{padding:8px 14px 8px 18px}
+  :is(#booking-body,#measure-body,#specs-body){padding:16px 18px calc(24px + env(safe-area-inset-bottom))}
+  :is(#booking-body,#measure-body,#specs-body) :is(input:not([type=checkbox]),select,textarea){font-size:16px}
 }
 @media(min-width:640px) and (max-width:1023px) and (orientation:landscape){
-  :is(.with-booking,.with-estimate,.with-measure) #exhibit{grid-template-columns:minmax(0,1fr) minmax(280px,36%);grid-template-rows:minmax(0,1fr)}
-  :is(#booking,#quick-estimate,#measure){border-left:1px solid var(--line);border-top:0}
+  :is(.with-booking,.with-estimate,.with-specs,.with-measure) #exhibit{grid-template-columns:minmax(0,1fr) minmax(280px,36%);grid-template-rows:minmax(0,1fr)}
+  :is(#booking,#quick-estimate,#measure,#specs-panel){border-left:1px solid var(--line);border-top:0}
 }
 @media(max-width:639px) and (max-height:680px) and (orientation:portrait){
   .with-measure #exhibit{grid-template-rows:52% 48%}
@@ -1066,24 +1066,25 @@ dialog:has(#signin) #body{padding:16px 25px 22px}
 #g4-parallel:not(:empty){color:var(--mint);margin-top:5px}
 @media(max-height:720px){#mobile-g4{font-size:12px;padding-block:6px}}
 
-/* The specs button opens a dialog without changing the active view. */
+/* Specs shares the showroom side panel layout. */
 #mode #specs-open{box-shadow:inset 0 0 0 1px var(--line);margin-left:3px}
-dialog:has(#equipment-specs){max-width:min(865px,94vw)}
-#equipment-specs img{display:block;width:100%;height:clamp(98px,18dvh,175px);object-fit:contain;margin:0 auto 18px}
-.spec-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
-.spec-columns section{min-width:0}
-.spec-columns h3{font-size:16px;display:flex;align-items:center;min-height:34px}
-.spec-columns :is(dl,p)+h3{margin-top:15px}
+#mode #specs-open[aria-expanded=true]{background:var(--gold);color:var(--ink);box-shadow:none}
+#equipment-specs img{display:block;width:100%;height:clamp(80px,30cqw,154px);object-fit:contain;margin:0 auto 10px}
+#equipment-specs img.mobile-poster{height:auto;aspect-ratio:2.5;object-fit:cover;object-position:50% 45%}
+.spec-sections{display:grid;gap:16px}
+.spec-sections section{min-width:0}
+.spec-sections h3{font-size:16px;display:flex;align-items:center;min-height:34px}
+.spec-sections :is(dl,p)+h3{margin-top:15px}
 .spec-heading{display:flex;align-items:center;gap:8px;justify-content:space-between}
 #spec-unit{width:auto;min-height:34px;padding:4px 8px;font-size:13px;font-weight:700}
-.spec-columns dl{margin:6px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
-.spec-columns dl div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
-.spec-columns dt{color:var(--grey)}
-.spec-columns dd{margin:0;text-align:right;max-width:60%;font-weight:650;text-wrap:balance}
-.spec-columns p{font-size:13px;line-height:1.45;margin-top:7px}
-@media(max-width:720px){
-  .spec-columns{grid-template-columns:1fr;gap:15px}
-  #equipment-specs img{height:108px;margin-bottom:10px}
+.spec-sections dl{margin:6px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
+.spec-sections dl div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.spec-sections dt{color:var(--grey)}
+.spec-sections dd{margin:0;text-align:right;max-width:60%;font-weight:650;text-wrap:balance}
+.spec-sections p{color:var(--grey);font-size:13px;line-height:1.45;margin-top:7px}
+@container (max-width:300px){
+  .spec-sections dl div{gap:5px;font-size:12px}
+  .spec-sections h3{font-size:15px}
 }
 @media(max-width:520px){
   #mode button{padding-inline:6px;font-size:11px}
@@ -1096,7 +1097,7 @@ dialog:has(#equipment-specs){max-width:min(865px,94vw)}
   #heading h1,.mobile-tour #heading h1{font-size:18px}
   #heading #sub,.mobile-tour #heading #sub{font-size:11px;margin-top:2px}
   #mode{top:55px}
-  .with-plc #mode,:is(.with-estimate,.with-booking,.with-measure) #mode{top:40px}
+  .with-plc #mode,:is(.with-estimate,.with-booking,.with-measure,.with-specs) #mode{top:40px}
 }
 @container (min-width:420px) and (max-width:720px){
   #mode button{font-size:12px;padding-inline:7px}

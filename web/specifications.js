@@ -1,7 +1,7 @@
-import {$,esc,show} from './ui.js'
+import {$,esc} from './ui.js'
 import {modelFor,modelName} from './models.js'
 import {equipmentSize,powerKW,footprintValues} from './layout.js'
-import {mobilePreview,previewPath,processSpecs,panelSpecs} from './comparison.js'
+import {mobilePreview,previewPath,processSpecs,panelSpecs,fitNote} from './comparison.js'
 import {gap} from './mobile/layout.js'
 
 const fields=rows=>'<dl>'+rows.map(([label,value])=>
@@ -28,10 +28,18 @@ export function showSpecs(config,market){
     ['Support unit','20 ft · Two dust collectors'],
     ['Compressed air','Air compressor']
   ]):''
-  show((mobile?model.name:modelName(config))+' · Specs',`
+  $('specs-title').textContent=(mobile?model.name:modelName(config))+' · Specs'
+  $('specs-panel').scrollTop=0
+  $('specs-body').innerHTML=`
     <article id="equipment-specs">
-      <img alt="" src="${mobile?model.image:previewPath(model)}">
-      <div class="spec-columns">
+      <img alt="" ${mobile?'class="mobile-poster"':''} src="${mobile?model.image:previewPath(model)}">
+      <div class="spec-sections">
+        <section>
+          ${mobile?'<strong class="muted">Coming soon</strong>':''}
+          <h3>Panel compatibility</h3>
+          ${fields(panels)}
+          <p>${fitNote}</p>
+        </section>
         <section>
           <div class="spec-heading">
             <h3>${mobile?'Approx. deployed size':'Equipment size'}</h3>
@@ -40,8 +48,6 @@ export function showSpecs(config,market){
           <div id="spec-size"></div>
           <p>${clearance}</p>
           ${plus?'<p>Dimensions include PLUS in line. The image shows the base model.</p>':''}
-          ${panels.length?`<h3>Panel compatibility</h3>${fields(panels)}
-            <p>These panel sizes are design recommendations. Confirm fit for your frame profile.</p>`:''}
           ${electrical(config)}
         </section>
         <section>
@@ -52,7 +58,7 @@ export function showSpecs(config,market){
           ${mobile?`<h3>Container layout</h3>${support}`:''}
         </section>
       </div>
-    </article>`)
+    </article>`
   const units=$('spec-unit')
   units.value=market==='US'?'ft':'m'
   const update=()=>{$('spec-size').innerHTML=fields(footprintValues(size,units.value))}

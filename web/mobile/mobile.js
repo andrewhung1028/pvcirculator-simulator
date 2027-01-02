@@ -307,6 +307,7 @@ export function mobileTour({enter,leave,ask}){
     if(side==='hmi')return closeSide()
     closeSide()
     if(!$('booking').hidden)$('booking-close').click()
+    if(!$('specs-panel').hidden)$('specs-close').click()
     if(mode==='deploy'){pause();display('process')}
     const pane=$('hmi'),nodes=[...pane.childNodes]
     const clone=id=>$(id).cloneNode(true)
@@ -346,6 +347,7 @@ export function mobileTour({enter,leave,ask}){
     if(side==='measure')return closeSide()
     closeSide()
     if(!$('booking').hidden)$('booking-close').click()
+    if(!$('specs-panel').hidden)$('specs-close').click()
     if(mode!=='deploy')display('deploy')
     seek(runTime)
     const config={mobile:true,market},body=$('measure-body'),nodes=[...body.childNodes]

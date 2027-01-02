@@ -35,7 +35,7 @@ export function workspace({mobile,refresh,closeSide,profile}){
   resizeTasks()
   const body=document.body,stage=$('exhibit'),hmi=$('hmi'),list=$('workspace-list')
   const staffPane=$('staff-panel'),people=$('people'),tabs=$('work-tabs')
-  const other=['measure','quick-estimate','booking'].map($)
+  const other=['measure','quick-estimate','booking','specs-panel'].map($)
   const zone=document.createElement('section')
   zone.id='work-zone'
   zone.hidden=true
