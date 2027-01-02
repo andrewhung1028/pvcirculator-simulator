@@ -20,8 +20,8 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
   const model=await loadAssembly(new T.Texture())
   const {layers,bridge,shell,style}=model
-  // The DC10 assembly contains 6,566 solids and 26 surface groups.
-  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6592)
+  // The DC10 web asset includes both pivot pins, 6,568 solids and 26 surface groups.
+  assert.equal(Object.values(layers).flatMap(g=>g.children).reduce((n,m)=>n+(m.userData.parts||0),0),6594)
   for(const g of [layers.Intake,layers.Deframe,layers.Transport,layers.Exit]){
     for(const m of g.children){
       const {index,attributes:{position}}=m.geometry
@@ -225,6 +225,9 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
   assert.equal(color(layers.Intake,'I052 HG-C horizontal'),0xc295f6)
   assert.equal(color(layers.drop,'I048 HG-C down'),0xc295f6)
+  assert.equal(color(layers.lift0,'Cylinder envelope'),processColor.hydraulic)
+  assert.equal(color(layers.lift0,'Piston rod'),0x8395a6)
+  assert.equal(color(layers.lift0,'Rod end'),0x8395a6)
   assert.equal(color(layers.lift0,'Absolute encoder housing'),processColor.digital)
   assert.equal(color(layers.lift0,'Hydraulic cylinder lower reed'),processColor.digital)
   assert.equal(color(layers.Intake,323),processColor.digital)
@@ -284,6 +287,8 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   }
   assert.ok(sensors.visible&&sensors.children.every(m=>m.material.opacity===1))
   assert.equal(color(layers.Exit,1),processColor.motor)
+  assert.equal(color(layers.lift0,'Cylinder envelope'),processColor.hydraulic)
+  assert.equal(color(layers.lift0,'Piston rod'),0x8395a6)
   assert.ok(fixed.every(m=>m.visible&&m.material.opacity===1))
   assert.equal(layers.dust.getObjectByName('hooks').visible,true)
   assert.ok(shell.visible&&layers.panels.visible&&bridge.visible&&model.support.visible)
@@ -351,6 +356,10 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
         assert.equal(mm(limits(row(deck,'End stop 1 1')).min.y),381+rise)
         assert.equal(mm(limits(row(deck,'Absolute encoder housing')).min.y),189)
         assert.equal(mm(-1.455*Math.tan(reed.rotation.z)),rise)
+        const joint=row(deck,'Rod end')
+        assert.ok(Math.abs(joint.rotation.z-reed.rotation.z)<1e-9)
+        const pin=joint.localToWorld(new T.Vector3(-11.655,.1,-.34))
+        assert.equal(mm(pin.y),281+rise)
         const tip=row(deck,'Piston rod').localToWorld(new T.Vector3(-11.635,.1,-.34))
         assert.ok(Math.abs(mm(tip.y)-281-rise)<=11)
       }

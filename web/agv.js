@@ -11,7 +11,10 @@ export const carrierFinish={
 
 // A display model of the driverless pallet carrier. The load faces -Z.
 // Only the fork carriage follows the lift coordinate. The wheels stay on the floor.
-export function createAGV(){
+export function createAGV({lowMast=false}={}){
+  // S01 fit envelope below the open door stay. Only shorten the upright
+  // sections, retaining the scanner, fork and chassis dimensions.
+  const drop=lowMast?.418:0
   const chassis=new T.Group(),carriage=new T.Group()
   chassis.add(carriage)
   const components=new Map()
@@ -77,10 +80,10 @@ export function createAGV(){
     drum(black,s*.308,1.213,.432,.039,.036)
     drum(red,s*.308,1.239,.432,.032,.027)
     // Twin uprights, cable guides and linear reflectors.
-    box(black,s*.135,1.676,.185,.049,.941,.083,.006)
-    box(trim,s*.135,1.718,.23,.031,.763,.008)
-    box(steel,s*.161,1.748,.18,.004,.482,.038,.002)
-    box(black,s*.135,2.045,.179,.064,.155,.103)
+    box(black,s*.135,1.676-drop/2,.185,.049,.941-drop,.083,.006)
+    box(trim,s*.135,1.718-drop/2,.23,.031,.763-drop,.008)
+    box(steel,s*.161,1.748-drop/2,.18,.004,.482-drop,.038,.002)
+    box(black,s*.135,2.045-drop,.179,.064,.155,.103)
     box(black,s*.309,.677,.024,.05,1.152,.046)
     box(steel,s*.309,.699,-.001,.024,.968,.005)
     // Slim forks enter the two inner openings of the existing pallet.
@@ -98,16 +101,16 @@ export function createAGV(){
   box(black,0,1.359,.451,.25,.196,.024,.01,-.35)
   box(glass,0,1.364,.466,.219,.16,.01,.004,-.35)
   for(let j=0;j<3;j++)box(j?trim:cyan,(j-1)*.036,1.264,.507,.023,.008,.007,.002)
-  box(black,0,2.084,.186,.321,.121,.114)
-  box(trim,0,2.127,.188,.206,.054,.131)
-  drum(black,0,2.176,.192,.056,.069)
-  drum(lens,0,2.219,.192,.082,.037)
-  drum(black,0,2.247,.192,.103,.023)
-  drum(trim,0,2.263,.192,.093,.01)
-  box(black,0,2.004,.218,.105,.138,.121)
-  box(trim,0,1.931,.243,.132,.099,.106,.012,.34)
-  drum(black,0,1.921,.302,.045,.053,Math.PI/2-.34)
-  drum(lens,0,1.911,.33,.032,.013,Math.PI/2-.34)
+  box(black,0,2.084-drop,.186,.321,.121,.114)
+  box(trim,0,2.127-drop,.188,.206,.054,.131)
+  drum(black,0,2.176-drop,.192,.056,.069)
+  drum(lens,0,2.219-drop,.192,.082,.037)
+  drum(black,0,2.247-drop,.192,.103,.023)
+  drum(trim,0,2.263-drop,.192,.093,.01)
+  box(black,0,2.004-drop,.218,.105,.138,.121)
+  box(trim,0,1.931-drop,.243,.132,.099,.106,.012,.34)
+  drum(black,0,1.921-drop,.302,.045,.053,Math.PI/2-.34)
+  drum(lens,0,1.911-drop,.33,.032,.013,Math.PI/2-.34)
   for(const [parent,materials] of components){
     for(const [mat,parts] of materials){
       const mesh=new T.Mesh(mergeGeometries(parts),mat)

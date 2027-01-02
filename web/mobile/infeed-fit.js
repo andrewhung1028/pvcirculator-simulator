@@ -15,7 +15,7 @@ export function fitInfeed({lift0,Intake},steel,ghost,switchFinish){
     switchFinish(m,ghost)
   }
   for(const z of [-.54,.54]){
-    beam(0,baseHeight-.035,z,2,.070,.10)
+    beam(-.025,baseHeight-.035,z,1.95,.070,.10)
     for(const x of [-.90,0,.79])beam(x,(baseHeight-.070)/2,z,.10,baseHeight-.070,.10)
   }
   for(const x of [-.90,0,.79])beam(x,baseHeight-.035,0,.10,.070,.98)

@@ -78,11 +78,11 @@ test('DC10 STEP motion groups remain independent, reversible and discharge towar
   run(2.8);run(0);assert.deepEqual(snapshot(),home)
 })
 
-test('S01 contacts the frame after 118 mm and advances the panel only 232 mm',()=>{
+test('S01 contacts the frame after 106 mm and advances the panel 244 mm',()=>{
   near(progressAt(14.62),contactAt)
   for(const p of [.2,.28,.30,.37,contactAt])near(poseAt(p).x,infeedCenter)
-  near(poseAt(contactAt).push*350,118)
-  near(poseAt(.50).x,infeedCenter+.232)
+  near(poseAt(contactAt).push*350,106)
+  near(poseAt(.50).x,infeedCenter+.244)
   near(poseAt(.85).push*350,320)
   near(poseAt(.96).push,0)
 })

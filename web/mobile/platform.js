@@ -35,6 +35,8 @@ export function platform(deck,x,infeed){
   const folded=deck.children.find(m=>m.name==='motor')
   const wire=deck.children.find(m=>m.userData.role==='drawWire')
   const ends=deck.children.filter(m=>m.userData.role==='terminal')
+  const eye=deck.children.find(m=>m.userData.role==='eye')
+  const eyePin=new T.Vector3(-11.655,.1,-.34)
   const cylinder=deck.children.filter(m=>['rod','ram'].includes(m.userData.role))
   const pivot=new T.Vector3(-10.2,.1,-.34),anchor=new T.Vector3()
   const span=wire&&new T.Box3().setFromBufferAttribute(wire.geometry.attributes.position)
@@ -66,7 +68,7 @@ export function platform(deck,x,infeed){
   deck.add(stack)
   // The infeed stops locate the pallet, below the first panel. Forks enter from -Z.
   const pallet=infeed?palletHeight:.15
-  const vehicle=createAGV()
+  const vehicle=createAGV({lowMast:infeed})
   vehicle.chassis.rotation.y=Math.PI
   deck.add(vehicle.chassis)
   const finishes=new Set()
@@ -134,6 +136,12 @@ export function platform(deck,x,infeed){
       if(rod)anchor.x-=1.375
       m.position.copy(anchor).sub(pivot).applyQuaternion(m.quaternion).add(pivot)
         .sub(anchor.multiply(m.scale).applyQuaternion(m.quaternion))
+    }
+    if(eye){
+      // The rod end turns about the upper clevis pin as the deck rises.
+      eye.rotation.z=-Math.atan2(rise,1.455)
+      eye.position.copy(eyePin).sub(anchor.copy(eyePin).applyQuaternion(eye.quaternion))
+      eye.position.y+=rise
     }
     if(wire){
       wire.scale.y=1+rise/(span.max.y-span.min.y)
