@@ -41,9 +41,41 @@ test('G4 CAD changes and mechanical order remain reversible',()=>{
  q.geometry.computeBoundingBox()
  assert.ok(Math.abs(q.geometry.boundingBox.min.x-2.682)<.0001)
  const pick=(group,role)=>layers[group].children.find(m=>m.userData.role===role)
+ const lift=pick('Intake','lift'),gate=pick('Intake','gate')
+ const y=(m,i)=>m.geometry.attributes.position.getY(i)
+ const dy=(m,i)=>m.geometry.morphAttributes.position[0].getY(i)-y(m,i)
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6)
+ run(1.17)
+ near(lift.morphTargetInfluences[0],1)
+ for(const [mesh,rods,stroke] of [[lift,[[2672,3316],[6002,6653],[9310,9960],[12609,13263]],.015],
+                                  [gate,[[2194,2450],[4625,4881]],.030]]){
+   for(const [start,end] of rods){
+     near(dy(mesh,start-1),0)
+     const top=Math.max(...Array.from({length:end-start},(_,j)=>y(mesh,start+j)))
+     near(top,mesh===lift?1.304:1.316)
+     for(let i=start;i<end;i++)near(dy(mesh,i),-stroke)
+   }
+ }
+ run(1.31)
+ for(const sign of ['+','-']){
+   const jaw=pick('Intake','center'+sign),v=jaw.geometry.attributes.position
+   let face=Infinity
+   // The bottom vertices of the pad sit just below the raised frame.
+   // Clip triangle edges at the frame underside before checking contact.
+   const idx=jaw.geometry.index.array,base=1.2909+poseAt(1.31).panelRise
+   for(let t=0;t<idx.length;t+=3)for(let k=0;k<3;k++){
+     const a=idx[t+k],b=idx[t+(k+1)%3]
+     const ya=v.getY(a),yb=v.getY(b),za=v.getZ(a)+jaw.position.z
+     if(ya>=base)face=Math.min(face,Math.abs(za))
+     if(ya<base&&yb>=base)face=Math.min(face,Math.abs(za+(v.getZ(b)-v.getZ(a))*(base-ya)/(yb-ya)))
+   }
+   assert.ok(Math.abs(face-.499)<.0001)
+ }
+ near(gate.morphTargetInfluences[0],0)
+ near(lift.morphTargetInfluences[0],0)
  run(1.40)
  assert.ok(pick('Intake','topProbe').position.y===0)
- assert.equal(pick('Intake','gate').position.y,-.06)
+ assert.equal(pick('Intake','gate').morphTargetInfluences[0],1)
  run(1.54)
  assert.ok(pick('Intake','topProbe').position.y<0 && pick('Intake','bottomProbe').position.y>0)
  run(2.21)
@@ -155,4 +187,30 @@ test('S01 final panel reaches the same datum, then the empty pallet returns with
  assert.match(cycleState(1.1,true).parallel.join(' '),/Lower empty/)
  assert.match(cycleState(2.01,true).parallel.join(' '),/Await AGV/)
  assert.doesNotMatch(cycleState(2.01,true).parallel.join(' '),/Fast lift/)
+})
+
+test('G4 LK and CL share a measurement point between jaws with calibration tooling removed',()=>{
+ const raw=gunzipSync(readFileSync('web/static/mobile-dc10.gz'))
+ const {Intake}=unpack(Uint8Array.from(raw).buffer)
+ const g=Intake.children.find(m=>m.userData.ids?.includes(422)).geometry
+ const p=g.attributes.position,used=new Set(g.index.array)
+ const x=(-8.8605-7.8605)/2,z=.3542
+ const bounds=(a,b,axis)=>{
+   const values=[]
+   for(let i=a;i<b;i++)if(used.has(i))values.push(p.array[3*i+axis])
+   return [Math.min(...values),Math.max(...values)]
+ }
+ for(const [a,b] of [[14872,18411],[18689,19365]]){
+   for(const [axis,point] of [[0,x],[2,z]]){
+     const [lo,hi]=bounds(a,b,axis)
+     assert.ok(lo<point&&hi>point)
+     if(a===14872)assert.ok(Math.abs((lo+hi)/2-point)<.00005)
+   }
+ }
+ for(const i of used)assert.ok(i<19699||i>=20641)
+ assert.ok(bounds(18689,19365,1)[0]>1.33805)
+ assert.ok(bounds(14872,18411,1)[1]<1.2909)
+ assert.ok(Math.abs(x-poseAt(1.37).x)<.792 && z<.4765)
+ // The next row (I474) remains on its original load-cell mount.
+ assert.ok(Math.abs(bounds(20750,21578,0)[0]+7.7625)<.00005)
 })

@@ -7,7 +7,9 @@ import {stageTicks} from '../timing.js'
 const clamp=t=>Math.min(1,Math.max(0,t))
 const ease=(t,a,b)=>{const f=clamp((t-a)/(b-a));return f*f*(3-2*f)}
 const pulse=(t,a,b,c,d)=>ease(t,a,b)-ease(t,c,d)
-const inlet=infeedCenter,measure=-8.263,frame=-5.486
+// DC10: the two stop faces are at X = -7433 mm. Seat the leading
+// 12 mm web against them with the belt alone, after I045's stroke.
+const inlet=infeedCenter,measure=-7.433-.815,frame=-5.486
 // First approach at 250 mm/s for 1.9912 s to the 127 mm grip segment.
 const entries=[-2.494-.127-.250*1.9912,-.48,1.64]
 
@@ -19,6 +21,15 @@ function mill(j,p){
   const pose=millPose(j+4,u,windows[j+3],entries[j]-offset,entries[j+1]-offset,replayFeed)
   return {...pose,x:pose.x+offset,depth:.35*pulse(u,.09,.16,.72,j===0?.76:.78)+.65*pulse(u,.26,.30,.72,j===0?.76:.78),
     hood:pulse(u,j===0?.23:.228,.24,.78,j===0?.81:.82)}
+}
+// Belt markings follow the seekable clock even when the panel has reached
+// the stops. Run for one more second, then wait for the standstill indication.
+export function measuringBeltTravel(p){
+  const feed=stageTicks(windows[0],clamp(p))
+  const measureTicks=stageTicks(windows[1],clamp(p-1))
+  const run=Math.max(0,feed-1414)+Math.min(measureTicks,186)
+  const restart=Math.max(0,Math.min(measureTicks,stageTicks(windows[1],.97))-1385)
+  return (run+restart)*.003 // Visual belt speed, metres per centisecond
 }
 export function poseAt(p){
   const mills=[mill(0,p),mill(1,p)]
@@ -32,7 +43,11 @@ export function poseAt(p){
     p<2?measure+(frame-measure)*ease(p,1.82,1.97):
     p<3?frame+(entries[0]-frame)*ease(p,2.80,3):
     p<4?mills[0].x:p<4.89?mills[1].x:p<6?sync.x:dischargeX(p)
-  const lift=pulse(p,1.16,1.25,1.76,1.81)
+  const lift=pulse(p,1.17,1.25,1.76,1.81)
+  // The four ball supports start 3.85 mm below the glass underside.
+  const panelRise=Math.max(0,.015*lift-.00385)
+  const align=pulse(p,1.25,1.31,1.31,1.37)
+  const releaseStops=pulse(p,1.31,1.37,1.97,2)
   const grip=pulse(p,2.21,2.25,2.58,2.63)
   const scan=pulse(p,1.37,1.65,1.65,1.74)
   const rails=[0,1,2,3].map(i=>{
@@ -56,7 +71,26 @@ export function poseAt(p){
   const turns=Math.max(0,Math.min(50,spin-19))*1.6
   const comb=brush*13%1
   const nip=pulse(x,.531,.55,2.148,2.17)
-  return {x,down,push,lift,grip,scan,rails,mills,brush,brushLift,contact,turns,comb,nip}
+  return {x,down,push,lift,panelRise,align,releaseStops,grip,scan,rails,mills,brush,brushLift,contact,turns,comb,nip}
+}
+
+// DC10 G4 batches store cylinders in STEP order. Move only the rods and
+// pads, leaving the four JD40 bodies and both STB40 bodies on their mounts.
+// Offsets are vertex ranges [start,end) from the packed Intake rows.
+function retractable(mesh,stroke,ranges){
+  const geometry=mesh.geometry
+  const pos=geometry.attributes.position
+  if(pos.count!==ranges.at(-1)[1])throw Error('Check DC10 '+mesh.userData.role+' mesh ranges')
+  if(!geometry.morphAttributes.position){
+    const retracted=pos.clone()
+    for(const [start,end] of ranges){
+      for(let i=start;i<end;i++)retracted.setY(i,pos.getY(i)-stroke)
+    }
+    geometry.morphAttributes.position=[retracted]
+    geometry.boundingBox=geometry.boundingSphere=null
+  }
+  mesh.updateMorphTargets()
+  return amount=>{mesh.morphTargetInfluences[0]=amount}
 }
 
 // Absolute transforms keep pause, seek and mode changes reversible.
@@ -67,6 +101,18 @@ export function bindMotion(layers){
     for(const m of group.children){
       const role=m.userData.role
       if(!role)continue
+      if(stage===1&&role==='lift'){
+        // I184–186, I190–192, I196–198, I202–204
+        const retract=retractable(m,.015,[[2672,3316],[6002,6653],[9310,9960],[12609,13263]])
+        commands.push((p,s)=>retract(1-s.lift))
+        continue
+      }
+      if(stage===1&&role==='gate'){
+        // I180 and I182
+        const retract=retractable(m,.030,[[2194,2450],[4625,4881]])
+        commands.push((p,s)=>retract(s.releaseStops))
+        continue
+      }
       // The three separate rotary arms in the assembly share a pivot
       // with their actuator. Keep the pivot fixed during the clamping turn.
       const swing=stage===2&&role.startsWith('swing')
@@ -88,12 +134,12 @@ export function bindMotion(layers){
         if(role==='bottomProbe')m.position.y=.14*pulse(p,1.49,1.52,1.59,1.62)
         if(role==='lengthProbe')m.position.y=-.10*(1-pulse(p,1.37,1.42,1.65,1.71))
         if(role==='scan')m.position.x=2.26*s.scan
-        if(role==='lift')m.position.y=.035*s.lift
         if(role==='clamp')m.position.y=.099*s.grip
-        if(role==='gate')m.position.y=-.06*(stage===1?pulse(u,.32,.37,.97,1):pulse(u,.16,.21,1,1.12))
+        if(role==='gate')m.position.y=-.06*pulse(u,.16,.21,1,1.12)
         if(role.startsWith('center')){
-          const stroke=stage===1?.054:.014
-          m.position.z=(role.endsWith('+')?-1:1)*stroke*(stage===1?pulse(u,.25,.29,.32,.37):pulse(u,.04,.10,.16,.21))
+          // 576.9 mm inner contact face to the 499 mm frame half-width.
+          const travel=stage===1?.0779*s.align:.014*pulse(u,.04,.10,.16,.21)
+          m.position.z=(role.endsWith('+')?-1:1)*travel
         }
         if(swing||/^(blade|slide|housing)/.test(role)){
           const i=swing?(n===0?0:2):n,short=i<2,sign=i%2?1:-1

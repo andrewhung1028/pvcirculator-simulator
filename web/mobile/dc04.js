@@ -7,6 +7,19 @@ import {processColor,extrusionMaterial} from '../processStyle.js'
 import {brushed,coat,powderCoat} from '../finish.js'
 import {textileKit} from './textiles.js'
 
+// DC10 R5 G4 packs S02 instruments into one indexed batch. Keep the LK/CL
+// assembly rigid. Reference the two jaw pads, not the actuator bodies.
+function positionOptics(p,idx,ids){
+  const first=12239,after=20750,calibrationStart=19699,calibrationEnd=20641
+  if(p.length!==24746*3||idx.length!==65112||ids[12]!==422||ids[20]!==430||
+     ids[21]!==431||ids[22]!==432||ids[23]!==474)throw Error('Check DC10 S02 optical fixture ranges')
+  const shift=(-8.8605-7.8605)/2-(-9.725078)
+  for(let i=first;i<after;i++)p[3*i]+=shift
+  // I430 bracket and I431 reference plate occupy the panel envelope.
+  // Keep their source vertices for calibration, out of the running assembly.
+  return idx.filter(i=>i<calibrationStart||i>=calibrationEnd)
+}
+
 // One mesh per motion group and finish. Vertices stay in assembly coordinates,
 // including the offsets between the two containers. The second mill is instanced.
 export function unpack(buffer){
@@ -38,7 +51,8 @@ export function unpack(buffer){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(p,3))
     g.setAttribute('normal',new T.BufferAttribute(normals,3,true))
-    g.setIndex(new T.BufferAttribute(idx,1))
+    const faces=layer==='Intake'&&ids?.includes(422)?positionOptics(p,idx,ids):idx
+    g.setIndex(new T.BufferAttribute(faces,1))
     const group=layers[layer]??=new T.Group()
     group.name=layer
     const mesh=new T.Mesh(g,null)

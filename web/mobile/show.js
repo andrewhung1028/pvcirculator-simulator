@@ -1,4 +1,4 @@
-import {bindMotion,poseAt} from './motion.js'
+import {bindMotion,poseAt,measuringBeltTravel} from './motion.js'
 import {platform,exchange,infeedAt} from './platform.js'
 import {frameHeight,index,lastSheet,beamOrigin,frameFront,dropStroke,beltTop} from './infeed-position.js'
 import {modelData} from './assets.js'
@@ -63,6 +63,7 @@ export async function init(onOrbit,onSelect,onMaterial){
  presentation.add(model.shell)
  animate=bindMotion(model.layers)
  presentation.add(outside,sheet,rails,beam,model.support,model.bridge)
+ model.layers.Intake.add(beltMarks)
  outside.add(model.layers.lift0,model.layers.lift1,model.layers.scale)
  film=deployment(W,cad,model)
  feedLift=platform(model.layers.lift0,xs[0],true)
@@ -160,7 +161,7 @@ function mark(text,x,y,z,i){
 }
 let pick
 export function display(next,onSelect){
- mode=next;pick=onSelect;heightRay.visible=inspection.visible=frameRay.visible=gapRay.visible=sheet.visible=rails.visible=beam.visible=false
+ mode=next;pick=onSelect;beltMarks.visible=heightRay.visible=inspection.visible=frameRay.visible=gapRay.visible=sheet.visible=rails.visible=beam.visible=false
  const process=mode==='process'
  key.position.set(...(process?[-15,18,8]:[-15,24,7]))
  key.intensity=process?1.37:1.58
@@ -402,6 +403,25 @@ for(let i=0;i<4;i++){
  box(end,steel,side*.006,0,0,.012,frameHeight,.998)
  box(end,steel,-side*.0115,frameHeight/2-.00075,0,.023,.0015,.998)
 }
+// Two DC10 belt top runs, X -9810.5…-7370.5 mm. Keep the tread
+// markings on the exposed margins so they remain visible under a panel.
+const beltMarks=new T.InstancedMesh(new T.PlaneGeometry(.011,.048).rotateX(-Math.PI/2),
+ new T.MeshBasicMaterial({color:0x91c7e9}),32)
+beltMarks.frustumCulled=false
+beltMarks.raycast=()=>{}
+const markMatrix=new T.Matrix4()
+function showBelt(p){
+ beltMarks.visible=mode==='process'
+ if(!beltMarks.visible)return
+ const pitch=2.44/16,phase=measuringBeltTravel(p)%pitch
+ for(let i=0;i<16;i++){
+   const x=-9.8105+pitch*i+phase
+   const width=Math.min(.011,2*Math.min(x+9.8105,-7.3705-x))
+   for(let j=0;j<2;j++)beltMarks.setMatrixAt(2*i+j,markMatrix.makeScale(Math.max(.001,width/.011),1,1)
+     .setPosition(x,beltTop+.0004,j?.533:-.533))
+ }
+ beltMarks.instanceMatrix.needsUpdate=true
+}
 const beam=box(presentation,0x00d393,0,0,0,.008,.423,.97)
 beam.material=new T.MeshBasicMaterial({color:0x00b592,transparent:true,opacity:.34,depthWrite:false})
 beam.castShadow=beam.receiveShadow=false
@@ -430,6 +450,7 @@ function trim(part,cut){
 export function processAt(progress){
  const s=poseAt(progress)
  animate(progress,s)
+ showBelt(progress)
  if(mode==='process')assembly.flow(progress)
  const i=Math.min(6,Math.floor(progress))
  rails.visible=mode!=='deploy'&&station!==7
@@ -444,12 +465,13 @@ export function processAt(progress){
  heightRay.scale.y=1.4872-end
  inspection.visible=optical&&Math.abs(s.x-1.453)<.8085
  const framed=1-ease(2.58,2.63,progress)
- const frameY=bed+.005+.013*framed+.035*s.lift+.086*s.grip
- // Back sheet is 6.55 mm above the frame base while under I045.
- const seated=1-ease(1.16,1.25,progress)
- const thickness=.00655/.014
+ const frameY=bed+.005+.013*framed+s.panelRise+.086*s.grip
+ // Keep the laminate rigid on the jig. Underside +1.95 mm, top +6.55 mm.
+ // Blend to the existing deframe drawing only during the transfer to S03.
+ const seated=1-ease(1.82,1.97,progress)
+ const thickness=.00460/.014
  sheet.scale.y=mix(1,thickness,seated)
- sheet.position.set(s.x+delivery.offset,frameY-(.018-.0045*thickness)*seated,progress>=6?pallet.z:delivery.z)
+ sheet.position.set(s.x+delivery.offset,frameY-(.018-.00195-.0045*thickness)*seated,progress>=6?pallet.z:delivery.z)
  film.trial(s.down,s.push)
  const sampling=mode==='process'&&station!==7&&progress>=.22&&progress<=.30
  frameRay.visible=optical&&((progress>=.20&&progress<=.30)||(!lastSheet&&progress>=index.stopAt&&progress<2.14))

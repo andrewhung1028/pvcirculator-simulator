@@ -9,7 +9,7 @@ const premium=timing('Premium',referenceLength,'2.2')
 const [,,,,first,second]=premium.windows
 const feed=[[0,0],[.025,50],[.05,110],[.06,460],[.065,560],[.068,605],
   [.074,815],[.08,1025],[.11,1150],[.20,1280],[.22,1333],[.30,1414],[contactAt,1462],[.50,1536],[.84,1743],[.85,1761],[.91,1790],[.96,1823],[.99,1843],[1,1849]]
-const measure=[[0,0],[.07,86],[.16,186],[.25,291],[.37,520],[.74,1345],[.82,1385],[1,1789]]
+const measure=[[0,0],[.07,86],[.16,186],[.25,291],[.31,406],[.37,520],[.74,1345],[.82,1385],[1,1789]]
 const frame=[[0,0],[.21,308],[.31,545],[.5625,975],[.75,1280],[1,1883]]
 const out=[[0,0],[.2,313],[.47,640],[.61,930],[.91,1730],[1,2030]]
 export const windows=[feed,measure,frame,first,second,[[0,0],[1,600]],out]
@@ -62,8 +62,9 @@ export function cycleState(p,last=lastSheet){
     if(!active.includes(station))active.push(station)
     parallel.push(event)
   }
-  if(p>=.22&&p<1)also(1,p<.28?'S02-01 · Stops ready':p<.50?'S02-02 · Belt ready':
-    p<.84?'S02-02 · Check I323-IN and travel':'S02-02 · Sheet taken')
+  if(p>=.20&&p<1)also(1,p<.22?'S02-01 · Confirm both stops extended':
+    p<.28?'S02-01 · S02_Accept':p<.30?'S02-02 · Start measuring belt':
+    p<.50?'S02-02 · Belt running':p<.84?'S02-02 · Check I323-IN and travel':'S02-02 · S02_Taken · Belt running')
   if(last&&p>=.96&&p<.99)step.check='Last-sheet height · stable I052 background · transfer and home confirmed'
   if(last&&p>=.99&&p<1){
     step.title='Lower the empty pallet'
