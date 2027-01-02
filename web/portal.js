@@ -1,5 +1,6 @@
 import './locale.js'
 import {sections,titles} from './workspace-data.js'
+import {journey,journeyList} from './order-journey.js'
 import {teamPanel,bindTeam} from './customer-access.js'
 import {signInPanel,bindSignIn,changed,watchAccount,rememberBox,until} from './signin.js'
 import {activate,issuePanel} from './activate.js'
@@ -129,7 +130,11 @@ function devicePanel(device){
   else toggle.onchange=update
 }
 function customer(order){
-  return '<div class="grid">'+Object.entries(titles).map(([kind,title])=>{
+  const path=journey(order)
+  return '<section class="panel journey"><div class="bar"><h2>Order journey</h2><strong>'+esc(path.title)+'</strong></div>'+
+    '<p class="muted">'+(path.post?'Handover is complete for this equipment.':'Only published updates move the current stage.')+'</p>'+
+    journeyList(order)+'</section>'+
+    '<div class="grid">'+Object.entries(titles).map(([kind,title])=>{
     const item=order.updates.find(x=>x.kind===kind)
     const meter=item&&['CS01','CS02','CS05'].includes(kind)?
       '<progress aria-label="'+title+'" max="100" value="'+parseFloat(item.display)+'"></progress>':''

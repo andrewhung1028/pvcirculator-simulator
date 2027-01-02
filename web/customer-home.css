@@ -26,6 +26,17 @@
 .ch-summary p b{margin-left:auto;color:#17202b;font-weight:750}
 .ch-milestone svg,.ch-accepted{color:#116e48}
 .ch-accepted{font-weight:800;margin:16px 0}
+.ch-stage{margin:12px 0 4px;font-size:clamp(16px,4.2cqw,22px);font-weight:780;letter-spacing:-.02em;color:#17202b}
+.ch-wait{margin:4px 0 10px;color:#435467;font-size:clamp(12px,2.9cqw,15px)}
+.ch-journey{list-style:none;margin:10px 0 12px;padding:0;display:grid;gap:6px}
+.ch-journey li{display:flex;align-items:center;gap:9px;font-size:clamp(12px,2.8cqw,15px);color:#5a6b7a}
+.ch-journey li:before{content:'';width:9px;height:9px;border-radius:50%;background:#c5d0d8;flex:none}
+.ch-journey li.done{color:#116e48;font-weight:650}
+.ch-journey li.done:before{background:#168458}
+.ch-journey li.current{color:#17202b;font-weight:780}
+.ch-journey li.current:before{background:#ffdb17;box-shadow:0 0 0 3px #fff4c3}
+.ch-next{margin:0 0 12px;padding-left:1.15em}
+.ch-next li{margin:0 0 7px}
 #task-pane button.ch-main,.customer-tool .ch-action{display:flex;align-items:center;justify-content:space-between;width:100%;border-radius:8px;margin-top:15px;text-align:left;white-space:normal;padding:11px 14px;min-height:45px;font-weight:750;font-size:clamp(14px,3.15cqw,17px)}
 #task-pane button.ch-main{background:#ffdb17;border:1px solid #e6c400;color:#12181e}
 #task-pane button.ch-main:hover{background:#ffce00}

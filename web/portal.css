@@ -25,6 +25,13 @@ button:hover,.button:hover{background:#edf0f3}
 .panel,article,details{background:white;border:1px solid var(--line);border-radius:12px;padding:22px;min-width:0;overflow-wrap:anywhere}
 .panel,details{margin-bottom:18px}.panel>*+*,article>*+*,details>*+*{margin-top:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:16px;margin:18px 0}
+.journey .ch-journey{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.journey .ch-journey li{display:flex;align-items:center;gap:10px;color:#5a6b7a}
+.journey .ch-journey li:before{content:'';width:10px;height:10px;border-radius:50%;background:#c5d0d8;flex:none}
+.journey .ch-journey li.done{color:#116e48;font-weight:650}
+.journey .ch-journey li.done:before{background:#168458}
+.journey .ch-journey li.current{color:#17202b;font-weight:780}
+.journey .ch-journey li.current:before{background:#ffdb17;box-shadow:0 0 0 3px #fff4c3}
 small,.muted,time,label,th{font-size:13px;color:var(--muted)}
 strong{font-weight:800}
 .value{font-size:24px;letter-spacing:-.025em;font-weight:750}
