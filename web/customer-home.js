@@ -1,20 +1,23 @@
 import {overviewPages} from './overview.js'
 import {icon,esc} from './ui.js'
 import {titles} from './workspace-data.js'
+import {journey,journeyList,nextActions} from './order-journey.js'
 const value=(o,k)=>o?.updates?.find(v=>v.kind===k)?.display
 const action=(key,title,main=false)=>'<button class="ch-action '+(main?'primary':'')+'" data-jump="'+key+'">'+title+icon('right',16)+'</button>'
 const pair=(k,v)=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v||'No update yet')+'</dd></div>'
 function info(o){
-  const overall=value(o,'CS01'),raw=overall||value(o,'CS02'),post=o?.phase==='post'
+  const path=journey(o)
+  const overall=value(o,'CS01'),raw=overall||value(o,'CS02'),post=path.post
   const percent=raw?Math.min(100,Math.max(0,parseFloat(raw))):null
   const date=value(o,'CS04')?.match(/(\d{4}-\d\d-\d\d)/)?.[0]
   const eta=date?new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'short',day:'numeric'}):''
-  const milestone=value(o,'CS03')
-  const meter=post?'<div class="ch-accepted">'+icon('check',18)+'Handover complete</div>':
-    (raw&&Number.isFinite(percent)?'<div class="ch-meter"><span>'+(overall?'Order progress':'Manufacturing progress')+'</span><strong>'+percent+'%</strong></div><progress aria-label="'+(overall?'Order progress':'Manufacturing progress')+'"  max="100" value="'+percent+'"></progress>':'<strong>Awaiting a progress update</strong>')+
+  const milestone=path.milestone
+  const meter=post?'<div class="ch-accepted">'+icon('check',18)+'Handover complete</div>'+journeyList(o):
+    (raw&&Number.isFinite(percent)?'<div class="ch-meter"><span>'+(overall?'Order progress':'Manufacturing progress')+'</span><strong>'+percent+'%</strong></div><progress aria-label="'+(overall?'Order progress':'Manufacturing progress')+'"  max="100" value="'+percent+'"></progress>':'<p class="ch-wait">Verified updates appear after they are published.</p>')+
+    journeyList(o)+
     (milestone?'<p class="ch-milestone">'+icon('check',15)+esc(milestone)+'</p>':'')+
     (eta?'<p>'+icon('calendar',15)+(value(o,'CS04').startsWith('Committed')?'Confirmed delivery':'Estimated delivery')+'<b>'+esc(eta)+'</b></p>':'')
-  return {meter,post,eta}
+  return {meter,post,eta,path}
 }
 export function home({order:o},items,picker,select){
   if(!o?.access)return overviewPages(items,{picker,invitation:!!o?.invitation})
@@ -29,7 +32,7 @@ export function home({order:o},items,picker,select){
 }
 export function customerPanel(id,{order:o,orders},items){
   const can=k=>items.some(i=>i.id===k)
-  const {post,eta}=info(o)
+  const {post,eta,path}=info(o)
   const context=o?'<p class="ch-context">'+esc(o.site)+' &nbsp;·&nbsp; '+esc(o.equipment)+'</p>':''
   const goHome='<button class="ch-action" data-home>'+icon('left',16)+'Back to My Overview</button>'
   const manual=can('documents')?action('documents','View manuals &amp; handover'):''
@@ -38,6 +41,7 @@ export function customerPanel(id,{order:o,orders},items){
     const route=post&&can('documents')?action('documents','View handover &amp; manuals',true):can('orders')?action('orders',o?.invitation?'Review invitation':post?'View order details':'Track my order',true):goHome
     return '<div class="ch-guide"><h3>Using your workspace</h3>'+
       (o?.access?'<ol class="ch-steps"><li><strong>Check the equipment</strong><p>'+esc(o.site)+' · '+esc(o.equipment)+(orders.length>1?'. Use Switch in My Overview to choose another line.':'.')+'</p></li>'+
+      '<li><strong>Follow the order journey</strong><p>My Overview shows Order confirmed, Manufacturing, Delivery, Installation &amp; SAT, and Handover. Only published updates move the current stage.</p></li>'+
       '<li><strong>Choose an action</strong><p>In My Overview, select Orders for progress, My Tasks for assigned work or Updates for recent activity.</p></li>'+
       '<li><strong>Keep your place</strong><p>Switch tabs to continue where you left off. Use the minus button to minimize the panel.</p></li></ol>'+route:
       '<p>Accept your equipment invitation to see your order. If there is no invitation, ask your organization administrator to check your work email and equipment access.</p>'+route)+
@@ -51,10 +55,14 @@ export function customerPanel(id,{order:o,orders},items){
   if(id==='tasks'&&o?.access&&!items.find(i=>i.id==='tasks').pending)return context+'<div class="ch-done">'+icon('check',25)+'<h3>No action needed</h3><p>You have no open tasks for this equipment.</p></div>'+
     (o?.access?'<h3>What would you like to do?</h3>'+action('orders',post?'Review my order':'Check order progress',true):'')+action('guide','How to use this workspace')
   if(!o?.access)return ''
-  if(id==='orders')return context+'<h3 class="ch-number">'+esc(o.order_ref)+'</h3><p>'+(post?'After handover':'Before handover')+'</p><h3>Latest updates</h3><dl class="ch-data">'+
+  if(id==='orders')return context+'<h3 class="ch-number">'+esc(o.order_ref)+'</h3><p>'+(post?'After handover':'Before handover')+'</p>'+
+    '<p class="ch-stage">'+esc(path.title)+'</p>'+journeyList(o)+
+    '<h3>Latest updates</h3><dl class="ch-data">'+
     ['CS01','CS02','CS03','CS04','CS05','CS06'].filter(k=>value(o,k)).map(k=>k==='CS04'&&eta?pair(value(o,k).startsWith('Committed')?'Confirmed delivery':'Estimated delivery',eta):pair(titles[k],value(o,k))).join('')+'</dl>'+
     (!o.updates?.length?'<p>Your project manager has not published an update for this order yet.</p>':'')+
-    '<h3>Next steps</h3>'+action('tasks','Check my tasks')+action('guide','How to use this workspace')
+    '<h3>Next steps</h3><ul class="ch-next">'+nextActions(o,can).map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>'+
+    action('tasks','Check my tasks')+(can('documents')?action('documents',post?'View handover &amp; manuals':'View manuals &amp; handover'):'')+
+    (can('organization')?action('organization','Members &amp; access'):'')+action('guide','How to use this workspace')
   if(id==='documents'&&can('documents')&&o.access.rights.includes(30))return context+'<div data-library>Checking document access…</div><h3>Issued equipment manuals</h3>'+['Operation manual','Maintenance & repair manual'].map(t=>'<div class="ch-file">'+icon('folder',19)+'<strong>'+esc(t)+'</strong><small>Not released</small></div>').join('')+
     '<p>Final procedures are not yet available for this equipment. Contact your project manager if you need a copy.</p>'+
     '<h3>Site acceptance &amp; handover</h3><dl class="ch-data">'+pair('Stage',post?'After handover':'Before handover')+
