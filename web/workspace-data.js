@@ -9,7 +9,7 @@ const adminGuide=[
   'Check customer permissions before handover and again after SAT and signed acceptance.',
   'Review emergency access separately and document the decision.'
 ]
-export function sections({staff,platform,account,order:o,detail:d}){
+export function sections({staff,platform,order:o,detail:d}){
   const admin=staff&&platform?.role==='M01'
   const list=[]
   const add=(id,title,icon,caption,lines=[],guide=[])=>list.push({id,title,icon,caption,lines,guide})
@@ -32,8 +32,6 @@ export function sections({staff,platform,account,order:o,detail:d}){
     add('guide','Help & Guide','help','Using the staff workspace')
     if(o?.permissions?.includes(30)||admin&&(!platform.actions||platform.actions.includes(34)))
       add('documents','Manuals & Handover','folder','Review customer materials')
-    if(admin||platform?.delegate)add('staff','Staff & Roles','users','Microsoft identities and role assignments',
-      [platform.email,admin?'M01 includes MS08 staff administration.':'MS08 is limited to the delegated department.'],[adminGuide[0],adminGuide[4]])
     add('customers','Customers & Sites','building','Organizations, sites and ownership',
       o?[o.organization,o.site,o.audience]:['No customers assigned.'],admin?[adminGuide[1]]:[])
     add('orders','Orders & Equipment','box','Order scope and equipment IDs',o?assigned:['No orders assigned.'])
@@ -47,8 +45,6 @@ export function sections({staff,platform,account,order:o,detail:d}){
       add('reviews','Reviews & Releases','review','Pending actions and publication',queue.length?queue:['No release actions pending.'])
       if(can(40))add('history','Change History','history','Order changes and review decisions',activity.length?activity:['No changes to show.'])
     }
-    add('account','My Account','account','Microsoft sign-in and current access',
-      [platform?.email,admin?'M01 · Manufacturer Administrator':platform?.role||'Microsoft staff',o?.roles?.join(' · '),admin?'MS08 staff administration is included. Customer content requires an assignment.':null].filter(Boolean))
   }else{
     const permitted=i=>access?.rights.some(r=>Math.floor(r/5)===i)
     if(access)add('equipment','Equipment','box','Assigned equipment and site',[...assigned,phase])
@@ -59,7 +55,6 @@ export function sections({staff,platform,account,order:o,detail:d}){
     }
     if(o?.management)add('organization','Organization','building','Sites, members and permissions',assigned)
     add('guide','Help & Guide','help','How to use this workspace')
-    add('account','My Account','account','Passkey and current access',['Customer ID · '+account,access?.roles.join(' · '),!o?'No equipment assigned.':null].filter(Boolean))
   }
   return list
 }

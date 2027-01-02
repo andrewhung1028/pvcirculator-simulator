@@ -24,7 +24,7 @@ import {guided} from './guided.js'
 
 const {version,plan}=modelFor()
 const state={...clockState(),recipeSize:palletSize,lengthMm:referenceLength,time:0,run:false,loop:true,autoResume:false,shell:true,version,plan,plus:false,focus:-1,speed:16,count:0,stepping:false,exchange:-1,progress:0,delivery:false,resumeRequired:false,glassSheets:0,glassReady:false,baseCount:0,batch:0,pallet:0,tail:[],...emptyCart(),bins:emptyBins(),recovered:emptyBins(),pending:emptyBins(),draining:false,mass:19}
-let scene,plc,inspection,dirty=true,viewMode='operator'
+let scene,plc,desk,inspection,dirty=true,viewMode='operator'
 const num=i=>String(i+1).padStart(2,'0')
 const clock=t=>t>=3600?runTime(t):Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 const profile=()=>timing(state.plan,state.lengthMm,state.version)
@@ -162,7 +162,7 @@ function openMaterial(index){
   if(!item||state.delivery||state.exchange>=0||dialog.open||document.body.classList.contains('following'))return
   const keyboard=document.activeElement?.matches('button:focus-visible')
   if(!returnView){
-    const side=innerWidth<1024?(!$('quick-estimate').hidden?'quick':suspendSide()):null
+    const side=innerWidth<1024&&!desk?.active?(!$('quick-estimate').hidden?'quick':suspendSide()):null
     if(side==='quick')setQuick(false)
     returnView={focus:state.focus,mode:viewMode,shell:state.shell,cam:{...scene?.cam},side,scroll:$('card').scrollTop}
   }
@@ -357,19 +357,19 @@ all('[data-view]').forEach(b=>{
   b.setAttribute('aria-label',b.textContent)
   b.onclick=()=>overview(b.dataset.view)
 })
-function help(){
-  show('Explore PV Circulator',`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
+function help(target){
+  target.innerHTML=`<div class="stack"><p>Choose a yellow marker or a station name to move closer. Drag to orbit, scroll or pinch to zoom. Use Shift and drag to pan.</p>
   <p>Choose <strong>Process</strong> to see inside or <strong>Rendered</strong> to see the enclosed line. Double-click or double-tap a part in Process to inspect it. Drag to orbit the part. Enlarge a station clip to slow it down or inspect a single frame.</p>
   <p><strong>Start line</strong> runs the batch with automatic feed. The simulation uses up to ${palletSize} panels per pallet for all models. Turn off continuous feed before starting to preview one panel on the timeline.</p>
   <p>Select a collection bag, frame cart or outfeed platform to see the recovered material. You can also choose a material below the station’s output. Select the station number to return to its introduction.</p>
   <p>AGVs deliver each infeed pallet and exchange full frame carts and glass pallets automatically. Enable <strong>Auto Resume</strong> in PLC Monitor to simulate changeovers and continue the batch automatically. Otherwise press <strong>Resume</strong> after service. For a full bag, choose <strong>Recovery → Change</strong>.</p>
-  <p>Open <strong>PLC Monitor</strong> to the right of Quick Estimate. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one. Double-click the divider to restore the default width.</p>
+  <p>Open <strong>PLC Monitor</strong> to the right of Quick Estimate. Start checks the line and opens feed settings. Use manual feed for one panel at a time or automatic feed for a batch. Hold Stop for one second to stop feeding and finish the panels already in the line. Reset clears the run immediately. Select a station to inspect it. Step runs the rest of that station and pauses at the next one.</p>
   <p>The PLC Monitor runs in this browser. Timing and movement illustrate the process and do not control a machine.</p>
   <p>For a floor plan, choose <strong>Measure</strong>. To see real equipment in California in late February, choose <strong>Book a tour</strong>.</p>
   <p class="note">We count showroom activity and campaign sources for this tab and associate them with requests you submit. No third-party analytics.</p>
   <label class="row"><input type="checkbox" id="metrics" ${enabled()?'checked':''} ${privacySignal||sessionStorage.getItem('desk')?'disabled':''}>Share showroom activity</label>
   <button id="join-guided">${icon("users",16)} Guided tour</button>
-  <button id="again">Reset demonstration</button></div>`)
+  <button id="again">Reset demonstration</button></div>`
   $('metrics').onchange=e=>{
     if(e.target.checked){sessionStorage.removeItem('no-metrics');track('showroom',state)}
     else {sessionStorage.setItem('no-metrics','1');resetCampaign()}
@@ -379,7 +379,7 @@ function help(){
 }
 // Measure and the PLC share the side column. Booking and Quick Estimate can
 // temporarily take it over without discarding measurements or form fields.
-bindDivider('hmi',256)
+
 bindDivider('measure',320)
 const measureToggle=document.querySelector('#pages [data-page=measure]')
 // Room dimensions stay local to Measure, outside shared tour and PLC state.
@@ -415,12 +415,13 @@ function setMeasure(open){
   refresh()
 }
 function closeMeasure(){
-  setMeasure(false)
+  if(!desk?.side('measure','close'))setMeasure(false)
   const trigger=measureToggle.offsetWidth?measureToggle:$('menu')
   trigger.focus({preventScroll:true})
 }
 function openMeasure(){
   if(dialog.open)dialog.close()
+  if(desk?.side('measure','toggle'))return
   if(!$('measure').hidden)return closeMeasure()
   closeQuick(false)
   if(!$('booking').hidden)setBooking(false)
@@ -448,6 +449,7 @@ function setQuick(open){
   refresh()
 }
 function closeQuick(restore=true){
+  if(restore&&desk?.side('quick-estimate','close'))return
   if($('quick-estimate').hidden)return
   quick.close()
   setQuick(false)
@@ -459,8 +461,9 @@ function closeQuick(restore=true){
 }
 function openQuick(){
   if(mobile.active)return mobile.estimate()
-  if(!$('quick-estimate').hidden)return closeQuick()
   if(dialog.open)dialog.close()
+  if(desk?.side('quick-estimate','toggle'))return
+  if(!$('quick-estimate').hidden)return closeQuick()
   previousSide=suspendSide()
   setQuick(true)
   quick.open()
@@ -475,6 +478,8 @@ function setBooking(open){
   refresh()
 }
 function openBooking(){
+  if(dialog.open)dialog.close()
+  if(desk?.side('booking','open'))return
   closeQuick()
   if(dialog.open)dialog.close()
   if($('booking').hidden){
@@ -484,6 +489,7 @@ function openBooking(){
   $('booking-title').focus({preventScroll:true})
 }
 function closeBooking(){
+  if(desk?.side('booking','close'))return
   setBooking(false)
   $('booking-body').replaceChildren()
   restoreSide(beforeBooking)
@@ -493,6 +499,7 @@ $('booking-close').onclick=closeBooking
 const mobile=mobileTour({
   ask:item=>client.question(item.station,'2.0 Mobile · '+item.title),
   enter(){
+    for(const id of ['measure','quick-estimate','booking'])if(desk?.attached(id))desk.side(id,'close')
     closeQuick(false)
     suspendSide()
     state.run=false
@@ -506,24 +513,23 @@ const tours=guided({state,getScene:()=>scene,select,overview,refresh})
 function page(name){
   if(document.body.classList.contains('following')&&!['guide','help'].includes(name)){notify('Leave the guided tour to explore independently.');return}
   if(name==='overview'&&mobile.active){dialog.close();mobile.closeSide();return mobile.overview()}
-  if(name==='overview'){dialog.close();if(!$('measure').hidden)setMeasure(false);overview()}
+  if(name==='overview'){dialog.close();if(!$('measure').hidden)closeMeasure();overview()}
   if(name==='measure')mobile.active?mobile.measure():openMeasure()
   if(name==='quick')openQuick()
   if(name==='configure'){mobile.pause();client.configure()}
   if(name==='updates')client.updates()
   if(name==='guide')tours.guide()
-  if(name==='help')$('help').click()
+  if(name==='help'||name==='support'){dialog.close();$(name==='help'?'help':'support-toggle').click()}
 }
 all('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
-$('help').onclick=help
 $('menu').onclick=()=>{
-  show('Showroom tools','<div class="stack">'+all('#pages button').map(b=>b.outerHTML).join('')+'<button data-page="quick">Quick Estimate</button><button data-page="help">How to explore</button></div>')
+  show('Showroom tools','<div class="stack">'+all('#pages button').map(b=>b.outerHTML).join('')+'<button data-page="quick">Quick Estimate</button><button data-page="help">Help &amp; manuals</button><button data-page="support">Support</button></div>')
   all('#body [data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
 }
 $('book').onclick=()=>client.visit()
 $('share').onclick=()=>client.share()
 addEventListener('keydown',e=>{
-  if(e.defaultPrevented||dialog.open||$('languages').matches(':popover-open'))return
+  if(e.defaultPrevented||dialog.open||$('languages').matches(':popover-open')||$('account-menu').matches(':popover-open'))return
   if(mobile.active&&mobile.key(e))return
   if(e.key==='Escape'&&returnView&&!e.target.closest('aside'))return closeMaterial()
   if(e.key==='Escape'&&!$('measure').hidden){closeMeasure();return}
@@ -623,6 +629,7 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 plc=consolePanel({state,refresh,play,reset,select,overview,changeFeed,beforeOpen(){
+  if(desk?.active&&['measure','quick-estimate','booking'].some(id=>desk.attached(id)))return
   closeQuick(false)
   if(!$('booking').hidden)setBooking(false)
   if(!$('measure').hidden)setMeasure(false)
@@ -671,7 +678,25 @@ bindPreferences(()=>{
   if(!mobile.active&&!$('measure').hidden)prepareMeasure()
 })
 client.init()
-accounts(state,client,{mobile,refresh,closeSide(){closeQuick(false);suspendSide()}})
+desk=accounts(state,client,{
+  mobile,refresh,help,
+  closeSide(){
+    if(mobile.active)mobile.closeSide()
+    else{closeQuick(false);if($('hmi').hidden)suspendSide()}
+  },
+  showSide(id,selected){
+    if(id==='measure')setMeasure(selected)
+    if(id==='quick-estimate'){
+      setQuick(selected)
+      if(selected)quick.open()
+    }
+    if(id==='booking')setBooking(selected)
+  },
+  releaseSide(id){
+    if(id==='quick-estimate')quick.close()
+    if(id==='booking')$('booking-body').replaceChildren()
+  }
+})
 tours.init()
 if(new URLSearchParams(location.search).get('tour')==='1')client.visit()
 for(const id of ['case-open','earnings','payback'])$(id).onclick=()=>calculator(state)

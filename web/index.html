@@ -59,12 +59,14 @@ addEventListener('error',retryEntry,true)</script>
     <button id="share" hidden title="Company access"><i data-ico="share"></i></button>
     <button id="quick-toggle" class="primary" aria-label="Quick Estimate" title="Quick Estimate" aria-controls="quick-estimate" aria-expanded="false"><i data-ico="calculator"></i><span>Quick Estimate</span></button>
     <button id="plc-toggle" class="primary" aria-controls="hmi" aria-expanded="false" title="PLC Monitor · Simulation"><i data-ico="plc"></i>PLC Monitor</button>
-    <button id="help" title="How to use the showroom" aria-label="Help"><i data-ico="help"></i></button>
+    <button id="support-toggle" title="Support" aria-label="Support" aria-controls="support-pane" aria-expanded="false"><i data-ico="support"></i><span>Support</span></button>
+    <button id="help" title="Help &amp; manuals" aria-label="Help" aria-controls="support-pane" aria-expanded="false"><i data-ico="help"></i></button>
     <button id="language" title="Language and market · English" aria-label="Language and market · English" popovertarget="languages"><i data-ico="globe"></i></button>
     <button id="account" title="Sign in" aria-label="Sign in"><i data-ico="account"></i></button>
     <button id="menu" title="Open tools" aria-label="Menu"><i data-ico="menu"></i></button>
   </div>
 </header>
+<div id="account-menu" role="group" aria-label="Signed-in account" popover="auto"></div>
 <div id="languages" popover="auto" role="group" aria-label="Language and market">
   <label>Language<select id="locale" aria-label="Language"><option value="en" lang="en">English</option></select></label>
   <strong id="market-label">Market</strong>
@@ -114,20 +116,15 @@ addEventListener('error',retryEntry,true)</script>
   <article id="card" hidden></article>
   <div id="message" role="status" hidden></div>
 </main>
-<div id="task-pane-divider" aria-label="Workspace width" role="separator" class="side-divider" aria-orientation="vertical" tabindex="0" aria-controls="task-pane" title="Drag to resize · Double-click to reset" hidden></div>
 <button id="restore-pane" title="Restore workspace" aria-label="Restore workspace" aria-controls="task-pane" hidden><i data-ico="restore"></i><span>My Overview</span></button>
 <aside id="task-pane" aria-label="My Overview" hidden>
   <div class="task-head"><section><h2 id="pane-title">My Overview</h2><p id="pane-sub"></p></section>
   <div class="task-tools"><button id="task-minimize" aria-label="Minimize workspace" title="Minimize workspace"><i data-ico="minus"></i></button>
   <button id="task-close" aria-label="Close workspace" title="Close workspace"><i data-ico="close"></i></button></div></div>
   <div id="workspace-body"><div id="workspace-list"></div></div>
-  <div id="ws-user"></div>
 </aside>
+<aside id="support-pane" aria-label="Support" hidden></aside>
 <nav id="work-tabs" aria-label="Open panels" hidden></nav>
-<aside id="staff-panel" class="work-panel" aria-label="Staff and roles" hidden>
-
-  <iframe id="people" title="Staff and roles"></iframe>
-</aside>
 <div id="hmi-divider" class="side-divider" role="separator" aria-controls="hmi" aria-label="PLC Monitor width" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="45" aria-valuenow="25" tabindex="0" hidden></div>
 <aside id="hmi" aria-label="PLC Monitor simulation" hidden>
   <div class="hmi-title">

@@ -5,6 +5,7 @@ import Gauge from 'lucide/dist/esm/icons/gauge.js'
 import Weight from 'lucide/dist/esm/icons/weight.js'
 import Chart from 'lucide/dist/esm/icons/chart-no-axes-combined.js'
 import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.js'
+import LogOut from 'lucide/dist/esm/icons/log-out.js'
 import User from 'lucide/dist/esm/icons/circle-user-round.js'
 import Calculator from 'lucide/dist/esm/icons/calculator.js'
 import Box from 'lucide/dist/esm/icons/box.js'
@@ -59,7 +60,7 @@ import Workfolder from 'lucide/dist/esm/icons/folder.js'
 import Workrestore from 'lucide/dist/esm/icons/panel-right-open.js'
 import Workdown from 'lucide/dist/esm/icons/chevron-down.js'
 import Workshield from 'lucide/dist/esm/icons/shield-check.js'
-const icons={specs:Specs,tasks:Worktasks,bell:Workbell,clock:Workclock,building:Workbuilding,key:Workkey,review:Workreview,history:Workhistory,training:Worktraining,support:Worksupport,folder:Workfolder,restore:Workrestore,down:Workdown,shield:Workshield,compare:Columns,globe:Globe,gauge:Gauge,weight:Weight,earnings:Chart,payback:CalendarClock,account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
+const icons={signout:LogOut,specs:Specs,tasks:Worktasks,bell:Workbell,clock:Workclock,building:Workbuilding,key:Workkey,review:Workreview,history:Workhistory,training:Worktraining,support:Worksupport,folder:Workfolder,restore:Workrestore,down:Workdown,shield:Workshield,compare:Columns,globe:Globe,gauge:Gauge,weight:Weight,earnings:Chart,payback:CalendarClock,account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
   full:Maximize,plus:Plus,minus:Minus,fit:Scan,orbit:Orbit,top:Square,front:PanelTop,inside:Eye,calendar:CalendarDays,
   arrow:ArrowUpRight,plc:Cpu,step:Step,play:Play,reset:RotateCcw,close:X,mouse:Mouse,pause:Pause,next:ChevronRight,
   prev:ChevronLeft,check:Check,pen:PenLine,clear:Trash2,share:Share2,lock:Lock,video:Video,outside:EyeOff,

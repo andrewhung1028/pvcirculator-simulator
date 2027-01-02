@@ -1,41 +1,24 @@
+import {supportPanel} from './support.js'
 import {staffHome,staffPanel} from './staff-home.js'
 import {readBook,saveManual,showLibrary} from './manuals.js'
 import {home,customerPanel} from './customer-home.js'
 import {contents} from './workspace-content.js'
-import matrix from '../server/staff-matrix.json' with {type:'json'}
 import {$,api,icon,esc,notify,fragment} from './ui.js'
 import {sections} from './workspace-data.js'
 
-export function workspace({mobile,refresh,closeSide,profile}){
-  const dock=$('restore-pane'),pane=$('task-pane'),divider=$('task-pane-divider'),small=$('task-minimize'),avatar=$('account')
-  let loggedIn=false,preferred=25,requested='closed'
-  function resizeTasks(percent=preferred){
-    const w=innerWidth
-    const min=Math.min(25,Math.max(22,100*244/w))
-    const two=document.body.classList.contains('ws-tool')
-    const three=two&&document.body.classList.contains('ws-plc')
-    const cap=three?(w<1191?25:29):two?36:document.body.classList.contains('ws-plc')?35:51
-    const max=Math.max(min,Math.min(cap,100*(1-500/w)))
-    preferred=Math.max(22,Math.min(51,percent))
-    const width=Math.max(min,Math.min(max,preferred))
-    $('exhibit').style.setProperty('--task-pane-width',width+'vw')
-    divider.setAttribute('aria-valuenow',Math.round(width))
-    divider.setAttribute('aria-valuemin',Math.round(min))
-    divider.setAttribute('aria-valuemax',Math.round(max))
-  }
-  divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);e.preventDefault()}
-  divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId))resizeTasks(100*(1-e.clientX/innerWidth))}
-  divider.ondblclick=()=>resizeTasks(25)
-  divider.onkeydown=e=>{
-   const n=Number(divider.getAttribute('aria-valuenow'))
-   const val=({ArrowLeft:n+2,ArrowRight:n-2,Home:25,End:51})[e.key]
-   if(val!=null){e.preventDefault();resizeTasks(val)}
-  }
-  addEventListener('resize',()=>resizeTasks())
-  resizeTasks()
+export function workspace({mobile,refresh,closeSide,profile,help,showSide,releaseSide}){
+  const dock=$('restore-pane'),pane=$('task-pane'),small=$('task-minimize'),avatar=$('account')
+  let loggedIn=false,requested='closed'
   const body=document.body,stage=$('exhibit'),hmi=$('hmi'),list=$('workspace-list')
-  const staffPane=$('staff-panel'),people=$('people'),tabs=$('work-tabs')
-  const other=['measure','quick-estimate','booking'].map($)
+  const tabs=$('work-tabs')
+  const sideTools=new Map([
+    ['measure',{title:'Measure',icon:'ruler'}],
+    ['quick-estimate',{title:'Quick Estimate',icon:'calculator'}],
+    ['booking',{title:'Book a tour',icon:'calendar'}]
+  ])
+  const other=Array.from(sideTools.keys(),$)
+  const outside=()=>other.some(el=>el.parentElement===stage&&!el.hidden)
+  const attached=id=>sideTools.has(id)&&$(id).parentElement===panels
   const zone=document.createElement('section')
   zone.id='work-zone'
   zone.hidden=true
@@ -43,13 +26,12 @@ export function workspace({mobile,refresh,closeSide,profile}){
   stage.insertBefore(zone,pane)
   zone.innerHTML='<div class="tabbar"><button aria-label="Scroll tabs left" data-scroll="-1">'+icon('prev',15)+'</button><div id="work-strip" role="tablist" aria-label="Functions"></div><button aria-label="Scroll tabs right" data-scroll="1">'+icon('next',15)+'</button><button data-hide title="Minimize tools" aria-label="Minimize tools">'+icon('minus',17)+'</button></div><div id="work-panels"></div>'
   const panels=$('work-panels'),strip=$('work-strip')
-  panels.append(staffPane)
   let data=null,items=[],scope=fragment.get('scope')||'',kind='',version='',turn=0,busy=false
-  let opened=[],current='',face='overview',draft=null,wide=false,hiddenZone=false
+  let opened=[],current='',face='overview',hiddenZone=false
   let incoming=fragment.get('section')
-  const item=id=>items.find(x=>x.id===id)
+  const item=id=>items.find(x=>x.id===id)||sideTools.get(id)
   const narrow=()=>innerWidth<950
-  const panel=id=>id==='staff'?staffPane:$('work-'+id)
+  const panel=id=>sideTools.has(id)?$(id):$('work-'+id)
   function alignTabs(){
     const active=strip.querySelector('[aria-selected=true]')?.parentElement
     if(!active||zone.hidden)return
@@ -67,39 +49,68 @@ export function workspace({mobile,refresh,closeSide,profile}){
   }
   strip.onscroll=arrows
   new ResizeObserver(()=>{arrows();alignTabs()}).observe(strip)
+  // On a full desktop, Support, Overview and PLC keep their own columns.
+  // When all three are in use a tool and Overview share the same column.
+  let supportOpen=false
+  const helpPane=$('support-pane')
+  const support=supportPanel({
+    root:helpPane,help,
+    choose(id,book){
+      if(id!=='plc'&&!item(id))return
+      open(id)
+      if(book)readBook(panel(id).querySelector('[data-library]'),book)
+    },
+    display(on){
+      if(on){
+        if(outside())closeSide()
+        if(narrow())face='support'
+      }
+      supportOpen=on
+      layout()
+    }
+  })
   function layout(){
-    const available=loggedIn&&!mobile.active&&other.every(el=>el.hidden)
-    const open=available&&requested==='open',mini=available&&requested==='mini'
-    const plc=!hmi.hidden,tool=!!current&&!hiddenZone
-    if((face==='plc'&&!plc)||(face==='work'&&!tool))face=tool?'work':'overview'
-    const compact=narrow()
-    pane.hidden=!open||compact&&face!=='overview'
-    zone.hidden=!open||!tool||compact&&face!=='work'
+    const available=!outside()
+    const open=available&&loggedIn&&requested==='open',mini=available&&loggedIn&&requested==='mini'
+    const plc=!hmi.hidden,tool=open&&!!current&&!hiddenZone,aid=available&&supportOpen
+    const compact=narrow(),shared=!compact&&plc&&tool&&aid
+    const deck=compact&&(open||aid)
+    const choices=[...(open?[['overview','My Overview']]:[]),...(tool?[['work',item(current)?.title]]:[]),
+      ...(plc&&compact?[['plc','PLC Monitor']]:[]),...(aid&&compact?[['support','Support']]:[])]
+    if(!choices.some(([name])=>name===face))face=tool?'work':choices[0]?.[0]||'overview'
+    pane.hidden=!open||((deck||shared)&&face!=='overview')
+    zone.hidden=!tool||((deck||shared)&&face!=='work')
     dock.hidden=!mini
-    divider.hidden=!open||compact
-    const showPlc=open&&plc&&(!compact||face==='plc')
-    const stretch=open&&!zone.hidden&&wide&&!compact&&!plc
-    const states={'with-tasks':open,'with-dock':mini,'ws-plc':showPlc,'ws-tool':!zone.hidden,'ws-wide':stretch,'ws-tabs':open&&compact&&(plc||tool)}
+    helpPane.hidden=!aid||(deck&&face!=='support')
+    support.visible(!helpPane.hidden)
+    const showPlc=plc&&(!deck||face==='plc')
+    const states={'with-tasks':open,'with-dock':mini,'ws-plc':showPlc,'ws-tool':!zone.hidden,
+      'ws-support':aid,'ws-shared':shared,'ws-stack':deck,'ws-tabs':shared||deck&&choices.length>1,
+      'ws-quarters':!compact&&available&&(plc||open||mini||aid)}
     for(const [key,on] of Object.entries(states))body.classList.toggle(key,!!on)
     tabs.hidden=!states['ws-tabs']
     if(!tabs.hidden){
-      const buttons=[['overview','My Overview'],...(tool?[['work',item(current)?.title]]:[]),...(plc?[['plc','PLC Monitor']]:[])]
-      const html=buttons.map(([id,name])=>'<button data-face="'+id+'" aria-pressed="'+(face===id)+'">'+esc(name)+'</button>').join('')
+      const html=choices.map(([id,name])=>'<button data-face="'+id+'" aria-pressed="'+(face===id)+'" title="'+esc(name)+'">'+esc(name)+'</button>').join('')
       if(tabs.innerHTML!==html)tabs.innerHTML=html
     }
     if(!zone.hidden)arrows()
-    if(people.hasAttribute('src')||people.hasAttribute('srcdoc'))people.contentWindow?.postMessage({full:stretch,allowWide:!compact&&!plc},location.origin)
-    if(open&&compact)stage.dataset.face=face
+    if(deck||shared)stage.dataset.face=face
     else delete stage.dataset.face
-    const summary=[open,mini,plc,tool,stretch,compact,face].join('/')
-    if(stage.dataset.work!==summary){stage.dataset.work=summary;resizeTasks();refresh()}
+    const summary=[open,mini,plc,tool,aid,compact,face].join('/')
+    if(stage.dataset.work!==summary){stage.dataset.work=summary;refresh()}
   }
-  tabs.onclick=e=>{const target=e.target.closest('[data-face]');if(target){face=target.dataset.face;layout()}}
+  tabs.onclick=e=>{
+    const target=e.target.closest('[data-face]')
+    if(!target)return
+    face=target.dataset.face
+    layout()
+    tabs.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
+  }
   let wasOpen=!hmi.hidden,wasFace='overview'
   const observe=new MutationObserver(()=>{
     if(wasOpen!==!hmi.hidden){
       wasOpen=!hmi.hidden
-      if(wasOpen){wasFace=face;face='plc';wide=false}
+      if(wasOpen&&narrow()){wasFace=face;face='plc'}
       else if(face==='plc')face=wasFace
     }
     layout()
@@ -109,7 +120,7 @@ export function workspace({mobile,refresh,closeSide,profile}){
   addEventListener('resize',layout)
   function setTasks(next){
     requested=next
-    if(next==='open'&&other.some(el=>!el.hidden))closeSide()
+    if(next==='open'&&outside())closeSide()
     if(next==='open')face=current&&!hiddenZone?'work':'overview'
     layout()
   }
@@ -123,14 +134,10 @@ export function workspace({mobile,refresh,closeSide,profile}){
     $('manual-links').hidden=!expanded
   }
   function menu(switched){
-    const {platform,orders,order:o,staff}=data
-    const role=platform?.role||o?.roles?.[0]
-    const name=staff?(role?matrix.roles[Number(role.slice(1))-1]:'Microsoft staff'):(o?.access?.roles?.includes('OWN')?'Organization Owner':'Customer')
-    $('pane-sub').textContent=staff?'Staff workspace':'Customer workspace'
+    const {orders,order:o,staff}=data
     const label=o?[o.organization,o.site,o.order_ref,o.equipment,o.audience].join(' · '):''
     const region=o?'<strong>'+esc(o.organization)+'</strong><small>'+esc(o.equipment+' · '+o.order_ref)+'</small>':
-      '<strong>'+(platform?.role==='M01'?'Platform administration':staff?'No orders assigned':'No equipment assigned')+'</strong>'+
-      (platform?.role==='M01'?'<small>No orders assigned</small>':'')
+      '<strong>'+(staff?'No orders assigned':'No equipment assigned')+'</strong>'
     const select=orders.length>1?'<select aria-label="Order and equipment" id="workspace-scope">'+
       orders.map(x=>'<option value="'+esc(x.id)+'" '+(scope===x.id?'selected':'')+'>'+esc([x.organization,x.site,x.order_ref,x.equipment,x.audience].join(' · '))+'</option>').join('')+'</select>':''
     const picker='<div class="ws-scope" title="'+esc(label)+'">'+icon(o?'box':'shield',20)+'<div>'+region+'</div>'+
@@ -143,11 +150,12 @@ export function workspace({mobile,refresh,closeSide,profile}){
       const head=pane.querySelector('.task-tools')
       head.insertAdjacentHTML('afterbegin','<button data-area="guide" data-manual-help>'+icon('help',17)+'Help &amp; Guide</button>')
     }
-    list.innerHTML=staff?staffHome(data,items,picker):home(data,items,picker,select)
+    list.innerHTML=(staff?staffHome(data,items,picker):home(data,items,picker,select))+
+      '<button id="my-support" aria-controls="support-pane">'+icon('support',19)+'My Support'+icon('next',16)+'</button>'
+    $('my-support').onclick=()=>support.open()
     const more=list.querySelector('.ch-more')
     if(more&&moreOpen)more.open=true
     if(manualsOpen)setManualLinks(true)
-    $('ws-user').innerHTML='<button data-area="account" aria-label="My Account">'+icon('account',24)+'<span><strong>My Account</strong><small>'+esc(name)+'</small></span><b id="workspace-tag">'+esc(staff?(role?role+' · Active':'Staff'):'Customer')+'</b>'+icon('prev',14)+'</button>'
   }
   pane.addEventListener('click',e=>{
     const toggle=e.target.closest('[aria-controls="manual-links"]')
@@ -175,14 +183,20 @@ export function workspace({mobile,refresh,closeSide,profile}){
       const x=item(id)
       return '<div class="work-tab"><button role="tab" aria-selected="'+(id===current)+'" aria-controls="'+panel(id).id+'" tabindex="'+(id===current?0:-1)+'" data-switch="'+id+'">'+icon(x.icon,16)+esc(x.title)+'</button><button data-dismiss="'+id+'" aria-label="Close '+esc(x.title)+'">'+icon('close',14)+'</button></div>'
     }).join('')
-    for(const el of panels.children)el.hidden=el!==panel(current)
+    for(const el of panels.children){
+      const selected=el===panel(current)
+      if(sideTools.has(el.id)){
+        if(selected===el.hidden)showSide(el.id,selected)
+      }else el.hidden=!selected
+    }
     layout()
     arrows()
     alignTabs()
   }
   function fill(id){
-    if(id==='staff'){
-      if(!people.hasAttribute('src'))people.src='/staff.html'
+    if(sideTools.has(id)){
+      const el=$(id)
+      if(!attached(id))panels.append(el)
       return
     }
     const x=item(id)
@@ -206,7 +220,6 @@ export function workspace({mobile,refresh,closeSide,profile}){
     }
     el.querySelector('.work-body').scrollTop=scroll
     el.querySelectorAll('details').forEach((d,i)=>{if(i<expanded.length)d.open=expanded[i]})
-    if(id==='account')profile(el.querySelector('[data-profile]'),data.user,data.staff)
     if(id==='organization'){
       const place=el.querySelector('[data-directory]')
       place.textContent='Checking members…'
@@ -216,11 +229,10 @@ export function workspace({mobile,refresh,closeSide,profile}){
     }
   }
   function open(id){
-    if(id==='plc'){if(hmi.hidden)$('plc-toggle').click();face='plc';layout();return}
+    if(id==='plc'){if(hmi.hidden)$('plc-toggle').click();if(narrow())face='plc';layout();return}
     if(!data||!item(id))return
     if(!opened.includes(id)){opened.push(id);fill(id)}
-    else if(id==='organization'||id==='account'||(id==='documents'&&!panel(id).querySelector('[data-book]')))fill(id)
-    if(current!==id)wide=false
+    else if(id==='organization'||(id==='documents'&&!panel(id).querySelector('[data-book]')))fill(id)
 
     current=id
     hiddenZone=false
@@ -231,15 +243,15 @@ export function workspace({mobile,refresh,closeSide,profile}){
     const i=opened.indexOf(id)
     if(i<0)return
     opened.splice(i,1)
-    if(id==='staff'){people.removeAttribute('src');people.removeAttribute('srcdoc');draft=null}
+    if(attached(id))detach(id,true)
     else panel(id)?.remove()
-    if(current===id){wide=false;current=opened[i]||opened[i-1]||'';face=current?'work':'overview'}
+    if(current===id){current=opened[i]||opened[i-1]||'';face=current?'work':'overview'}
     if(!item(id))return
     paint()
     const next=current?strip.querySelector('[aria-selected=true]'):pane.querySelector('[data-area="'+id+'"]')
     next?.focus({preventScroll:true})
   }
-  function minimize(){hiddenZone=true;wide=false;face='overview';paint()}
+  function minimize(){hiddenZone=true;face='overview';paint()}
   pane.onclick=e=>{const b=e.target.closest('[data-area]');if(b)open(b.dataset.area)}
   zone.onclick=e=>{
     const b=e.target.closest('button')
@@ -270,31 +282,32 @@ export function workspace({mobile,refresh,closeSide,profile}){
     if(current&&!hiddenZone)minimize()
     else small.click()
   })
-  addEventListener('message',e=>{
-    if(e.origin!==location.origin||e.source!==people.contentWindow||!data||!opened.includes('staff'))return
-    if(e.data==='ready'){
-      if(draft)people.contentWindow.postMessage({draft},location.origin)
-      draft=null;layout()
-    }else if(current==='staff'){
-      if(e.data==='overview'||e.data==='minimize')minimize()
-      if(e.data==='expand'||e.data==='shrink'){
-        wide=e.data==='expand'
-        if(wide&&!hmi.hidden)wide=false
-        layout()
-      }
-    }
-  })
+  // Keep the original controls and their event handlers, including unsent form fields.
+  function detach(id,remove){
+    if(!attached(id))return
+    if(!$(id).hidden)showSide(id,false)
+    if(remove)releaseSide(id)
+    stage.append($(id))
+  }
+  function side(id,action){
+    if(!loggedIn||mobile.active||!sideTools.has(id))return false
+    const exists=opened.includes(id)
+    if(action==='close'&&!exists)return false
+    if(action==='close'||action==='toggle'&&current===id&&!zone.hidden)drop(id)
+    else open(id)
+    return true
+  }
   function clear(reset=true){
-    if(!reset&&opened.includes('staff'))draft=people.contentWindow?.staffDraft?.()||draft
-    if(reset){draft=null;current=scope=kind='';opened=[];wide=hiddenZone=false;requested='closed'}
+    for(const id of sideTools.keys())detach(id,reset)
+    if(reset){current=scope=kind='';opened=[];hiddenZone=false;requested='closed'}
     ++turn
+    if(loggedIn||reset)support.clear(reset)
     busy=loggedIn=false
     data=null;items=[];version=''
-    for(const el of [list,$('ws-user'),tabs,strip])el.replaceChildren()
+    for(const el of [list,tabs,strip])el.replaceChildren()
     pane.querySelector('[data-manual-help]')?.remove()
     pane.classList.remove('customer-home')
-    people.removeAttribute('src');people.removeAttribute('srcdoc')
-    panels.replaceChildren(staffPane)
+    panels.replaceChildren()
     $('pane-sub').textContent=''
     layout()
   }
@@ -314,18 +327,20 @@ export function workspace({mobile,refresh,closeSide,profile}){
       if(!kind)requested='open'
       kind=staff?'staff':'customer'
       if(key!==version){
-        const switched=scope!==order?.id
+        const switched=scope!==(order?.id||'')
         scope=order?.id||''
         data=next;version=key;items=sections(next)
         for(const old of [...opened])if(!item(old))drop(old)
         menu(switched)
+        profile(data)
+        support.update(data,items,switched)
         if(switched){
           $('workspace-body').scrollTop=0
           for(const el of panels.querySelectorAll('.work-body'))el.scrollTop=0
         }
         for(const id of opened)fill(id)
         paint()
-        if(incoming){const target=incoming;incoming='';open(target)}
+        if(incoming){const target=incoming;incoming='';if(!sideTools.has(target))open(target)}
       }
       layout()
       return true
@@ -341,5 +356,5 @@ export function workspace({mobile,refresh,closeSide,profile}){
     list.inert=zone.inert=true
     load(data.staff,target).finally(()=>{list.inert=zone.inert=false}).catch(()=>notify('Access changed. Reopen your account.'))
   }
-  return {clear,load,open,back:minimize,get staff(){return kind==='staff'},get active(){return !!kind},get busy(){return busy}}
+  return {clear,load,open,side,attached,back(){requested='open';minimize()},get identity(){return data},get staff(){return kind==='staff'},get active(){return !!kind},get busy(){return busy}}
 }

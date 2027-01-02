@@ -19,7 +19,7 @@ function info(o){
 export function home({order:o},items,picker,select){
   const can=k=>items.some(i=>i.id===k)
   const row=(k,name,note,symbol)=>can(k)||k==='plc'?'<button class="ch-row" '+(k==='plc'?'data-quick-plc':'data-area="'+k+'"')+'>'+icon(symbol,20)+'<span>'+name+(note?'<small>'+note+'</small>':'')+'</span>'+icon('next',16)+'</button>':''
-  if(!o?.access)return picker+row('orders','Review invitation','','truck')+row('tasks','My tasks',o?.invitation?'Review your invitation':'','tasks')
+  if(!o?.access)return picker+row('orders','Review invitation','','truck')+row('tasks','My Tasks',o?.invitation?'Review your invitation':'','tasks')
   const {post,meter}=info(o)
   const pending=items.find(i=>i.id==='tasks').pending
   const pick='<div class="ch-pick"><span class="ch-kicker">Site &amp; equipment</span>'+
@@ -32,7 +32,7 @@ export function home({order:o},items,picker,select){
   const shortcuts='<section class="ch-links"><h3>Quick access</h3>'+
     (primaryManual?row('orders','Order details','Delivery and acceptance','truck'):
       can('documents')?manualLinks(row('documents','Manuals &amp; handover','Operation, maintenance and SAT','folder'),o.manualPack):'<button class="ch-row" data-manual-access>'+icon('lock',19)+'<span>Manual access<small>Find out how to get access</small></span>'+icon('next',16)+'</button>')+
-    row('tasks','My tasks',pending?'Review assigned work':'Nothing due right now','tasks')+row('alerts','Order updates','Progress and delivery dates','bell')+
+    row('tasks','My Tasks',pending?'Review assigned work':'Nothing due right now','tasks')+row('alerts','Order updates','Progress and delivery dates','bell')+
     row('plc','Try the PLC simulator','Simulation only','plc')+'</section>'
   const more='<details class="ch-more"><summary>'+icon('layers',19)+'More tools'+icon('down',16)+'</summary>'+
     row('equipment','Equipment details','','box')+row('organization','Members &amp; access','','users')+
@@ -55,8 +55,9 @@ export function customerPanel(id,{order:o,orders},items){
       '<p>Accept your equipment invitation to see your order. If there is no invitation, ask your organization administrator to check your work email and equipment access.</p>'+route)+
       '<h3>Common questions</h3>'+
       (o?.access?topic('Where are my manuals?',can('documents')?'Use the arrow beside the manuals button in My Overview for shortcuts, or open the handover tab below. Select a chapter to read or open the parts list and search by station, name or code. Amber text marks assumptions. Downloads require a separate permission. “Not released” means a file is not available yet. Contact your project manager if you need it.':'Your current role cannot view documents for this equipment. Ask your organization administrator for document access.',manual,true):'')+
-      topic('What do I need to do?', 'Select My tasks to review work assigned to you. If the list is empty, no action is needed.',action('tasks','Check my tasks'))+
+      topic('What do I need to do?', 'Select My Tasks to review work assigned to you. If the list is empty, no action is needed.',action('tasks','Check my tasks'))+
       topic('How do I use the PLC simulator?', 'Open PLC Monitor, select Start, review the simulated batch and choose automatic feed. Select Start automatic feed to begin. Use Pause to stop playback. The Guide at the bottom explains the controls. This simulator has no connection to live equipment.',action('plc','Open PLC Monitor'))+
+      topic('Where are my account settings?', 'Select the account icon at the top right to see your current role, switch accounts or sign out. Choose My Setting to open your settings in a separate browser tab.')+
       topic('How do I return to My Overview?', 'On a small screen, tap My Overview above the tabs. If you minimized the workspace, select My Overview at the edge of the screen.',goHome)+'</div>'
   }
   if(id==='tasks'&&o?.access&&!items.find(i=>i.id==='tasks').pending)return context+'<div class="ch-done">'+icon('check',25)+'<h3>No action needed</h3><p>You have no open tasks for this equipment.</p></div>'+

@@ -94,8 +94,10 @@ async function readBody(req) {
 // ordinary posts have separate budgets, including on a shared booth network.
 function createLimit() {
   const usage = new Map()
-  return (address, action) => {
-    const group = action === 'join' || action === 'push' ? 'sync' : action==='event' ? 'analytics' : action==='summary' ? 'summary' : action==='market' ? 'market' : 'form'
+  return (address, action, op) => {
+    const group = action==='support-chat'
+      ? op==='start'?'new-chat':['send','reply'].includes(op)?'chat-post':'chat-poll'
+      : action === 'join' || action === 'push' ? 'sync' : action==='event' ? 'analytics' : action==='summary' ? 'summary' : action==='market' ? 'market' : 'form'
     const key = group + (isIP(address) ? address : 'unknown')
     const now = Date.now()
     let entry = usage.get(key)
@@ -105,7 +107,7 @@ function createLimit() {
       entry = { count: 0, expires: now + 60000 }
       usage.set(key, entry)
     }
-    if (++entry.count > (group === 'sync' ? 2400 : group==='analytics' ? 600 : group==='summary' ? 3 : 120)) fail(429, 'rate_limited')
+    if (++entry.count > (group==='new-chat'?12:group==='chat-poll'?900:group === 'sync' ? 2400 : group==='analytics' ? 600 : group==='summary' ? 3 : 120)) fail(429, 'rate_limited')
   }
 }
 
@@ -139,7 +141,7 @@ export function createHandler(env = process.env, connect = createDatabase) {
         if(body.action==='event')return send(200,{ok:true})
         delete body.tracking
       }
-      limit(h['x-vercel-forwarded-for'], body.action)
+      limit(h['x-vercel-forwarded-for'], body.action, body.op)
       if (body.action === 'market') {
         const country = h['x-vercel-ip-country']
         return send(200, {country: typeof country === 'string' && /^[a-z]{2}$/i.test(country) ? country.toUpperCase() : null})

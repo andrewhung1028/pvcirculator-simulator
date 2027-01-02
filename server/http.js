@@ -76,6 +76,10 @@ async function postUpdate(db, { step, date, text, media }, staff) {
 
 // Only the local and Vercel request handlers can supply the staff identity.
 export async function handle(db, body, context = {}) {
+  if(body?.action==='support-chat'){
+    const {liveSupport}=await import('./live-support.js')
+    return liveSupport(db,body,context)
+  }
   if(typeof body?.action==='string' && body.action.startsWith('portal-')){
     const {portal}=await import('./portal.js')
     return portal(db,body,context)

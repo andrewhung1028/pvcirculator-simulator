@@ -54,7 +54,7 @@ function blocked(){
 }
 const send=msg=>{
  if(parent!==window)parent.postMessage(msg,location.origin)
- else if(msg==='overview'||msg==='minimize')location.assign('/#workspace=staff')
+ else if(msg==='overview'||msg==='minimize')location.assign('/portal.html?staff&settings')
 }
 const btn=(act,txt,cls='',ico='')=>'<button type="button" data-action="'+act+'" class="'+cls+'">'+(ico?icons[ico]:'')+txt+'</button>'
 const title=(ico,h,p)=>'<div class="title"><div class="tile">'+icons[ico]+'</div><div><h1>'+h+'</h1><p>'+p+'</p></div></div>'
@@ -185,7 +185,7 @@ function success(){
 function render(keep=false){
  const scroll=$('panel').scrollTop
  const editing=id>=0
- $('nav').innerHTML=btn('overview','My Overview','text','arrow-left')+'<div class="flex">'+(mode==='directory'?'':btn('directory','Directory ('+items.length+')','text','users'))+btn('full',full?'Split view':'Wider view','text',full?'panels-top-left':'expand')+'</div>'
+ $('nav').innerHTML=btn('overview',parent===window?'My Setting':'My Overview','text','arrow-left')+'<div class="flex">'+(mode==='directory'?'':btn('directory','Directory ('+items.length+')','text','users'))+btn('full',full?'Split view':'Wider view','text',full?'panels-top-left':'expand')+'</div>'
  $('nav').querySelector('[data-action=full]').hidden=parent===window||!allowWide
  $('steps').hidden=mode!=='form'
  $('steps').style.display=mode==='form'?'flex':'none'

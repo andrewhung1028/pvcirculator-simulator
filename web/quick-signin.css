@@ -13,3 +13,27 @@
 #signin .device-note button{width:auto}
 #profile .remember-device{margin:10px 0}
 #signin svg{flex-shrink:0}
+
+#account-menu{position:fixed;inset:65px max(10px,2vw) auto auto;margin:0;padding:0;background:white;color:var(--ink);border:1px solid #d5dde4;border-radius:15px;width:min(354px,calc(100vw - 20px));max-height:calc(100dvh - 78px);overscroll-behavior:contain;overflow:auto;box-shadow:0 10px 36px #14243224,0 2px 5px #1424320a}
+#account[popovertarget]:focus-visible,body:has(#account-menu:popover-open) #account{outline:2px solid #edc908;outline-offset:3px}
+#profile{font-size:14px;line-height:1.48;overflow-wrap:anywhere}
+#profile>div{padding:8px 10px}
+#profile>div+div{border-top:1px solid #e2e7eb}
+#profile .profile-info{padding:17px 19px;background:#f6f8fa}
+.profile-status{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600;color:#506170}
+#workspace-tag{font-size:12px;color:#15593e;background:#def4e8;padding:4px 8px;border-radius:6px;font-weight:690}
+.profile-info strong{display:block;font-size:18px;line-height:1.35;letter-spacing:-.02em;font-weight:710;margin:11px 0 3px}
+.profile-info small{display:block;color:#4c6170;font-size:13px;margin-top:3px}
+#profile :is(button,a,summary){display:flex;align-items:center;justify-content:flex-start;width:100%;border:none;background:none;cursor:pointer;gap:11px;padding:9px 10px;min-height:43px;font-size:15px;font-weight:620;text-align:left;text-decoration:none;white-space:normal;border-radius:7px}
+#profile :is(a,button,summary):hover{background:#f0f3f5}
+#profile svg{flex:none;color:#425568}
+#profile a svg:last-child,.profile-line small{margin-left:auto}
+#profile .profile-device{padding:13px 20px}
+#profile .remember-device{margin:0;font-size:14px;font-weight:630}
+#profile #forget-device{min-height:30px;padding:3px 0;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+#profile .spec{padding:0 10px}
+.profile-line summary::-webkit-details-marker{display:none}
+#profile .profile-line .stack{gap:5px;margin:6px 0}
+#profile .profile-line button{border:1px solid var(--line);font-size:14px}
+@media(min-width:1501px){#account-menu{right:3vw}}
+@media(max-width:900px){#account-menu{top:54px;max-height:calc(100dvh - 64px)}}

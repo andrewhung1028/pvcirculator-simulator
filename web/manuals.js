@@ -1,9 +1,9 @@
 import {api,esc,icon,notify} from './ui.js'
 
-export const manualLinks=(entry,available)=>!available?entry:
+export const manualLinks=(entry,available,id='manual-links')=>!available?entry:
   '<div class="manual-heading">'+entry+
-  '<button type="button" aria-controls="manual-links" aria-expanded="false" aria-label="Manual and BOM shortcuts" title="Manual and BOM shortcuts">'+icon('down',18)+'</button></div>'+
-  '<div class="manual-links" id="manual-links" hidden>'+[['orientation','Operation manual'],['maintenance','Maintenance & repair'],['site','Site planning'],['installation','Installation'],['handover','Acceptance & handover'],['bom','Parts list · Service BOM']].map(([id,name])=>
+  '<button type="button" aria-controls="'+id+'" aria-expanded="false" aria-label="Manual and BOM shortcuts" title="Manual and BOM shortcuts">'+icon('down',18)+'</button></div>'+
+  '<div class="manual-links" id="'+id+'" hidden>'+[['orientation','Operation manual'],['maintenance','Maintenance & repair'],['site','Site planning'],['installation','Installation'],['handover','Acceptance & handover'],['bom','Parts list · Service BOM']].map(([id,name])=>
   '<button data-read="'+id+'">'+esc(name)+icon('next',15)+'</button>').join('')+'</div>'
 const detail=(title,body,attrs='')=>'<details class="ch-faq" '+attrs+'><summary>'+esc(title)+icon('down',16)+'</summary>'+body+'</details>'
 const pairs=rows=>'<dl class="ch-data">'+rows.map(([a,b])=>'<div><dt>'+esc(a)+'</dt><dd>'+esc(b)+'</dd></div>').join('')+'</dl>'

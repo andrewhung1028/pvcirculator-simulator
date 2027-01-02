@@ -22,19 +22,12 @@ export function contents(item,data,items){
   const timeline=updates.length?'<h3>Delivery updates</h3><dl class="work-data">'+updates.map(([k,v])=>row(k,v)).join('')+'</dl>':''
   const unassigned=staff?'No orders assigned':'No equipment assigned'
   let body='',settings=''
-  if(id==='account'){
-    if(customer)settings='Customer access settings'
-    body='<dl class="work-data">'+row('Sign-in',staff?'Microsoft 365':'Personal passkey')+row('Work email',platform?.email)+
-      row('Role',platform?.role||o?.access?.roles?.join(' · ')||o?.roles?.join(' · '))+row('Access until',platform?.until)+
-      row('Staff administration',platform?.role==='M01'?'MS08 included':platform?.delegate?'Delegated':'')+'</dl><div data-profile></div>'
-  }else if(id==='organization'){
+  if(id==='organization'){
     body=record+'<h3>Members</h3><div data-directory></div>'
     settings='Manage members & permissions'
-  }else if(id==='staff'){
-    return ''
   }else if(id==='activation'){
     body=(o?record:'')+(detail?.activation?.length?lines(item.lines):'<div class="work-note">'+icon('lock',18)+'<span>No approved recipients for you. Only a designated issuer can release an initial password.</span></div>')+
-      notes+related('orders','Check order & equipment')+related('staff','Review staff assignments')
+      notes+related('orders','Check order & equipment')
     if(detail?.activation?.length)settings='Initial password setup'
   }else if(['equipment','orders','customers','delivery'].includes(id)){
     if(o){
@@ -45,13 +38,13 @@ export function contents(item,data,items){
       if(id==='customers')body+=related('orders','Orders & equipment')
       if(id==='delivery'&&detail?.cards?.some(c=>c.options.length))settings='Edit delivery updates'
       if(o.invitation)settings='Review equipment invitation'
-    }else body=empty(item,unassigned+'.')+notes+related('staff','Review staff assignments')
+    }else body=empty(item,unassigned+'.')+notes
   }else if(['tasks','recent','alerts','reviews','history'].includes(id)&&!(!staff&&id==='history')){
     body=(item.lines.length===1&&item.lines[0].startsWith('No ')?empty(item,item.lines[0]):lines(item.lines))+notes
     if(id==='tasks'){
       if(detail?.activation?.length)body+=related('activation','Equipment accounts')
       if(detail?.cards?.some(c=>c.options.some(a=>['submit','verify','approve','publish'].includes(a))))body+=related('reviews','Review pending actions')
-      if(platform?.role==='M01')body+=related('staff','Staff & Roles')+related('activation','Equipment Accounts')
+      if(platform?.role==='M01')body+=related('activation','Equipment Accounts')
       else if(o)body+=related('orders','Open order')
     }
     if(id==='reviews'&&item.lines.some(x=>!x.startsWith('No ')))settings='Review & sign off'

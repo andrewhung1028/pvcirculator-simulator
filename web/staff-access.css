@@ -166,3 +166,5 @@ td input[type=checkbox]{margin:0 auto}
 .pending{overflow-wrap:anywhere}
 select{max-width:100%}
 @media(max-width:380px){.step i{display:none}.step{justify-content:center}}
+
+[hidden]{display:none!important}

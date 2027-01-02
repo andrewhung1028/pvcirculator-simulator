@@ -1,6 +1,6 @@
 import {sections,titles} from './workspace-data.js'
 import {teamPanel,bindTeam} from './customer-access.js'
-import {signInPanel,bindSignIn,changed,watchAccount} from './signin.js'
+import {signInPanel,bindSignIn,changed,watchAccount,rememberBox,until} from './signin.js'
 import {activate,issuePanel} from './activate.js'
 
 const $=id=>document.getElementById(id)
@@ -11,10 +11,16 @@ const labels={record:'Record change',submit:'Submit for review',verify:'Verify',
 const time=x=>new Date(x).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})
 const args=new URLSearchParams(location.hash.slice(1))
 const callback=args.has('code')||args.has('error')
-const staff=callback||new URLSearchParams(location.search).has('staff')
-const setup=!staff&&new URLSearchParams(location.search).has('activate')
-if(location.hash)history.replaceState(null,'','/portal.html'+(staff?'?staff':''))
-$('title').textContent=staff?'My Overview':'Customer Portal'
+const query=new URLSearchParams(location.search)
+const staff=callback||query.has('staff')
+const setup=!staff&&query.has('activate')
+const settings=!setup&&!callback&&query.has('settings')
+if(location.hash)history.replaceState(null,'','/portal.html'+(settings?staff?'?staff&settings':'?settings':staff?'?staff':''))
+$('title').textContent=settings?'My Setting':staff?'My Overview':'Customer Portal'
+if(settings){
+  document.querySelector('main').classList.add('settings')
+  $('switch').hidden=true
+}
 $('switch').textContent=staff?'Customer Portal':'Staff sign-in'
 $('switch').href=staff?'/portal.html':'/portal.html?staff'
 document.title=$('title').textContent+' | PV Circulator'
@@ -62,16 +68,64 @@ const selector=orders=>{
 function platformPanel(platform,hasOrders){
   if(!platform)return ''
   if(platform.role!=='M01')return '<section class="panel"><h2>'+esc(platform.role)+' · Staff access</h2><p>'+esc(platform.email)+'</p>'+
-    (platform.delegate?'<p><a href="/#workspace=staff&amp;section=staff">Staff &amp; Roles · MS08</a></p>':'')+
+    (platform.delegate?'<p><a href="/portal.html?staff&amp;settings">Staff &amp; Roles · MS08</a></p>':'')+
     (hasOrders?'':'<p>No orders assigned</p>')+'</section>'
   return `<section class="panel staff-profile" aria-label="Platform access">
     <div class="bar"><h2>Manufacturer Administrator</h2><span class="tag active">M01 · Active</span></div>
     <p>${esc(platform.email)}</p>
-    <p class="muted">MS08 staff administration is included. Customer data requires an order assignment.</p><p><a href="/#workspace=staff&amp;section=staff">Staff &amp; Roles</a></p>
+    <p class="muted">MS08 staff administration is included. Customer data requires an order assignment.</p><p><a href="/portal.html?staff&amp;settings">Staff &amp; Roles</a></p>
   </section>`+(hasOrders?'':`<section class="panel"><h2>Orders and equipment</h2>
     <p>No orders assigned</p>
     <p class="muted">To issue an initial password, you need an order assignment and approval for the equipment and recipient.</p>
   </section>`)
+}
+function settingsPanel({platform},order,team){
+  const staffAccess=staff&&(platform?.role==='M01'||platform?.delegate)
+  const orderAccess=staff&&order&&(!order.permissions||order.permissions.includes(55))
+  const personal='<section class="panel" id="settings-device" aria-label="Quick Sign-in"></section>'
+  const admin=staffAccess?'<section class="panel"><h2>Staff &amp; Roles</h2><p class="muted">'+
+    (platform.role==='M01'?'Manage staff accounts, roles and permissions.':'Manage staff for your assigned department.')+
+    '</p><a class="button primary" id="settings-staff" href="/staff.html">Manage staff &amp; roles</a></section>':''
+  const selected=orderAccess||(!staff&&order)
+  const equipment=selected?'<section class="panel"><h2>'+esc(order.equipment)+'</h2><p>'+name(order)+'</p>'+
+    (orderAccess?'<a class="button" id="settings-order" href="/portal.html?staff#scope='+encodeURIComponent(order.id)+'">Open order management</a>':'')+
+    '</section>':''
+  return admin+personal+equipment+(!staff&&order?teamPanel(order,team,esc):'')
+}
+function devicePanel(device){
+  const node=$('settings-device'),kind=staff?'staff':'customer'
+  const saved=device?.kind===kind&&device.until>Date.now()
+  const marker=saved?String(device.until):'off'
+  if(node.dataset.until===marker)return
+  node.dataset.until=marker
+  node.innerHTML='<div class="bar"><h2>Quick Sign-in</h2><span class="tag '+(saved?'active':'')+'">'+
+    (saved?'On · '+esc(until(device)):'Off')+'</span></div>'+
+    (saved?'<p class="muted">This browser remembers your sign-in method. You still verify your identity.</p>'+
+      '<button id="forget-device">Forget this device</button>':rememberBox)
+  const toggle=$('forget-device')||$('remember-device')
+  const update=async()=>{
+    if(writing||!connected)return
+    writing=true
+    const request=++epoch
+    toggle.disabled=true
+    try{
+      await api(saved?'account-forget':'portal-remember',{kind})
+      const state=await api('account')
+      if(request!==epoch||!node.isConnected)return
+      if(saved?!!state.device:state.device?.kind!==kind)throw Error()
+      if(saved)changed('forget')
+      devicePanel(state.device)
+      notice.textContent=saved?'Device forgotten.':'Quick Sign-in enabled for 30 days.'
+      node.querySelector('button,input').focus({preventScroll:true})
+    }catch(err){
+      if(request!==epoch)return
+      if(err.status===401||err.status===403){clear();await refresh();return}
+      toggle.checked=false
+      notice.textContent='Could not update this device. Refresh and try again.'
+    }finally{writing=false;toggle.disabled=false}
+  }
+  if(saved)toggle.onclick=update
+  else toggle.onchange=update
 }
 function customer(order){
   return '<div class="grid">'+Object.entries(titles).map(([kind,title])=>{
@@ -180,30 +234,41 @@ async function refresh(message='',poll=false){
   try{
     const data=await api(staff?'portal-orders':'portal-customer')
     if(turn!==epoch)return
-    const {orders}=data, order=orders.find(o=>o.id===scope)||orders[0]
-    scope=order?.id||''
-    const detail=staff&&scope?await api('portal-overview',{scope}):null
+    const {orders}=data
+    // An expired settings link must never fall through to another equipment assignment.
+    const order=orders.find(o=>o.id===scope)||(settings&&scope?null:orders[0])
+    if(!settings||order)scope=order?.id||''
+    const detail=!settings&&staff&&scope?await api('portal-overview',{scope}):null
     const team=!staff&&order?.management?await api('portal-team',{scope}):null
+    const account=settings?await api('account'):null
     if(turn!==epoch)return
     const current=JSON.stringify([data,scope,detail,team])
     connected=true
     $('logout').hidden=false
-    if(poll&&version===current)return
+    if(poll&&version===current){
+      if(settings)devicePanel(account.device)
+      return
+    }
     version=current
     const staffNote=data.platform?'Signed in with Microsoft':'Internal review · Only verified releases are shared.'
     notice.textContent=message+(staff?staffNote:'Only published updates for your assigned equipment are shown.')
     const reopen=view.querySelector('#team')?.open
-    if(staff){
+    if(settings){
+      notice.textContent=message+(scope&&!order?'This equipment is no longer available. Choose another in My Overview.':
+        staff?'Signed in with Microsoft'+(data.platform?.email?' · '+data.platform.email:''):'Signed in with a personal passkey.')
+      view.innerHTML=settingsPanel(data,order,team)
+      devicePanel(account.device)
+    }else if(staff){
       view.innerHTML=platformPanel(data.platform,!!order)+(order?selector(orders)+overview(detail):'')
     }else{
       view.innerHTML=order?selector(orders)+teamPanel(order,team,esc)+(order.invitation?'':customer(order))+'<details><summary>My account ID</summary><code>'+esc(data.account)+'</code></details>':
         '<section class="panel"><h2>No equipment assigned</h2><p>Ask your organization administrator to assign access. If requested, share this account ID with your project contact.</p><code>'+esc(data.account)+'</code></section>'
     }
-    const area=!callback&&args.get('section')
+    const area=!callback&&!settings&&args.get('section')
     const selectedArea=area&&sections({...data,staff,order,detail}).find(x=>x.id===area)
     const back=$('back-overview')
     back.hidden=false
-    back.href='/#'+new URLSearchParams({workspace:staff?'staff':'customer',scope,section:selectedArea?.id||''})
+    back.href='/#'+new URLSearchParams({workspace:staff?'staff':'customer',scope:order?.id||'',section:selectedArea?.id||''})
     if(selectedArea){
       view.insertAdjacentHTML('afterbegin','<section class="panel"><h2>'+esc(selectedArea.title)+'</h2>'+
         selectedArea.lines.map(x=>'<p>'+esc(x)+'</p>').join('')+
@@ -211,7 +276,7 @@ async function refresh(message='',poll=false){
       if(area==='organization'&&$('team'))$('team').open=true
     }
     if($('orders'))$('orders').onchange=e=>{scope=e.target.value;clear();refresh()}
-    if(staff){
+    if(staff&&!settings){
       view.querySelectorAll('form[data-kind]').forEach(bind)
       view.querySelectorAll('[data-issue]').forEach(button=>{
         const item=detail.activation[button.dataset.issue]
@@ -259,7 +324,11 @@ async function refresh(message='',poll=false){
   }
 }
 watchAccount(event=>{
-  if(event==='forget'){if($('quick-continue'))login('Sign in to continue.',true);return}
+  if(event==='forget'){
+    if($('quick-continue'))login('Sign in to continue.',true)
+    else if(settings&&connected&&!writing)refresh('',true)
+    return
+  }
   scope=''
   clear()
   if(setup)activate(view,notice,api)

@@ -1,25 +1,9 @@
-/* Signed-in layout: the showroom flexes, the overview stays at the right edge. */
-body.with-tasks #exhibit{
-  --rail:var(--task-pane-width,25vw);--tools:0px;--monitor:0px;
-  grid-template-columns:minmax(0,1fr) var(--monitor) var(--tools) var(--rail);
-  grid-template-rows:minmax(0,1fr)
-}
-body.with-tasks.ws-tool #exhibit{--tools:clamp(320px,27vw,690px)}
-body.with-tasks.ws-plc #exhibit{--monitor:clamp(270px,25vw,650px)}
-body.with-tasks.ws-tool.ws-plc #exhibit{--rail:min(26vw,var(--task-pane-width));--tools:max(307px,25vw)}
-body.with-tasks.ws-wide #exhibit{--tools:min(52vw,calc(100vw - var(--rail) - 210px))}
-.with-tasks main{grid-area:1/1;--m:clamp(12px,1.6vw,36px);min-width:0;container-type:inline-size}
-body.with-tasks #hmi{grid-area:1/2}
-#work-zone{grid-area:1/3}
-#task-pane{grid-area:1/4}
-.with-tasks #hmi-divider{display:none}
-.with-tasks #task-pane-divider{right:var(--rail)}
-#task-pane,#work-zone{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;container-type:size;background:#fff;border-left:1px solid #cbd3da;--pad:clamp(13px,4.4cqw,26px)}
+.ws-quarters main,.with-tasks main{grid-area:1/1;--m:clamp(12px,1.6vw,36px);min-width:0;container-type:inline-size}
+#task-pane,#work-zone{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);container-type:size;background:#fff;border-left:1px solid #cbd3da;--pad:clamp(13px,4.4cqw,26px)}
 #work-zone{grid-template-rows:auto minmax(0,1fr);background:#f5f7f9}
 #work-panels,.work-panel{min-width:0;min-height:0;height:100%}
 .work-panel{display:grid;grid-template-rows:auto minmax(0,1fr);background:white}
-#people{display:block;border:0;width:100%;height:100%}
-.task-head,.work-head,.task-tools,.ws-scope,.ws-menu button,#ws-user button,.work-jump,.order-id,.tabbar,.work-tab,#work-tabs{display:flex;align-items:center}
+.task-head,.work-head,.task-tools,.ws-scope,.ws-menu button,.work-jump,.order-id,.tabbar,.work-tab,#work-tabs{display:flex;align-items:center}
 .task-head{justify-content:space-between;padding:clamp(12px,2cqh,23px) var(--pad) 14px;gap:6px}
 .task-head h2,.work-head h2{font-size:clamp(19px,5.4cqw,26px);font-weight:800;letter-spacing:-.035em}
 .task-head p{font-size:12px;font-weight:600;color:var(--grey);margin:4px 0 0}
@@ -29,7 +13,7 @@ body.with-tasks #hmi{grid-area:1/2}
 #workspace-list{padding:0 var(--pad) 12px}
 #task-pane svg,.work-jump svg,.work-note svg,.work-tab svg{flex:none}
 .ws-scope{position:relative;gap:12px;padding:12px 14px;background:#f2f5f7;border-radius:10px;font-size:14px;line-height:1.45}
-.ws-scope>div,.ws-menu button span,#ws-user button span{min-width:0;flex:1}
+.ws-scope>div,.ws-menu button span{min-width:0;flex:1}
 .ws-scope strong,.ws-scope small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ws-scope select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .ws-scope:focus-within{outline:2px solid #116fb7}
@@ -40,16 +24,13 @@ body.with-tasks #hmi{grid-area:1/2}
 .ws-daily button+button{position:relative}
 .ws-daily button+button:before{content:"";position:absolute;left:-2px;height:60%;border-left:1px solid var(--line)}
 .ws-menu{border-top:1px solid var(--line);padding-top:9px}
-.ws-menu button,#ws-user button{width:100%;gap:clamp(9px,3cqw,17px);text-align:left;white-space:normal;padding:9px 11px;min-height:clamp(49px,calc((100cqh - 338px)/7),86px);border:0;font-size:clamp(13px,3.4cqw,16px);font-weight:770;letter-spacing:-.015em}
+.ws-menu button{width:100%;gap:clamp(9px,3cqw,17px);text-align:left;white-space:normal;padding:9px 11px;min-height:clamp(49px,calc((100cqh - 338px)/7),86px);border:0;font-size:clamp(13px,3.4cqw,16px);font-weight:770;letter-spacing:-.015em}
 .ws-menu button>svg:first-child{color:#354957}
-.ws-menu button>svg:last-child,#ws-user button>svg:last-child{color:#637482}
+.ws-menu button>svg:last-child{color:#637482}
 #task-pane button[data-area]:hover{background:#f1f4f6}
 #task-pane .in-use{background:#f1f4f6}
 #task-pane button[data-area][aria-pressed=true]{background:#ffdf40;color:#14191d}
 #task-pane button[aria-pressed=true] :is(svg,small){color:#403609}
-#ws-user{border-top:1px solid var(--line);padding:9px var(--pad)}
-#ws-user button{min-height:49px}
-#workspace-tag{font-size:11px;letter-spacing:0;color:#145335;background:#def4e8;padding:4px 7px;border-radius:5px;font-weight:760;white-space:nowrap}
 #work-strip{display:flex;align-items:stretch;flex:1;min-width:0;overflow:auto;scrollbar-width:none}
 .tabbar{height:51px;min-width:0;border-bottom:1px solid #dae0e5;padding-right:4px;background:#f1f4f6}
 .tabbar>button{flex:none;width:26px}
@@ -87,10 +68,6 @@ body.with-tasks #hmi{grid-area:1/2}
 .work-jump,.work-settings{width:100%;justify-content:flex-start;white-space:normal;text-align:left;margin-top:9px;min-height:46px;font-size:13px}
 .work-jump svg:last-child,.work-settings svg{margin-left:auto}
 .work-settings{display:flex;background:var(--gold);border-color:var(--gold)}
-#profile button{white-space:normal}
-.with-dock #exhibit{grid-template-columns:minmax(0,1fr) 46px}
-body.with-dock.with-plc #exhibit{grid-template-columns:minmax(0,1fr) var(--hmi-width) 46px}
-.with-dock.with-plc #hmi-divider{right:calc(46px + var(--hmi-width))}
 #restore-pane{order:5;border-radius:0;flex-direction:column;justify-content:flex-start;padding:21px 0;gap:15px;border:0;border-left:1px solid var(--line);background:#fff;font-size:13px}
 #restore-pane:hover{background:#fff8d6}
 #restore-pane span{writing-mode:vertical-rl}
@@ -99,20 +76,17 @@ body.with-dock.with-plc #exhibit{grid-template-columns:minmax(0,1fr) var(--hmi-w
  .ws-menu button{min-height:clamp(42px,calc((100cqh - 255px)/7),64px);padding:7px 9px}
  .ws-scope{padding:9px 12px}
  .ws-daily{padding-block:8px}.ws-daily button{padding:7px 0}
- #ws-user{padding-block:5px}
 }
 @container (max-height:650px){
  .ws-menu small{display:none!important}
  .ws-menu button{min-height:clamp(36px,calc((100cqh - 232px)/7),53px)}
  .ws-daily button{font-size:11px}
- #ws-user button{min-height:36px}
 }
 @container (max-width:318px){
  .task-head h2{font-size:17px}.task-tools button{width:25px}
  .ws-daily button{font-size:10px}
- #task-pane .ws-menu small,#ws-user small{display:none}
- .ws-menu button,#ws-user button{padding-inline:6px;font-size:12px;gap:6px}
- #workspace-tag{font-size:10px}
+ #task-pane .ws-menu small{display:none}
+ .ws-menu button{padding-inline:6px;font-size:12px;gap:6px}
 }
 @container (max-width:850px){
  .with-tasks #views button{width:37px;padding:0;font-size:0;gap:0}
@@ -129,7 +103,6 @@ body.with-dock.with-plc #exhibit{grid-template-columns:minmax(0,1fr) var(--hmi-w
  .with-tasks #views button{width:30px}
 }
 @media(max-width:1190px) and (min-width:950px){
- body.with-tasks.ws-tool.ws-plc #exhibit{--rail:25vw;--tools:30vw;--monitor:27vw}
  .with-tasks.ws-tool.ws-plc #mode button{font-size:10px;padding:6px}
  .with-tasks.ws-tool.ws-plc #mode svg{display:none}
 }
@@ -137,7 +110,7 @@ body.with-dock.with-plc #exhibit{grid-template-columns:minmax(0,1fr) var(--hmi-w
  body.with-tasks #exhibit{grid-template-columns:minmax(0,1fr);grid-template-rows:clamp(150px,30%,260px) minmax(0,1fr)}
  body.with-tasks.ws-tabs #exhibit{grid-template-rows:clamp(120px,22%,225px) 40px minmax(0,1fr)}
  body.with-tasks :is(#task-pane,#work-zone,#hmi){grid-area:-2/1;border:0;border-top:1px solid var(--line)}
- body.with-tasks:not(.ws-plc) #hmi,.with-tasks footer,.with-tasks :is(#tools,#tip,#active,#sub,#book,#card,#task-pane-divider){display:none}
+ body.with-tasks:not(.ws-plc) #hmi,.with-tasks footer,.with-tasks :is(#tools,#tip,#active,#sub,#book,#card){display:none}
  .with-tasks.focused #card:not([hidden]){display:block}
  .with-tasks #heading{top:9px;left:12px}.with-tasks #heading h1{font-size:17px}
  .with-tasks #mode{left:auto;top:8px;right:9px}.with-tasks #mode button{font-size:11px;padding:6px 8px;gap:4px}
@@ -154,15 +127,6 @@ body.with-dock.with-plc #exhibit{grid-template-columns:minmax(0,1fr) var(--hmi-w
  #restore-pane span{writing-mode:horizontal-tb}
 }
 
-#staff-panel{grid-template-rows:minmax(0,1fr)}
-@media(min-width:950px){
- body.with-tasks.ws-tool #exhibit{--rail:min(var(--task-pane-width),36vw)}
- body.with-tasks.ws-plc #exhibit{--rail:min(var(--task-pane-width),35vw)}
- body.with-tasks.ws-tool.ws-plc #exhibit{--rail:min(var(--task-pane-width),29vw)}
-}
-@media(min-width:950px) and (max-width:1190px){
- body.with-tasks.ws-tool.ws-plc #exhibit{--rail:min(var(--task-pane-width),25vw)}
-}
 @container (max-width:420px){
  .work-tab button[role=tab] svg{display:none}
  .work-tab button[role=tab]{padding:0 4px 0 10px}
