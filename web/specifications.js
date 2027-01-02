@@ -32,7 +32,7 @@ export function showSpecs(config,market){
   $('specs-panel').scrollTop=0
   $('specs-body').innerHTML=`
     <article id="equipment-specs">
-      <img alt="" ${mobile?'class="mobile-poster"':''} src="${mobile?model.image:previewPath(model)}">
+      <img alt="" src="${mobile?model.image:previewPath(model)}">
       <div class="spec-sections">
         <section>
           ${mobile?'<strong class="muted">Coming soon</strong>':''}

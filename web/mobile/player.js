@@ -1,4 +1,4 @@
-export const mobilePoster='/mobile-dc04-truck.jpg'
+export const mobilePoster='/line-20-mobile.png'
 
 // Reuse one player in Configure and the full-screen tour. Load only on play.
 export function mountVideo(host,{showOptions=false}={}){
@@ -11,10 +11,10 @@ export function mountVideo(host,{showOptions=false}={}){
   host.innerHTML=`
     <div class="movie-frame"><video playsinline muted preload="none" aria-label="Deployment animation" poster="${mobilePoster}" src="${sources[0][1]}"></video>
     <button class="movie-start" aria-label="Play deployment video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z" fill="currentColor"/></svg></button></div>
-    <div class="movie-options">
+    ${showOptions?`<div class="movie-options">
       <span>Deployment · 1:17</span>
-      ${showOptions?sources.map(([title],i)=>`<button aria-pressed="${i===0}">${title}</button>`).join(''):''}
-    </div>
+      ${sources.map(([title],i)=>`<button aria-pressed="${i===0}">${title}</button>`).join('')}
+    </div>`:''}
     <p role="status" hidden>Video unavailable. ${showOptions?'Try a different resolution or open the 3D tour.':'Open the 3D tour to explore deployment.'}</p>`
   const video=host.querySelector('video'),buttons=host.querySelectorAll('.movie-options button'),error=host.querySelector('p')
   const start=host.querySelector('.movie-start')
@@ -35,5 +35,15 @@ export function mountVideo(host,{showOptions=false}={}){
     }
     play()
   })
-  return ()=>video.pause()
+  function resetPreview(){
+    if(!video.controls)return
+    video.controls=false
+    start.hidden=false
+    video.load()
+  }
+  if(!showOptions)video.onended=resetPreview
+  return ()=>{
+    video.pause()
+    if(!showOptions)resetPreview()
+  }
 }

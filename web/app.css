@@ -193,7 +193,7 @@ body{grid-template-columns:minmax(0,1fr)}
 #options button svg{visibility:hidden}
 #options button[aria-pressed=true] svg{visibility:visible;color:var(--gold)}
 #options button[aria-pressed=true] small{color:#e1e5ea}
-#line-preview{width:100%;height:clamp(95px,17vh,160px);object-fit:contain}
+#line-preview,#mobile-player video:not([controls]){width:100%;height:clamp(95px,17vh,160px);object-fit:contain;background:white}
 @media(max-width:460px){
   #options button{padding:11px 8px;gap:4px 1px}
   #options strong{font-size:13px}
@@ -957,7 +957,6 @@ dialog:has(#model-comparison){max-width:min(1120px,95vw)}
 #model-comparison .mobile-note{margin-top:10px}
 #model-comparison .comparison-photo{display:flex;align-items:center;justify-content:center;height:58px;margin:3px auto 6px}
 #model-comparison img{width:100%;height:100%;min-height:0;object-fit:contain;mix-blend-mode:multiply}
-#model-comparison th:has(small) img{height:auto;aspect-ratio:2.5;object-fit:cover;object-position:50% 45%;max-width:145px}
 #model-comparison .chosen{background:#fff9db}
 #model-comparison thead .chosen{box-shadow:inset 0 3px var(--gold)}
 #model-comparison thead button{min-height:34px;font-size:13px;width:92%;padding:6px}
@@ -982,7 +981,6 @@ dialog:has(#model-comparison){max-width:min(1120px,95vw)}
   #model-comparison thead:has(small) .comparison-name{min-height:66px}
   #model-comparison select{width:100%;font-weight:750;font-size:14px;padding:6px 4px}
   #model-comparison .comparison-photo{height:50px}
-  #model-comparison th:has(small) img{max-width:125px}
   #model-comparison thead button{width:100%}
   .generation-notes{grid-template-columns:1fr;gap:12px}
 }
@@ -1071,7 +1069,6 @@ dialog:has(#signin) #body{padding:16px 25px 22px}
 #mode #specs-open{box-shadow:inset 0 0 0 1px var(--line);margin-left:3px}
 #mode #specs-open[aria-expanded=true]{background:var(--gold);color:var(--ink);box-shadow:none}
 #equipment-specs img{display:block;width:100%;height:clamp(80px,30cqw,154px);object-fit:contain;margin:0 auto 10px}
-#equipment-specs img.mobile-poster{height:auto;aspect-ratio:2.5;object-fit:cover;object-position:50% 45%}
 .spec-sections{display:grid;gap:16px}
 .spec-sections section{min-width:0}
 .spec-sections h3{font-size:16px;display:flex;align-items:center;min-height:34px}

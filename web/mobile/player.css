@@ -10,4 +10,10 @@
 .mobile-video .movie-start{position:absolute;inset:0;margin:auto;width:52px;height:52px;padding:0;display:grid;place-items:center;border-radius:50%;background:#ffda18;color:#161c23;box-shadow:0 2px 14px #172b4440;border:0}
 .mobile-video .movie-start[hidden]{display:none}
 .movie-start svg{width:23px;height:23px}
+#mobile-player .movie-start{width:100%;height:100%;padding:0;border-radius:0;background:transparent;box-shadow:none;place-items:end start}
+#mobile-player .movie-start svg{opacity:0;background:var(--gold);border-radius:50%;padding:7px;width:32px;height:32px}
+#mobile-player .movie-start:focus-visible svg{opacity:1}
+@media(hover:hover){
+  #mobile-player .movie-start:hover svg{opacity:1}
+}
 .mobile-video .movie-start:hover{background:#f4ca00}
