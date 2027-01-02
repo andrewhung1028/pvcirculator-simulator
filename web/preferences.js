@@ -1,5 +1,6 @@
 import {$,icon} from './ui.js'
 import {businessCaseMarketForCountry} from './calculator/market.ts'
+import {bindLocale,localeName,translate} from './locale.js'
 
 // Same public market keys used by the Business Case and equipment inquiry.
 export const markets={
@@ -48,10 +49,16 @@ export async function marketReady(){
 }
 
 function render(){
-  const name=market===undefined?'Detecting…':markets[market]??'International'
-  const label='Language and market · English · '+name
+  const name=translate(market===undefined?'Detecting…':markets[market]??'International')
+  const chinese=localeName()==='中文'
+  const label=(chinese?'語言與市場':'Language and market')+' · '+localeName()+' · '+name
   $('language').title=label
   $('language').setAttribute('aria-label',label)
+  $('languages').setAttribute('aria-label',translate('Language and market'))
+  const languageLabel=$('languages').querySelector('label')
+  if(languageLabel?.firstChild?.nodeType===3)languageLabel.firstChild.nodeValue=translate('Language')
+  $('market-label').textContent=translate('Market')
+  $('auto-market').childNodes[0].nodeValue=translate('Automatic')+' '
   $('auto-market').setAttribute('aria-pressed',String(!manual))
   $('auto-name').textContent=manual?'':name
   for(const button of $('markets').children){
@@ -82,12 +89,13 @@ export function bindPreferences(onMarketChange){
     $('languages').hidePopover()
     $('language').focus({preventScroll:true})
   }
+  bindLocale($('locale'))
   $('auto-market').onclick=()=>select(undefined)
   for(const [code,label] of Object.entries(markets)){
     const button=document.createElement('button')
     button.type='button'
     button.value=code
-    button.innerHTML=label+icon('check',17)
+    button.innerHTML=translate(label)+icon('check',17)
     button.onclick=()=>select(code)
     $('markets').append(button)
   }

@@ -3,6 +3,7 @@
 @font-face{font-family:Manrope;src:url('/Manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box}
 :root{font:500 15px/1.55 Manrope,system-ui,sans-serif;color:#161c23;background:#f3f5f7;--line:#d9dfe4;--muted:#52606b;--accent:#ffda18}
+html[lang="zh-Hant"]{font-family:Manrope,"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif}
 body,h1,h2,h3,p{margin:0}
 header,.top,.bar,.actions,summary{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 header{background:#161c23;padding:16px max(5vw, (100vw - 1152px)/2);color:white}

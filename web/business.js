@@ -4,6 +4,7 @@ import {hourlyRate,recoveredKg,serviceImpact} from './indicators.js'
 import {$,show,icon,esc} from './ui.js'
 import {track} from './marketing.js'
 import {modelName} from './models.js'
+import {calculatorLocale} from './locale.js'
 import {yieldKg,outlets} from './recovery.js'
 
 export async function estimate(state){
@@ -68,7 +69,7 @@ export async function calculator(state,volume){
   track('calculator',state)
   const inputs={market,region,...scenario?.inputs,rate:hourlyRate(state)}
   if(volume)inputs.volume=volume
-  show('Business Case Calculator',`<iframe id="calculator" title="Business Case Calculator" data-inputs="${esc(JSON.stringify(inputs))}" src="/business-case.html"></iframe>`)
+  show('Business Case Calculator',`<iframe id="calculator" title="Business Case Calculator" data-inputs="${esc(JSON.stringify(inputs))}" src="/business-case.html?locale=${calculatorLocale()}"></iframe>`)
   const frame=$('calculator')
   // Discard messages from a closed or replaced calculator, including late responses.
   function receive(e){

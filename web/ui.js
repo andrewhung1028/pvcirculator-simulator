@@ -97,6 +97,7 @@ export function bindDivider(id,minWidth){
 }
 export const dialog=document.querySelector('dialog')
 export function show(title,html){
+  dialog.dataset.title=title
   $('dialogtitle').textContent=title
   $('body').innerHTML=html
   $('feedback').hidden=true
