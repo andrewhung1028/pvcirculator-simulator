@@ -6,6 +6,7 @@ const steps=[
  [0,'01-00','Check the load','Pre-cleared panels · stack within limits'],
  [.025,'01-01','Confirm low position','Lower reed + draw-wire encoder'],
  [.05,'01-02','Bring in the loaded pallet','Operator side · lift and pusher locked'],
+ [.058,'01-02','Align the loaded pallet','Corner post clear · shift the complete load towards the measuring belt'],
  [.06,'01-02','Lower the pallet onto the lift','Align with the end stops and rear guides'],
  [.065,'01-02','Lower the forks clear','Pallet seated · platform stationary'],
  [.068,'01-02','Withdraw the forks','Keep the lift and pusher locked'],

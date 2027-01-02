@@ -87,10 +87,10 @@ test('S01 AGV sets down the complete load before fork withdrawal, lift and pushe
    assert.ok(s.z>=last&&s.z<=0)
    last=s.z
    if(p<.06)close(s.carried,.065)
-   if(p<=.065)close(s.forkTop,.292+s.carried)
+   if(p<=.065)close(s.forkTop,.4729+s.carried)
    if(p<=.068)close(s.vehicleZ,s.z-.69)
    if(p>=.068){
-     close(s.forkTop,.272)
+     close(s.forkTop,.4529)
      close(s.carried,0)
      close(s.z,0)
    }
@@ -101,7 +101,7 @@ test('S01 AGV sets down the complete load before fork withdrawal, lift and pushe
  assert.equal(at(10.25).visible,false)
  assert.equal(cycleState(progressAt(10.25)).id,'S01-03')
  for(const t of [12.80,13.20,13.33]){
-   close(at(t).rise,.7809)
+   close(at(t).rise,.620)
    assert.equal(poseAt(progressAt(t)).down,0)
  }
  assert.equal(cycleState(progressAt(12.8)).id,'S01-05')
@@ -113,9 +113,9 @@ test('S01 AGV sets down the complete load before fork withdrawal, lift and pushe
 test('S01 lift uses constant speed on panel one, measured pitch for re-index and I052 for the final datum',()=>{
  const at=t=>infeedAt(progressAt(t)).rise
  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' vs '+b)
- for(let i=0;i<=130;i++)near(at(11.5+i/100),.7809*i/130)
- for(const t of [12.8,13.33,14.14,17.9,18.23])near(at(t),.7809)
- for(const t of [20,27,35.71,36.37,36.38])near(at(t),.7309)
+ for(let i=0;i<=130;i++)near(at(11.5+i/100),.620*i/130)
+ for(const t of [12.8,13.33,14.14,17.9,18.23])near(at(t),.620)
+ for(const t of [20,27,35.71,36.37,36.38])near(at(t),.570)
  const phase=t=>cycleState(progressAt(t)).parallel.join(' ')
  assert.match(phase(36.37),/Wait for new S02/)
  assert.match(phase(36.38),/Fast lift/)
@@ -129,7 +129,7 @@ test('S01 lift uses constant speed on panel one, measured pitch for re-index and
  const thinner=indexPlan(.028),early=indexPlan(.036,.060)
  assert.ok(thinner.slowAt<index.slowAt)
  near(liftPosition(2.2,thinner),liftPosition(2.2))
- near(liftPosition(2.2,early),.7909)
+ near(liftPosition(2.2,early),.630)
  assert.equal(indexPlan(null).fastDistance,0)
 })
 test('S01 holds the lowered head before belt-ready advance and raises it before full retraction',()=>{
@@ -141,4 +141,18 @@ test('S01 holds the lowered head before belt-ready advance and raises it before 
  assert.equal(Math.round(poseAt(.88).push*350),320)
  assert.equal(poseAt(.91).down,0)
  assert.equal(poseAt(.96).push,0)
+})
+
+test('S01 final panel reaches the same datum, then the empty pallet returns without a new lift',()=>{
+ const last=p=>infeedAt(p,true)
+ for(let i=0;i<=2000;i++){
+   const p=i/1000
+   assert.ok(last(p).rise>=0&&last(p).rise<=.800001)
+   if(p>=.20&&p<=.99)assert.ok(Math.abs(last(p).rise-.800)<1e-9)
+   if(p>=1.2)assert.equal(last(p).rise,0)
+ }
+ assert.match(cycleState(.99,true).title,/empty pallet/)
+ assert.match(cycleState(1.1,true).parallel.join(' '),/Lower empty/)
+ assert.match(cycleState(2.01,true).parallel.join(' '),/Await AGV/)
+ assert.doesNotMatch(cycleState(2.01,true).parallel.join(' '),/Fast lift/)
 })

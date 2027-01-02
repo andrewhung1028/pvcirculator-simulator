@@ -3,18 +3,24 @@
 // S02's LK/CL laminate measurement is not a framed stack pitch.
 export const frameHeight=.036
 // Reference the measurement entrance, not the centre of the external lift.
-// G4 I214/215 belt crown and I042/043 end face. The stack offset and
-// relocated optical head are review poses, not validated mounting dimensions.
+// 2.2 STEP: top frame underside 4994.816, lowered deck 4084.816.
+// Transfer that 910 mm difference to G4, not the absolute CAD origin.
+// The 2.2 pallet is shorter than its load. Use a full-length Mobile skin.
 export const beltTop=1.2909,frameFront=-9.9705-.010
 export const infeedCenter=frameFront-.815
-export const stackOffset=infeedCenter-(-11.1105)
+export const deckX=-11.1105,deckShift=frameFront-1-deckX
+export const palletHeight=.110,stopOffset=.800
+export const lowDeck=beltTop-.910,baseHeight=lowDeck-.200
+export const stackHeight=5*frameHeight // five panels below the tracked panel
+export const lastSheet=new URLSearchParams(globalThis.location?.search).get('review')==='last'
+
 export const dropStroke=.136,forwardStroke=.350,freeTravel=.118,backOff=.030
 // Invert the smoothstep stroke at first contact, on the same clock as progressAt.
 export const contactAt=Number((.30+.20*(.5-Math.sin(Math.asin(1-2*freeTravel/forwardStroke)/3))).toFixed(12))
-export const beamOrigin=[-9.8505,1.3144,-.5279]
+export const beamOrigin=[-9.8505,beltTop+frameHeight,-.5279]
 export const liftLimit=1.100-.153090411056
-export const lastRise=beltTop-.200-.110
-const firstStop=lastRise-.200,returnDistance=.050
+export const lastRise=beltTop-lowDeck-palletHeight
+const firstStop=lastRise-stackHeight,returnDistance=.050
 
 // A missing return is never evidence of an empty pallet. Height bands must
 // come from calibration, not a count inferred from the display stack.
@@ -37,15 +43,18 @@ export function indexPlan(measuredPitch,edgeTravel=returnDistance+frameHeight){
   return {fastDistance,edgeTravel,slowAt,stopAt}
 }
 export const index=indexPlan(frameHeight)
-// The displayed cycle starts with several panels. Only the qualified
-// multi-panel branch can start another lift. Do not invent a last-sheet
-// pose beyond the scissor travel available with the 110 mm pallet.
+// Both review paths share the same I052 height and transfer checks.
 export function returnAt(p,heightBand='multiple'){
   return palletDecision({beforeFrame:p>=.20,taken:p>=.84,home:p>=.96,
     stationary:p>=.96,backgroundStable:p>=.99,heightBand})
 }
 export function liftPosition(p,plan=index,heightBand='multiple'){
-  if(p>=.96&&returnAt(p,heightBand)!=='short return')return firstStop
+  const decision=returnAt(p,heightBand)
+  if(heightBand==='last'){
+    const f=decision==='empty'?fraction(p,.99,1.20):0
+    return lastRise*fraction(p,.11,.20)*(1-f*f*(3-2*f))
+  }
+  if(p>=.96&&decision!=='short return')return firstStop
   if(p<2){
     const f=fraction(p,.99,1.10)
     return firstStop*fraction(p,.11,.20)-returnDistance*f*f*(3-2*f)

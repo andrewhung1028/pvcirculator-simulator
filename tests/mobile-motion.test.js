@@ -95,5 +95,5 @@ test('S01 needs an unambiguous height band and stable evidence at rest',()=>{
   assert.equal(returnAt(.98),'hold')
   assert.equal(returnAt(.99),'short return')
   near(liftPosition(1.1,undefined,'ambiguous'),liftPosition(.96))
-  near((lastRise-liftLimit)*1000,33.990411056)
+  near((liftLimit-lastRise)*1000,146.909588944)
 })

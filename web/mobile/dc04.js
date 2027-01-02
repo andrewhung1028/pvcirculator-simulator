@@ -1,6 +1,6 @@
 import {collectorParts,materialFlow} from './collection.js'
 import {bagLayout} from './layout.js'
-import {beamOrigin} from './infeed-position.js'
+import {fitInfeed} from './infeed-fit.js'
 import {renderedPanels} from './g4-panels.js'
 import * as T from 'three'
 import {processColor,extrusionMaterial} from '../processStyle.js'
@@ -166,19 +166,7 @@ export async function loadAssembly(environment){
   support.add(layers.dust,layers.air,layers.supportFeet)
   const flow=materialFlow(support)
   const bridge=new T.Group();bridge.add(layers.ducts,layers.utilities)
-  // I052 faces the leading frame. The metal batch includes the hanger
-  // and studs as well as the 106 x 4 x 48 arm. Reverse the arm at its
-  // mounting face without pulling the hanger away from the optical head.
-  const sensor=layers.Intake.children.filter(m=>m.userData.unit==='S01 I052 horizontal')
-  const mount=sensor.find(m=>m.userData.ids.includes('I052 mounting arm'))
-  const arm=mount.geometry.clone(),vertices=arm.attributes.position
-  const dx=beamOrigin[0]+10.05
-  for(let i=0;i<vertices.count;i++){
-    if(vertices.getY(i)>1.3699&&Math.abs(Math.abs(vertices.getZ(i)+.570)-.024)<.00001)
-      vertices.setX(i,vertices.getX(i)+.106-dx)
-  }
-  arm.computeBoundingBox();arm.computeBoundingSphere()
-  const originalArm=mount.geometry
+  fitInfeed(layers,paint.extrusion,cutaway.extrusion,switchFinish)
   const cladding=renderedPanels(layers.panels,grain)
   const originals=[...layers.panels.children]
   layers.panels.add(cladding)
@@ -201,11 +189,6 @@ export async function loadAssembly(environment){
     for(const {mesh:m,processMaterial,original} of switches){
       m.material=process?processMaterial:original
       m.castShadow=m.receiveShadow=!m.material.transparent
-    }
-    mount.geometry=mode==='deploy'?originalArm:arm
-    for(const part of sensor){
-      if(mode==='deploy')part.position.set(0,0,0)
-      else part.position.set(dx,0,beamOrigin[2]+.556)
     }
     layers.Cart.visible=mode!=='deploy'
     layers.air.visible=!process

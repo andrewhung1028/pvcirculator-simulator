@@ -1,6 +1,6 @@
 import {bindMotion,poseAt} from './motion.js'
 import {platform,exchange,infeedAt} from './platform.js'
-import {frameHeight,index,beamOrigin,frameFront,dropStroke,beltTop} from './infeed-position.js'
+import {frameHeight,index,lastSheet,beamOrigin,frameFront,dropStroke,beltTop} from './infeed-position.js'
 import {modelData} from './assets.js'
 import {loadFine} from './detail4.js'
 import {pusherPhase} from './timing.js'
@@ -310,7 +310,12 @@ function fit(){
    target.set(-10.22,1.41,0)
    dir.set(-.2,.27,1)
  }
- const size=review?Math.max(2.35/ratio,1.35):detail&&station===0?Math.max(6.25/ratio,4.1):brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):detail?Math.max((station===2||station===6?5.8:4.15)/ratio,station===6?4.15:3.25):Math.max(wide/ratio,high)
+ const finalLoad=detail&&station===0&&lastSheet
+ if(finalLoad){
+   target.set(-10.96,.91,0)
+   dir.set(-.12,.19,1)
+ }
+ const size=finalLoad?Math.max(3.95/ratio,2.7):review?Math.max(2.35/ratio,1.35):detail&&station===0?Math.max(6.25/ratio,4.1):brush?Math.max(2.65/ratio,1.72):processDust?Math.max(7.5/ratio,4.7):detail?Math.max((station===2||station===6?5.8:4.15)/ratio,station===6?4.15:3.25):Math.max(wide/ratio,high)
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
  // Make room for the view switch above the paired Mill II and brush pins.
@@ -428,10 +433,10 @@ export function processAt(progress){
  if(mode==='process')assembly.flow(progress)
  const i=Math.min(6,Math.floor(progress))
  rails.visible=mode!=='deploy'&&station!==7
- const pallet=exchange(progress),delivery=infeedAt(progress)
+ const pallet=exchange(progress),delivery=infeedAt(progress,lastSheet)
  sheet.userData.outlet=progress>=6?6:undefined
  sheet.visible=rails.visible&&!pallet.returning
- const start=feedLift(progress),end=exitLift(progress)
+ const start=feedLift(progress,lastSheet),end=exitLift(progress)
  const bed=progress<.50?start+delivery.carried:progress>=6?end:mix(beltTop,1.289,ease(1.81,2,progress))
  const optical=mode==='process'&&station!==7
  heightRay.visible=optical&&progress>=4.22&&progress<6.47
@@ -444,10 +449,10 @@ export function processAt(progress){
  const seated=1-ease(1.16,1.25,progress)
  const thickness=.00655/.014
  sheet.scale.y=mix(1,thickness,seated)
- sheet.position.set(s.x,frameY-(.018-.0045*thickness)*seated,progress>=6?pallet.z:delivery.z)
+ sheet.position.set(s.x+delivery.offset,frameY-(.018-.0045*thickness)*seated,progress>=6?pallet.z:delivery.z)
  film.trial(s.down,s.push)
  const sampling=mode==='process'&&station!==7&&progress>=.22&&progress<=.30
- frameRay.visible=optical&&((progress>=.20&&progress<=.30)||(progress>=index.stopAt&&progress<2.14))
+ frameRay.visible=optical&&((progress>=.20&&progress<=.30)||(!lastSheet&&progress>=index.stopAt&&progress<2.14))
  gapRay.visible=sampling
  if(sampling){
    const head=1.5925-dropStroke*s.down,surface=bed+.00655
@@ -461,7 +466,7 @@ export function processAt(progress){
  for(const [j,r] of s.rails.entries()){
    const rail=rails.children[j]
    const y=progress<2.25?frameY:1.393
-   rail.position.set(r.x,y+r.drop,r.z+delivery.z)
+   rail.position.set(r.x+delivery.offset,y+r.drop,r.z+delivery.z)
    rail.rotation.y=r.yaw
  }
  tagLayer.hidden=station>=0

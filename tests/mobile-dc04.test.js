@@ -4,11 +4,12 @@ import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {loadAssembly} from '../web/mobile/dc04.js'
 import {installPusher} from '../web/mobile/infeed.js'
-import {platform} from '../web/mobile/platform.js'
+import {platform,infeedAt} from '../web/mobile/platform.js'
+import {frameFront,infeedCenter,lowDeck,palletHeight,stackHeight,frameHeight,beltTop,beamOrigin} from '../web/mobile/infeed-position.js'
 import {processColor} from '../web/processStyle.js'
 
 const mm=value=>Math.round(value*1000)
-const limits=o=>new T.Box3().setFromObject(o,true)
+const limits=o=>{o.updateWorldMatrix(true,false);return new T.Box3().setFromObject(o,true)}
 
 test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation layers',async t=>{
   const fetch=globalThis.fetch
@@ -293,11 +294,36 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
   assert.deepEqual(visible(),[])
   assert.equal(hood.material.color.getHex(),processColor.frame)
   assert.equal(layers.panels.getObjectByName('smoke').material.opacity,.43)
+  // Test the swept load against real shell triangles, including the
+  // corner post which a centred, straight-in AGV path would cross.
+  const prism=(l,b,n,r,t,f)=>new T.Box3(new T.Vector3(l,b,n),new T.Vector3(r,t,f))
+  const approach=infeedAt(.05),front=frameFront+approach.offset
+  const bottom=lowDeck+approach.carried,top=bottom+palletHeight+stackHeight+frameHeight
+  const paths=[prism(front-1.63,bottom,-3.5,front,top,.5),
+    prism(front-1.63,bottom,-.5,frameFront,top,.5),
+    prism(frameFront-1.63,lowDeck,-.5,frameFront,beltTop+frameHeight,.5),
+    prism(frameFront-2,lowDeck-.055,-.6,frameFront,beltTop-palletHeight,.6)]
+  const tri=new T.Triangle()
+  for(const root of [layers.mainShell,skin,layers.Intake]){
+    root.updateWorldMatrix(true,true)
+    for(const m of root.children){
+      if(limits(m).min.x>frameFront)continue
+      const {index,attributes:{position}}=m.geometry
+      for(let i=0;i<index.count;i+=3){
+        for(const [j,v] of [tri.a,tri.b,tri.c].entries())
+          v.fromBufferAttribute(position,index.getX(i+j)).applyMatrix4(m.matrixWorld)
+        for(const path of paths)assert.ok(!path.intersectsTriangle(tri),root.name+' '+m.name+' intersects the load')
+      }
+    }
+  }
+  assert.ok(Math.abs(beamOrigin[2]+(beamOrigin[0]-frameFront)*.28/.96)<.499)
+  assert.ok(Math.abs(beamOrigin[1]-beltTop-frameHeight)<1e-8)
+  assert.ok(Math.abs(infeedCenter+.815-frameFront)<1e-8)
   style('process')
   model.flow(4.5)
   style('deploy')
   assert.ok(!skin.visible)
-  assert.equal(mm(limits(laser).getCenter(new T.Vector3()).x),-10050)
+  assert.equal(mm(limits(laser).getCenter(new T.Vector3()).x),-9850)
   assert.equal(cycloneShell.material,cabinet.material)
   assert.equal(layers.air.visible,true)
   assert.deepEqual(visible(),[])
@@ -319,14 +345,39 @@ test('Mobile assembly, twin ID100 to ID140 ducts, collectors and presentation la
     if(feed){
       const wire=row(deck,'Draw wire'),reed=row(deck,'Hydraulic cylinder lower reed')
       for(const t of [0,.12,.22,1.5,2,.22]){
-        const rise=mm(move(t))-510
-        assert.equal(mm(limits(wire).min.y),96)
-        assert.equal(mm(limits(wire).max.y),177+rise)
-        assert.equal(mm(limits(row(deck,'End stop 1 1')).min.y),200+rise)
-        assert.equal(mm(limits(row(deck,'Absolute encoder housing')).min.y),8)
+        const rise=mm(move(t))-671
+        assert.equal(mm(limits(wire).min.y),277)
+        assert.equal(mm(limits(wire).max.y),358+rise)
+        assert.equal(mm(limits(row(deck,'End stop 1 1')).min.y),381+rise)
+        assert.equal(mm(limits(row(deck,'Absolute encoder housing')).min.y),189)
         assert.equal(mm(-1.455*Math.tan(reed.rotation.z)),rise)
         const tip=row(deck,'Piston rod').localToWorld(new T.Vector3(-11.635,.1,-.34))
-        assert.ok(Math.abs(mm(tip.y)-100-rise)<=11)
+        assert.ok(Math.abs(mm(tip.y)-281-rise)<=11)
+      }
+      const pallet=deck.getObjectByName('S01 pallet'),stock=deck.getObjectByName('S01 stock')
+      for(const last of [false,true,false]){
+        for(const p of [0,.054,.058,.059,.06,.065,.08,.2,.3,.96,.99,1.1,1.2,2.1,.2]){
+          const surface=move(p,last)
+          const top=limits(pallet),load=limits(stock)
+          assert.equal(mm(top.max.y-top.min.y),110)
+          assert.equal(mm(top.max.x-top.min.x),1630)
+          assert.equal(mm(top.max.z-top.min.z),1000)
+          assert.equal(stock.visible,!last)
+          if(!last){
+            assert.ok(top.min.x<=load.min.x+1e-6&&top.max.x>=load.max.x-1e-6)
+            assert.ok(top.min.z<=load.min.z&&top.max.z>=load.max.z)
+          }
+          if(p===.2){
+            assert.equal(mm(surface),1291)
+            assert.equal(mm(top.max.y),last?1291:1111)
+            assert.equal(mm(limits(laser).getCenter(new T.Vector3()).y),1327)
+            const guide=limits(row(deck,'End stop 1 1'))
+            assert.ok(guide.max.x<=top.max.x)
+            assert.ok(guide.max.y<top.max.y-.018)
+          }
+          if(p===1.2&&last)assert.equal(mm(top.min.y),381)
+          deck.traverse(m=>assert.ok(m.matrixWorld.elements.every(Number.isFinite)))
+        }
       }
     }else{
       const wire=deck.children.find(m=>m.userData.role==='drawWire')

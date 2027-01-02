@@ -74,7 +74,7 @@ export function renderedPanels(source,grain){
   }
   // The final 260 mm of the brush conveyor has only a lower extrusion.
   for(const side of [-1,1])plate(1767.5,2027.5,290,1229,side*839)
-  for(const [x,top] of [[-9976.5,2290],[2033.5,1229]]){
+  for(const [x,top] of [[-9964.5,2290],[2033.5,1229]]){
     box('enamel',x,642.5,0,12,705,1660)
     if(top>1815)box('enamel',x,(1815+top)/2,0,12,top-1815,1660)
     for(const s of [-1,1])box('enamel',x,(995+Math.min(top,1815))/2,s*790,12,Math.min(top,1815)-995,80)

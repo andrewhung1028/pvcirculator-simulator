@@ -1,3 +1,4 @@
+import {deckShift,deckX} from './infeed-position.js'
 import {applyHinges} from './detail4.js'
 import {installPusher} from './infeed.js'
 import {pusherPhase} from './timing.js'
@@ -173,9 +174,10 @@ function install(scene,layers) {
  crew.add(scale)
  jobs.push(t=>{scale.visible=t>=35.6})
  for(const s of [-1,1]){
-   const x=s<0?-11.1105:3.1675,platform=group(crew)
+   const x=s<0?deckX+deckShift:3.1675,platform=group(crew)
    const deck=(s<0?layers.lift0:layers.lift1).clone()
-   deck.position.x=-x;platform.add(deck)
+   const seatedY=deck.position.y
+   deck.position.x-=x;platform.add(deck)
    // Removable placement trolley lowers away from the base plate.
    const trolley=group(platform)
    wheels(trolley,.79,.47);pushBar(trolley,s*.981)
@@ -187,7 +189,7 @@ function install(scene,layers) {
      platform.visible=tech.root.visible=t>=a
      platform.position.x=x+s*(6.19-dist)
      const dock=ease(40.55,41.45,t)
-     deck.position.y=.187*(1-dock)
+     deck.position.y=seatedY+.187*(1-dock)
      trolley.visible=t<41.45
      trolley.scale.y=Math.max(.001,1-dock)
      const w=ease(40.77,41.28,t)-ease(43.16,43.85,t)
