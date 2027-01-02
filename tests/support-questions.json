@@ -1,0 +1,138 @@
+[
+  {"key":"tour","q":"Can I spin the model around to see the back?"},
+  {"key":"tour","q":"What do the little yellow numbers on the line do?"},
+  {"key":"tour","q":"畫面上那台機器能拉近看嗎？"},
+  {"key":"tour","q":"想看外殼裡面的構造，3D 畫面要切哪個？"},
+
+  {"key":"specs","q":"Where does it say how many panels the Standard can handle per hour?"},
+  {"key":"specs","q":"Can I check the largest panel size this model takes?"},
+  {"key":"specs","q":"3.0 標準版的額定產能在哪看？"},
+  {"key":"specs","q":"我要核對這款可處理的模組長寬，網站有列嗎？"},
+
+  {"key":"measure","q":"Could I fit two lines side by side in our warehouse?"},
+  {"key":"measure","q":"Where do I enter the building width to try a layout?"},
+  {"key":"measure","q":"我們廠房擺得下兩條線嗎？想先在網頁上排看看。"},
+  {"key":"measure","q":"有廠內的長寬了，要去哪裡試排平面圖？"},
+
+  {"key":"estimate","q":"If we recycle 8000 panels a month, can I get a rough idea of earnings?"},
+  {"key":"estimate","q":"Can the calculator work backwards from a monthly profit target?"},
+  {"key":"estimate","q":"每個月收一萬片，大概能賺多少？"},
+  {"key":"estimate","q":"剛才試算出來的 EBITDA 是用哪些假設算的？"},
+
+  {"key":"quote","q":"How much would it cost to buy the 3.0 Standard?"},
+  {"key":"quote","q":"Purchasing needs an official price in writing. Who do I ask?"},
+  {"key":"quote","q":"這套設備一台賣多少錢？"},
+  {"key":"quote","q":"採購要附原廠報價單，怎麼跟你們索取？"},
+
+  {"key":"signin","q":"I just got a machine ID and a temporary password. Where do I put them?"},
+  {"key":"signin","q":"I'm on the factory team. Can I get in with my Microsoft work account?"},
+  {"key":"signin","q":"第一次進客戶專區，用原廠給的那組帳密嗎？"},
+  {"key":"signin","q":"上次已經設好通行金鑰了，這次要點哪個登入？"},
+
+  {"key":"switch","q":"It keeps showing my coworker's name. How can I log in as me?"},
+  {"key":"switch","q":"I'm done on this shared PC. Where's the log out button?"},
+  {"key":"switch","q":"不小心用錯信箱登入了，怎麼換成另一個？"},
+  {"key":"switch","q":"電腦要交給下一班，從哪裡登出？"},
+
+  {"key":"quick","q":"Can this laptop remember how I signed in next time?"},
+  {"key":"quick","q":"I ticked the 30 day option by mistake. How do I undo that?"},
+  {"key":"quick","q":"每次都得重選登入方式，能讓這台筆電記住嗎？"},
+  {"key":"quick","q":"要把手機借人，怎麼取消之前勾的快速登入？"},
+
+  {"key":"settings","q":"Where can I see which role I'm signed in under?"},
+  {"key":"settings","q":"I can't find my personal settings in the sidebar anymore."},
+  {"key":"settings","q":"想確認我現在掛的是哪個角色，在哪邊看？"},
+  {"key":"settings","q":"登入後要去哪裡改自己的帳戶設定？"},
+
+  {"key":"workspace","q":"I minimized the panel with my daily work. How do I get it back?"},
+  {"key":"workspace","q":"Can I keep the monitor in view while I work through my tabs?"},
+  {"key":"workspace","q":"登入後右邊那排功能怎麼用，有導覽嗎？"},
+  {"key":"workspace","q":"剛把工作區收起來了，要按哪裡才會再出現？"},
+
+  {"key":"staff","q":"I'm M01. How do I put a new project manager on an order?"},
+  {"key":"staff","q":"Our new hire already has Microsoft 365. Where do I add her to the staff list?"},
+  {"key":"staff","q":"我是原廠管理員，去哪裡幫新同仁指派 M04？"},
+  {"key":"staff","q":"要讓公司同事負責指定訂單，怎麼設他的角色跟期限？"},
+
+  {"key":"members","q":"As the buyer's admin, how can I invite our plant supervisor to this machine?"},
+  {"key":"members","q":"Where can I change access for a member of our customer organization?"},
+  {"key":"members","q":"我是客戶端管理員，要怎麼邀請廠長加入這台設備？"},
+  {"key":"members","q":"我們是買方，想調整企業成員的使用範圍，在哪裡改？"},
+
+  {"key":"permissions","q":"How can I check what I'm allowed to do on this unit?"},
+  {"key":"permissions","q":"Does being an organization admin also let me approve contracts?"},
+  {"key":"permissions","q":"這台設備目前有開哪些權限給我？"},
+  {"key":"permissions","q":"我是企業管理員，怎麼還不能看財務資料？誰能核准？"},
+
+  {"key":"orders","q":"Has the factory posted any progress on our order yet?"},
+  {"key":"orders","q":"How do I tell if the delivery date is firm or just a forecast?"},
+  {"key":"orders","q":"下單後想查做到哪個階段了，要點哪裡？"},
+  {"key":"orders","q":"畫面上那個交期是已經敲定的嗎？"},
+
+  {"key":"tasks","q":"Where can I see what's waiting on me today?"},
+  {"key":"tasks","q":"The project manager assigned me something but my list is empty."},
+  {"key":"tasks","q":"我要去哪看今天有什麼待辦？"},
+  {"key":"tasks","q":"原廠說有派工作給我，怎麼清單裡一件都沒有？"},
+
+  {"key":"manuals","q":"Where can our operator read the instructions for this machine?"},
+  {"key":"manuals","q":"I can read the handbook online. Why can't I save a copy?"},
+  {"key":"manuals","q":"我要找這台設備的操作說明書，藏在哪裡？"},
+  {"key":"manuals","q":"手冊可以打開看，但沒看到下載鈕，怎麼辦？"},
+
+  {"key":"maintenance","q":"Is there a blank service log I can print for the crew?"},
+  {"key":"maintenance","q":"Our repair handbook says draft. Who has the issued copy?"},
+  {"key":"maintenance","q":"想印幾張空白的保養紀錄表，哪裡有？"},
+  {"key":"maintenance","q":"維修人員要看定期保養那一章，該開哪本？"},
+
+  {"key":"installation","q":"Where's the site prep guide for our building contractor?"},
+  {"key":"installation","q":"The installation drawings aren't in our folder. Who has the approved set?"},
+  {"key":"installation","q":"設備還沒進場，土建包商要看的場地準備文件在哪？"},
+  {"key":"installation","q":"裝機師傅跟我要安裝手冊，可以在哪裡查？"},
+
+  {"key":"bom","q":"Can I look up spare parts by station instead of by name?"},
+  {"key":"bom","q":"How do I get a parts list that matches the revision we received?"},
+  {"key":"bom","q":"知道料號的話，能直接在零件表裡搜尋嗎？"},
+  {"key":"bom","q":"我想查進料站用了哪些備品，有清單嗎？"},
+
+  {"key":"handover","q":"We passed SAT. Why does the portal still say we're before handover?"},
+  {"key":"handover","q":"Does opening the acceptance report count as signing it?"},
+  {"key":"handover","q":"現場驗收已經過了，還差什麼才算正式交機？"},
+  {"key":"handover","q":"我剛看完交機文件，這樣就算簽收了嗎？"},
+
+  {"key":"plc","q":"Can I watch a sample batch run in the browser?"},
+  {"key":"plc","q":"Is the PLC screen here just a simulation or connected to our plant?"},
+  {"key":"plc","q":"網頁上可以模擬跑一批面板給我看嗎？"},
+  {"key":"plc","q":"PLC 畫面那排模擬按鈕有操作導覽嗎？"},
+
+  {"key":"reception","q":"I'm covering support today. How do I pick up a waiting chat?"},
+  {"key":"reception","q":"Can I stop taking new chats while I finish helping this customer?"},
+  {"key":"reception","q":"今天換我值班，要怎麼上線接客戶訊息？"},
+  {"key":"reception","q":"我是 M01，接完這個對話要怎麼回到等候名單？"},
+
+  {"key":"chat","q":"Could I talk to a real person instead of the bot?"},
+  {"key":"chat","q":"How do I message someone on your team without leaving this page?"},
+  {"key":"chat","q":"可以轉真人客服嗎？"},
+  {"key":"chat","q":"我想直接在線上跟你們同仁聊一下，要按哪裡？"},
+
+  {"key":"offline","q":"Nobody's online right now. Is there an email address I can use?"},
+  {"key":"offline","q":"If chat is offline, will the email draft include what I typed here?"},
+  {"key":"offline","q":"現在客服沒人在線，要寄信到哪個信箱？"},
+  {"key":"offline","q":"剛剛顯示團隊離線，怎麼再查一次有沒有人？"},
+
+  {"key":"unknown","q":"Do you have any engineering jobs open in Taipei?"},
+  {"key":"unknown","q":"Can you book a hotel near the exhibition hall?"},
+  {"key":"unknown","q":"What's tomorrow's weather in Dallas?"},
+  {"key":"unknown","q":"My remote PLC won't start"},
+  {"key":"unknown","q":"Can someone tell me how to fix a stuck roller?"},
+  {"key":"unknown","q":"機器卡住了怎麼辦？"},
+  {"key":"unknown","q":"現場機台無法啟動，要改什麼？"},
+  {"key":"unknown","q":"The actual conveyor is jammed. Can I pull the panel out while it's moving?"},
+  {"key":"unknown","q":"There's smoke coming out of the control cabinet. Which breaker do I touch?"},
+  {"key":"unknown","q":"Which PLC setting bypasses the guard switch on the real machine?"},
+  {"key":"unknown","q":"你們公司附近有推薦的午餐嗎？"},
+  {"key":"unknown","q":"今天美金換台幣的匯率是多少？"},
+  {"key":"unknown","q":"可以幫我排下個月的休假表嗎？"},
+  {"key":"unknown","q":"現場有人被滾輪夾住了，我能直接反轉馬達嗎？"},
+  {"key":"unknown","q":"實機一直跳急停，怎麼強制復歸繼續跑？"},
+  {"key":"unknown","q":"機台還通著電，可以先拆開護蓋做保養嗎？"}
+]

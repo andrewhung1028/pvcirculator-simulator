@@ -13,12 +13,25 @@ export function liveChat(root,onWaiting=()=>{}){
   const find = selector => root.querySelector(selector)
   let agent=false,available=false,shown=false,online=null,rooms=[],chat=null,ended=false
   let notice='',view='',draft='',timer,version=0,busy=false,waiting=0
+  let selected=false,recheck=false
   const count = () => {
     const next=rooms.filter(r=>r.state==='waiting').length
     if(next!==waiting){waiting=next;onWaiting(next)}
   }
   const assigned = () => rooms.some(r=>r.state==='active')
   const deskActive = () => agent&&(available||assigned()||chat)
+  const roomData=()=>agent?{id:chat.id}:{id:chat.id,token:chat.token}
+  // Keep the capability and desk heartbeat, never a hidden transcript or queue preview.
+  function conceal(){
+    if(!busy&&find('#live-input'))draft=find('#live-input').value
+    if(chat)chat=roomData()
+    rooms=rooms.map(({id,state})=>({id,state}))
+    recheck=!!(chat||deskActive()||busy)
+    if(!shown&&!agent&&!chat)online=null
+    view=''
+    root.replaceChildren()
+    delete root.dataset.chat
+  }
   const updateInput = () => {
     const input=find('#live-input')
     if(!input)return
@@ -29,6 +42,15 @@ export function liveChat(root,onWaiting=()=>{}){
 
   function draw(){
     count()
+    if(!shown||recheck)conceal()
+    if(!shown)return
+    // Only a fresh, successful read may restore a previously hidden conversation.
+    if(recheck){
+      root.dataset.chat='reconnecting'
+      root.innerHTML='<p id="live-notice" role="status">'+esc(notice||'Checking the conversation…')+'</p>'+
+        (notice?'<button id="live-reconnect" type="button">Try again</button>'+(!agent?email:''):'')
+      return
+    }
     const next=chat?'chat':ended?'ended':agent?'desk':online===null?'checking':online?'start':'offline'
     if(view!==next){
       if(view==='start'&&next==='offline')draft=find('#live-input').value
@@ -58,7 +80,7 @@ export function liveChat(root,onWaiting=()=>{}){
       }
       root.dataset.chat=view
       root.innerHTML=html
-      if(view==='start'){find('#live-input').value=draft;draft=''}
+      if(view==='start'||view==='chat'){find('#live-input').value=draft;draft=''}
     }
     const status=find('#live-status')
     if(view==='offline'){
@@ -106,6 +128,7 @@ export function liveChat(root,onWaiting=()=>{}){
   function receive(result,room=chat){
     if(result.state==='ended'){
       chat=null
+      draft=''
       ended=true
       rooms=rooms.filter(r=>r.id!==room?.id)
     }else{
@@ -116,9 +139,10 @@ export function liveChat(root,onWaiting=()=>{}){
   function failed(error,write){
     if(agent&&[401,403].includes(error.status)){
       reset()
-      root.innerHTML='<p role="status">Staff access changed. Sign in again to use the support desk.</p>'
+      if(!document.hidden)root.innerHTML='<p role="status">Staff access changed. Sign in again to use the support desk.</p>'
       return
     }
+    if(!write||!error.status||error.status>=500)conceal()
     const messages={
       support_offline:'The team went offline. Try again later or email us.',
       already_claimed:'Someone else accepted this request.',
@@ -138,7 +162,8 @@ export function liveChat(root,onWaiting=()=>{}){
         const result=await request('desk',{available})
         if(turn!==version)return
         rooms=result.rooms
-        if(chat&&shown){
+        if(chat&&!rooms.some(r=>r.id===chat.id&&r.state==='active'))receive({state:'ended'})
+        else if(chat&&shown){
           const response=await request('agent-read',{id:chat.id})
           if(turn!==version)return
           receive(response)
@@ -152,6 +177,7 @@ export function liveChat(root,onWaiting=()=>{}){
         if(turn!==version)return
         online=result.online
       }
+      if(shown)recheck=false
       if(notice===unavailable||(!agent&&online&&view==='offline'))notice=''
     }catch(error){
       if(turn===version)failed(error,false)
@@ -185,11 +211,10 @@ export function liveChat(root,onWaiting=()=>{}){
         busy=false
         draw()
         if(shown&&['start','claim','agent-read','send','reply'].includes(op))find('#live-input')?.focus({preventScroll:true})
-        schedule()
+        schedule(recheck&&shown?0:undefined)
       }
     }
   }
-  const roomData=()=>agent?{id:chat.id}:{id:chat.id,token:chat.token}
   root.oninput=updateInput
   root.onsubmit=e=>{
     e.preventDefault()
@@ -209,9 +234,11 @@ export function liveChat(root,onWaiting=()=>{}){
     if(b.dataset.liveClaim)act('claim',{id:b.dataset.liveClaim})
     if(b.dataset.liveOpen)act('agent-read',{id:b.dataset.liveOpen})
     if(b.id==='live-end'&&chat)act(agent?'finish':'end',roomData())
+    if(b.id==='live-reconnect'){notice='';draw();schedule(0)}
     if(['live-again','live-retry','live-queue'].includes(b.id)){
       ++version
       chat=null;ended=false;online=null;notice=''
+      if(b.id!=='live-retry')draft=''
       draw();schedule(0)
     }
   }
@@ -221,7 +248,7 @@ export function liveChat(root,onWaiting=()=>{}){
     clearTimeout(timer)
     if(deskActive())request('desk',{available:false}).catch(()=>{})
     if(!agent&&chat)request('end',roomData()).catch(()=>{})
-    agent=available=shown=busy=ended=false
+    agent=available=selected=shown=recheck=busy=ended=false
     chat=online=null
     rooms=[];notice=view=draft=''
     root.replaceChildren()
@@ -230,17 +257,32 @@ export function liveChat(root,onWaiting=()=>{}){
   }
   function setRole(isM01){
     if(agent===!!isM01)return
-    const wasShown=shown
+    const wasSelected=selected
     reset()
     agent=!!isM01
-    visible(wasShown)
+    visible(wasSelected)
   }
   function visible(on){
-    if(shown===!!on)return
-    shown=!!on
-    if(shown){draw();schedule(0)}
-    else if(!deskActive())clearTimeout(timer)
+    selected=!!on
+    const next=selected&&!document.hidden
+    if(shown===next)return
+    shown=next
+    // Discard stale polls, but let in-flight writes return their room ID.
+    if(!busy)++version
+    draw()
+    schedule(shown?0:undefined)
   }
+  document.addEventListener('visibilitychange',()=>visible(selected))
+  window.addEventListener('offline',()=>{
+    if(!shown&&!deskActive())return
+    if(!busy)++version
+    conceal()
+    notice=unavailable
+    if(!agent&&!chat)online=false
+    draw()
+    schedule()
+  })
+  window.addEventListener('online',()=>schedule(0))
   window.addEventListener('pagehide',reset)
   return {setRole,visible,reset}
 }

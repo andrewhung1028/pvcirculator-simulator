@@ -3,6 +3,8 @@ import {icon,esc} from './ui.js'
 // A deterministic showroom guide is always available, including when the AI provider is offline.
 // Private manuals and order data are never included in the model request.
 const topics=[
+  [/\b(?:emergency|bypass\w*|electrical|emergency stop|guard|conveyor|injur\w*|motor|fire|smoke|jams?|jammed|stuck|remote plc|malfunction\w*|wiring|lockout|interlock)\b|危險|緊急|實機|急停|通電|強制|冒煙|故障|夾住|卡住|卡料|受傷|漏電|觸電|無法啟動/i,
+    'For work on physical equipment, consult qualified personnel and approved site procedures. The simulator cannot control equipment.', 'live','Live chat'],
   [/\b(bom|spares?|parts?|part number|parts list)\b|零件|備品|料號|物料/i,
     'In Manuals & Handover, open Parts list · Service BOM. Search by station, part name or code. Confirm the installed revision before ordering.', 'documents','Open parts list','bom'],
   [/\b(manuals?|documents?|handover|maintenance|installation|sat|training)\b|手冊|交機|保養|安裝/i,
@@ -10,7 +12,7 @@ const topics=[
   [/\b(orders?|progress|dates?|delivery|shipping)\b|進度|交期|訂單/i,
     'In My Overview, select the site and equipment. Open Track my order or Order details to see published updates for that equipment.', 'orders','Open order details'],
   [/\b(plc|start|simulate|simulator|simulation|pause|resume|feed|line|batch)\b|模擬|進料/i,
-    'Open PLC Monitor and choose Start to set up a simulated batch. Open Guide in the monitor to review the controls. The showroom cannot control real equipment.', 'plc','Show PLC Monitor'],
+    'PLC Monitor simulates the line in your browser. Open Guide in the monitor to review the simulation controls. The showroom cannot control real equipment.', 'plc','Show PLC Monitor'],
   [/\b(account|log ?in|sign ?in|passkey|password|microsoft)\b|登入|密碼/i,
     'Staff sign in with Microsoft. New customers use the equipment account supplied by the company. Returning customers use their personal passkey. Select the account icon at the top right to check your role, open My Setting or switch accounts.', 'signin','Account options'],
   [/\b(staff|members?|roles?|access|permissions?)\b|權限|同仁/i,
@@ -21,7 +23,7 @@ const topics=[
     'Choose a yellow station marker for a close-up. Drag to rotate or scroll to zoom. For a floor plan, select Measure in the top bar.', 'help','Showroom guide']
 ]
 export function assistant(root,{has,go}){
-  let connected=false,checked=false,busy=false,epoch=0
+  let connected=false,knowledge=false,checked=false,busy=false,epoch=0
   root.innerHTML='<div class="ask-scroll"><div class="ask-intro"><p class="ask-status" role="status">Checking AI availability…</p>'+
     '<h3>How can we help?</h3><p>Ask about the showroom or find the right place to start.</p><div class="ask-suggestions"></div></div>'+
     '<div class="ask-log" role="log" aria-label="Questions and answers"></div></div>'+
@@ -29,8 +31,8 @@ export function assistant(root,{has,go}){
     '<button class="primary" aria-label="Send question" disabled>'+icon('right',18)+'</button></div><button type="button" class="ask-clear" hidden>Clear conversation</button></form>'
   const find=s=>root.querySelector(s),input=find('textarea'),form=find('form'),send=find('button.primary'),log=find('.ask-log'),clear=find('.ask-clear')
   function status(){
-    find('.ask-status').textContent=connected?'AI assistant':'Website guide · AI not connected'
-    find('.ask-privacy').textContent=connected?'Only your question goes to AI. Omit private details, order numbers and equipment IDs.':'This guide answers common questions on this device. For personal help, choose Live chat.'
+    find('.ask-status').textContent=connected?(knowledge?'AI guide · Website knowledge':'AI assistant'):'Website guide · AI not connected'
+    find('.ask-privacy').textContent=connected?(knowledge?'AI matches your question to reviewed answers on this site. Omit private details and IDs.':'Only your question goes to AI. Omit private details, order numbers and equipment IDs.'):'This guide answers common questions on this device. For personal help, choose Live chat.'
   }
   function welcome(){
     const list=['How do I use the PLC simulator?',has('documents')?'Where are my equipment manuals?':'How do I explore a station?',has('orders')?'How do I check my order?':'How do I sign in?']
@@ -42,7 +44,9 @@ export function assistant(root,{has,go}){
     checked=true
     try{
       const r=await fetch('/api/assistant',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(4000)})
-      connected=r.ok&&(await r.json()).enabled===true
+      const state=r.ok?await r.json():{}
+      connected=state.enabled===true
+      knowledge=connected&&state.mode==='knowledge'
     }catch{connected=false}
     status()
   }
@@ -66,7 +70,7 @@ export function assistant(root,{has,go}){
     bubble('You',text,true)
     const match=topics.find(([pattern])=>pattern.test(text))
     let [,answer,id,label,book]=match||[null,'I can help with the 3D tour, order navigation, manuals and PLC simulation. For other questions, contact our team.','live','Live chat']
-    const waiting=bubble(connected?'AI assistant':'Website guide','Checking…')
+    const waiting=bubble(connected?(knowledge?'AI guide':'AI assistant'):'Website guide','Checking…')
     scroll()
     let source='Website guide'
     if(/@|\b(?:SO-\d{4}-\d+|PVC-\d{2}-[A-Z]{2}-\d+|sk-[\w-]{12,})\b|(?:\+?\d[ ().-]*){10}/i.test(text)){
@@ -78,11 +82,18 @@ export function assistant(root,{has,go}){
         const reply=await r.json()
         if(stamp!==epoch)return
         if(!r.ok||!reply.answer)throw Error()
-        source='AI assistant'
+        source=knowledge?'AI guide':'AI assistant'
+        if(knowledge){
+          const labels={help:'Help & manuals',guide:'Workspace guide',signin:'Account options',orders:'Open order details',documents:'Manuals & Handover',tasks:'My Tasks',live:'Live chat',plc:'Show PLC Monitor',organization:'Members & access'}
+          id=Object.hasOwn(labels,reply.action)?reply.action:null
+          label=labels[id]
+          book=['maintenance','installation','handover','bom'].includes(reply.book)?reply.book:null
+        }
         answer=reply.answer
       }catch{
         if(stamp!==epoch)return
         connected=false
+        checked=false
         status()
       }
     }

@@ -129,3 +129,22 @@ test('Errors, timeouts and incomplete model replies return a generic fallback si
     assert.deepEqual(response.data, { error: 'assistant_unavailable' })
   }
 })
+
+test('Site knowledge answers bilingual navigation questions locally without model credentials or visitor context', async ()=>{
+  const examples=(await import('./support-questions.json',{with:{type:'json'}})).default
+  let network=0
+  const assistant=createAssistant({...configured,PV_SUPPORT_AI:'knowledge'},()=>{network++;throw Error('unexpected external request')})
+  assert.deepEqual((await call(assistant,{method:'GET'})).data,{enabled:true,mode:'knowledge'})
+  for(const [i,{key,q}] of examples.entries()){
+    const r=await call(assistant,{body:{message:q},headers:{cookie:'private=do-not-use','x-vercel-forwarded-for':'192.0.2.'+(i+1)}})
+    assert.equal(r.statusCode,200)
+    assert.equal(r.data.key,key,q)
+    assert.equal(/\p{Script=Han}/u.test(r.data.answer),/\p{Script=Han}/u.test(q),q)
+    assert.doesNotMatch(r.data.answer,/do-not-use|example\.test/)
+    if(key==='unknown')assert.equal(r.data.action,'live')
+  }
+  const onlySite=createAssistant({PV_SUPPORT_AI:'knowledge'},()=>{network++})
+  assert.equal((await call(onlySite,{body:{message:'Where can I find my parts list?'}})).data.book,'bom')
+  assert.equal((await call(onlySite,{body:{message:'Check SO-2027-001'}})).statusCode,400)
+  assert.equal(network,0)
+})

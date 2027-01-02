@@ -1,6 +1,6 @@
 -- Install once after staff-directory.sql. A chat is ephemeral, never a portal or CES event.
 -- UNLOGGED data is local to the primary and can be lost after a restart or failover.
--- Run SELECT public.pv_support_purge() every minute on the DB host for cleanup during
+-- Run SELECT public.pv_support_purge() every minute via /api/support-cleanup for cleanup during
 -- periods without requests. Every chat operation also purges before granting access.
 CREATE VIEW public.pv_support_m01 AS
   SELECT u.digest, u.tenant, u.client_id

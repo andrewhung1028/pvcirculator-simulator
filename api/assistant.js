@@ -1,4 +1,5 @@
 import { isIP } from 'node:net'
+import {guideAnswer} from '../server/support-intent.js'
 
 const hosts = new Set(['www.pvcirculator.com', 'pvcirculator-simulator.vercel.app'])
 const bodyLimit = 8192
@@ -85,8 +86,9 @@ export function createAssistant(env = process.env, request = fetch) {
     if (!/^\/api\/assistant\/?$/.test(req.url) || !hosts.has(h.host) ||
         ((req.method === 'POST' || h.origin !== undefined) && h.origin !== 'https://' + h.host) ||
         (h['sec-fetch-site'] && h['sec-fetch-site'] !== 'same-origin')) return fail(403, 'forbidden')
-    const enabled = Boolean(env.OPENAI_API_KEY?.trim() && env.OPENAI_MODEL?.trim())
-    if (req.method === 'GET') return send(200, { enabled })
+    const guide = env.PV_SUPPORT_AI === 'knowledge'
+    const enabled = guide || Boolean(env.OPENAI_API_KEY?.trim() && env.OPENAI_MODEL?.trim())
+    if (req.method === 'GET') return send(200, guide ? {enabled, mode:'knowledge'} : {enabled})
     if (!enabled) return fail(503, 'not_configured')
     if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(h['content-type'] || '')) return fail(415, 'json_required')
     if (!allow(h['x-vercel-forwarded-for'])) {
@@ -100,6 +102,9 @@ export function createAssistant(env = process.env, request = fetch) {
       return fail(400, 'invalid_json')
     }
     if (question.error) return fail(question.status, question.error)
+    // In knowledge mode even a configured provider is never contacted. No customer
+    // question can run a command, start a subscription session or fetch documents.
+    if (guide) return send(200, guideAnswer(question.message))
     try {
       const response = await request('https://api.openai.com/v1/responses', {
         method: 'POST', redirect: 'error',

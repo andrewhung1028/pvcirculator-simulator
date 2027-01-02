@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
 import {chromium} from 'playwright'
+import {createAssistant} from '../api/assistant.js'
 import {fixtures,origin,hash} from '../tests/portal-fixtures.js'
 import {randomUUID,randomBytes} from 'node:crypto'
 import staffMatrix from '../server/staff-matrix.json' with {type:'json'}
 let count=0
 let today=8
 const f=await fixtures(()=>new Date(Date.UTC(2027,3,today,2,0,count)),{equipment:'PVC-30-US-001'})
+await f.db.exec(readFileSync('server/live-support.sql','utf8'))
 const browser=await chromium.launch({args:["--enable-unsafe-swiftshader"],executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined})
 const tenant=f.env.PVC_ENTRA_TENANT_ID,client=f.env.PVC_ENTRA_CLIENT_ID
 const list={action:'portal-staff-list'},home={action:'portal-orders'}
@@ -36,13 +38,19 @@ async function pageFor(who,width=1440){
     const [name,value]=who.cookie.split('=')
     await context.addCookies([{name,value,url:origin,secure:true,sameSite:'Strict',httpOnly:true}])
   }
+  const guide=createAssistant({PV_SUPPORT_AI:'knowledge'},()=>{throw Error('No external AI in site mode')})
   await context.route('**/*',async route=>{
     const request=route.request()
     const url=new URL(request.url())
     if(url.origin!==origin){errors.push('External request');return route.abort()}
     if(url.pathname==='/api/assistant'){
-      assert.equal(request.method(),'GET')
-      return route.fulfill({json:{enabled:false}})
+      assert.equal(await request.headerValue('cookie'),null)
+      const headers={...request.headers(),host:url.host,'x-vercel-forwarded-for':'192.0.2.33'}
+      const req={headers,url:url.pathname,method:request.method(),body:request.postData()}
+      const res={setHeader(){},end(data){this.data=JSON.parse(data)}}
+      await guide(req,res)
+      assert.equal(res.statusCode,200)
+      return route.fulfill({json:res.data})
     }
     if(url.pathname==='/api/ces'){
       const r=await f.http(request.postDataJSON(),await request.headerValue('cookie')||'',{'x-vercel-forwarded-for':'192.0.2.'+(++count%230+1)})
@@ -92,6 +100,70 @@ try{
   const indices=flags=>[...flags].flatMap((v,i)=>v==='1'?[i]:[])
   // Optional mobile document pass using the same authority, fixtures and role checks.
   const manualsOnly=process.argv.includes('--manuals')
+  const supportCounts={desk:0,requester:0}
+  async function checkLive(p,who,role){
+    const chat=(cookie,op,body={},status=200)=>call(cookie,{action:'support-chat',op,...body},status)
+    const live=p.locator('#support-live')
+    const message='Manuals question from '+role
+    // A separate fixture M01 keeps intake open while requester checks run in parallel.
+    if(role!=='M01')await chat(root,'desk',{available:true})
+    await p.click('#my-support')
+    await p.locator('#support-pane[aria-label="My Support"]').waitFor()
+    await p.getByText('AI guide · Website knowledge',{exact:true}).waitFor()
+    const question=p.locator('.ask-form textarea')
+    await question.fill('Where is the parts list?')
+    await question.press('Enter')
+    const response=p.locator('.ask-log article').last()
+    // The temporary “Checking…” bubble also carries the AI guide heading.
+    await response.locator('button').waitFor()
+    assert.equal(await response.locator('strong').innerText(),'AI guide')
+    assert.match(await response.innerText(),/Service BOM/)
+    const entitled=!!await p.locator('#task-pane [data-area=documents]').count()
+    assert.equal(await response.locator('button').innerText(),entitled?'Manuals & Handover':'Check workspace access')
+    await p.click('[data-support-mode=live]')
+    if(role==='M01'){
+      const toggle=live.locator('#live-available')
+      await live.locator('#live-rooms').waitFor()
+      assert.equal(await toggle.textContent(),'Available')
+      await toggle.click()
+      await live.getByText('Online',{exact:true}).waitFor()
+      const {id,token}=await chat('','start',{message})
+      // Refresh intake immediately and claim only the room created for this scenario.
+      await toggle.click()
+      await live.getByText('Offline',{exact:true}).waitFor()
+      await toggle.click()
+      await live.locator('[data-live-claim="'+id+'"]').click()
+      await live.locator('#live-log').getByText(message,{exact:true}).waitFor()
+      await live.locator('#live-input').fill('See Help & manuals.')
+      await live.locator('#live-send').click()
+      await live.locator('#live-log .lc-own').waitFor()
+      const room=await chat('','read',{id,token})
+      assert.equal(room.state,'active')
+      assert.deepEqual(room.messages,[{from:'user',text:message},{from:'staff',text:'See Help & manuals.'}])
+      await live.locator('#live-end').click()
+      await live.getByText('Chat ended').waitFor()
+      assert.equal((await chat('','read',{id,token})).state,'ended')
+      await live.locator('#live-queue').click()
+      await toggle.click()
+      await live.getByText('Offline',{exact:true}).waitFor()
+      supportCounts.desk++
+    }else{
+      await live.locator('#live-input').fill(message)
+      assert.equal(await live.locator('#live-available,#live-rooms,#live-queue,[data-live-claim]').count(),0)
+      const started=p.waitForResponse(r=>r.url().endsWith('/api/ces')&&r.request().postDataJSON().op==='start')
+      await live.locator('#live-send').click()
+      const {id,state}=await (await started).json()
+      assert.equal(state,'waiting')
+      await live.locator('#live-log .lc-own').getByText(message,{exact:true}).waitFor()
+      for(const op of ['desk','claim','agent-read','reply','finish']){
+        const denied=await chat(who.cookie,op,{id,available:true,message:'Denied'},401)
+        assert.equal(denied.error,'login_required')
+      }
+      await live.locator('#live-end').click()
+      await live.getByText('Chat ended').waitFor()
+      supportCounts.requester++
+    }
+  }
   async function expandShortcuts(p){
     const toggle=p.locator('[aria-controls="manual-links"]')
     assert.equal(await toggle.getAttribute('aria-expanded'),'false')
@@ -117,6 +189,9 @@ try{
       }else assert.equal(result.content,undefined)
     }
     const p=await pageFor(who,390)
+    await checkLive(p,who,id)
+    await p.click('#support-close')
+    await p.locator('#task-pane').waitFor()
     if(allowed.includes('documents')){
       await expandShortcuts(p)
       assert.equal(await p.locator('#work-documents').count(),0)
@@ -187,10 +262,9 @@ try{
     await profile.waitFor({state:'hidden'})
     await p.locator('#task-pane [data-area=tasks]').waitFor()
   }
-  async function checkShared(p,allowed){
+  async function checkShared(p,allowed,who,id){
     // Three pinned panels leave room for only one of Overview and its current tool.
-    await p.click('#my-support')
-    await p.locator('#support-pane').waitFor()
+    await checkLive(p,who,id)
     await p.locator('#work-tabs [data-face=overview]').click()
     assert(await p.locator('#task-pane').isVisible())
     assert(await p.locator('#work-zone').isHidden())
@@ -244,7 +318,10 @@ try{
       await p.click('.work-panel:visible .tab-help')
       const guide=p.locator('#work-guide')
       assert.equal(await guide.locator('.ch-steps li').count(),3)
-      assert.equal(await guide.locator('details').count(),4)
+      assert.equal(await guide.locator('details').count(),5)
+      const accountHelp=guide.locator('details').filter({hasText:'Where are my account settings?'})
+      await accountHelp.locator('summary').click()
+      assert.match(await accountHelp.innerText(),/My Setting.*separate browser tab/)
       assert.match(await guide.innerText(),/Not released/)
       await guide.locator('button[data-jump=documents]').first().click()
       await p.click('#work-documents [data-jump=orders]')
@@ -312,7 +389,7 @@ try{
       if(x==='organization')await p.locator('[data-directory] li').first().waitFor()
     }
     assert.equal(await p.locator('#work-strip [role=tab]').count(),allowed.length)
-    await checkShared(p,allowed)
+    await checkShared(p,allowed,who,id)
     await p.click('[data-switch=tasks]')
     await p.locator('#work-tasks').waitFor()
     assert.equal(await p.locator('#work-panels > :visible').count(),1)
@@ -453,6 +530,9 @@ try{
   }
   await verify('post')
   assert.deepEqual(errors,[])
+  assert.deepEqual(supportCounts,{desk:2,requester:48})
+  assert.equal((await f.db.query('SELECT 1 FROM pv_support_rooms')).rows.length,0)
+  console.log('PASS 50 My Support roles: 2 M01 desk workflows, 48 requester chats, 240 denied staff actions')
   console.log(manualsOnly?'PASS 50 mobile manual views and file access checks':'PASS 50 workspaces, 2970 permissions, order isolation, tabs and PLC state')
 }finally{
   await browser.close()

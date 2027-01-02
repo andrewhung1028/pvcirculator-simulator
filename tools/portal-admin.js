@@ -137,7 +137,7 @@ async function main(mode){
     const result=await transaction(pool,async db=>{
       if(mode==='rehearse'||mode==='install'){
         await db.query("SET LOCAL lock_timeout='2s'")
-        for(const file of ['portal','customer-roles','equipment-access','staff-access','staff-directory'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
+        for(const file of ['portal','customer-roles','equipment-access','staff-access','staff-directory','live-support'])await db.query(readFileSync(new URL('../server/'+file+'.sql',import.meta.url),'utf8'))
       }
       await verifyGrants(db)
       if(mode==='rehearse')throw rollback

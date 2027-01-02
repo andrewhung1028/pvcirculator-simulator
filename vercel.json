@@ -1,5 +1,6 @@
 {
   "functions": { "api/ces.js": { "includeFiles": "server/sheets/*.pdf" } },
+  "crons": [{ "path": "/api/support-cleanup", "schedule": "* * * * *" }],
   "framework": null,
   "buildCommand": "npm test && npm run build",
   "outputDirectory": "dist",
