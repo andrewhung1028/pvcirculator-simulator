@@ -5,6 +5,30 @@ import {layoutHTML, measureLayout, equipmentSize, electricalSpec, footprintValue
 const room = {plan: 'Premium', lines: 1, length: 30, roomWidth: 14, aisle: 3.5}
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`)
 
+test('Measure separates process water, site power and compressed air for the selected line',()=>{
+  for(const plan of ['Basic','Economic','Premium']){
+    const html=layoutHTML({version:'3.0',plan})
+    assert.match(html,/Site utilities/)
+    assert.match(html,/Dry separation needs no process water.*cooling water and drainage/)
+    assert.match(html,/three-phase power.*separate circuit/s)
+    assert.match(html,/Compressed air.*pressure, normal and peak flow, and air quality/s)
+    assert.doesNotMatch(html,/\bkVA\b|\bkW\b|\bHP\b|\bbar\b|L\/min|\bpsi\b|\bPLUS\b/)
+  }
+  const premium={version:'2.2',plan:'Premium'}
+  assert.match(layoutHTML(premium),/380 V, 3-phase.*103\.66 kW installed, 46\.07 kW average/s)
+  assert.match(layoutHTML({...premium,plus:true}),/138\.66 kW installed, 74\.07 kW average/)
+  assert.match(layoutHTML({version:'3.0',plan:'Basic',plus:true}),/additional utilities for PLUS/)
+})
+
+test('Mobile site utilities describe the support container without importing fixed-line figures',()=>{
+  const html=layoutHTML({mobile:true})
+  assert.match(html,/2\.0 Mobile · Per line/)
+  assert.match(html,/Confirm water supply and drainage/)
+  assert.match(html,/Power requirements are pending confirmation/)
+  assert.match(html,/support container houses the compressor/)
+  assert.doesNotMatch(html,/no process water|three-phase|dry cold-air unit|\bHP\b|\bkVA\b|\bkW\b/)
+})
+
 test('Mobile uses the deployed envelope for both units and has no confirmed line power',()=>{
   const mobile={mobile:true}
   const size=equipmentSize(mobile)
