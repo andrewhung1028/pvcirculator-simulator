@@ -1,3 +1,4 @@
+@import "./cta.css";
 @font-face{font-family:Manrope;src:url('/Manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
 :root{font:540 14px/1.45 Manrope,system-ui,sans-serif;--ink:#161c23;--sub:#536372;--line:#dbe2e8;--wash:#f4f6f8;--yellow:#ffda18;--pad:clamp(16px,4.5vw,30px);color:var(--ink);background:white}
 *{box-sizing:border-box}body,h1,h2,h3,p,dl,dd{margin:0}
@@ -17,7 +18,7 @@ button:hover{background:#eef2f5}
 button:disabled{cursor:default}
 button:focus-visible,summary:focus-visible{outline:3px solid #2674b7;outline-offset:1px}
 svg{width:17px;height:17px;flex:none}
-.primary{background:var(--yellow);padding:0 18px;min-height:42px;font-weight:800}
+.primary{background:var(--yellow);padding:0 18px;min-height:42px}
 .primary:hover{background:#f1c900}
 .line{border:1px solid #ced6dd}
 #steps{display:flex;padding:16px var(--pad) 0;gap:8px}
@@ -168,3 +169,5 @@ select{max-width:100%}
 @media(max-width:380px){.step i{display:none}.step{justify-content:center}}
 
 [hidden]{display:none!important}
+
+button.primary,#foot button.primary,.record .btns button.primary{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight)}

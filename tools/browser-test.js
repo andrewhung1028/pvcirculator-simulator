@@ -21,6 +21,15 @@ const click=(p,label)=>p.getByRole('button',{name:label,exact:true}).click()
 const text=(p,sel)=>p.locator(sel).textContent()
 const show=(p,sel)=>p.locator(sel).first().waitFor({state:'visible'})
 const form=async(p,fields)=>{for(const [key,value] of Object.entries(fields))await p.fill('[name='+key+']',value)}
+async function checkYellowLabels(page,selectors,size){
+  for(const selector of selectors){
+    const label=await page.locator(selector).evaluate(el=>{
+      const css=getComputedStyle(el)
+      return [css.fontSize,css.fontWeight]
+    })
+    assert.deepEqual(label,[size,'700'],selector)
+  }
+}
 const contact={company:'Sandbox Co',email:'visitor@example.invalid'}
 try{
   const geo=await browser.newPage()
@@ -47,6 +56,7 @@ try{
   await geo.close()
   console.log('PASS automatic European market, country prefill and campaign URL')
   const p=await open()
+  await checkYellowLabels(p,['#plc-toggle','#quick-toggle','#play','#book'],'13px')
   assert.equal(await text(p,'#heading h1'),'3.0 Standard')
   assert.deepEqual(await p.locator('#mode button:visible').allTextContents(),['Process','Rendered','Specs'])
   await p.click('#specs-open')
@@ -200,6 +210,7 @@ try{
   await show(p,'#qe-output')
   assert.equal(await p.inputValue('#qe-model'),'2')
   const bookBounds=await p.locator('#book').boundingBox()
+  await checkYellowLabels(p,['#qe-report'],'13px')
   const reportBounds=await p.locator('#qe-report').boundingBox()
   assert.ok(Math.abs(bookBounds.y-reportBounds.y)<1)
   assert.equal(bookBounds.height,reportBounds.height)
@@ -606,10 +617,13 @@ try{
   await host.getByText('Factory observation for browser test.').first().waitFor()
   await host.close();await guest.close()
   const mobile=await open('',390,844)
+  await checkYellowLabels(mobile,['#book','#play'],'12px')
+  await checkYellowLabels(mobile,['#plc-toggle'],'0px')
   assert.ok(await mobile.locator('#hmi').isHidden())
   await mobile.click('#menu')
   assert.equal(await mobile.locator('#body [data-page=updates]').count(),0)
   await mobile.click('#body [data-page=configure]')
+  await checkYellowLabels(mobile,['#apply'],'12px')
   await mobile.click('#compare-models')
   const selectors=mobile.locator('#comparison-grid select')
   await selectors.last().selectOption({label:'2.0 Mobile'})

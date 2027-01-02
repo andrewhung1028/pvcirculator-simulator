@@ -1,0 +1,3 @@
+/* Match the showroom PLC Monitor label across yellow text actions. */
+:root{--cta-font-size:13px;--cta-font-weight:700}
+@media(max-width:719px){:root{--cta-font-size:12px}}

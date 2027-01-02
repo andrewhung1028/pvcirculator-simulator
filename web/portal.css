@@ -1,3 +1,4 @@
+@import "./cta.css";
 @import "./quick-signin.css";
 @font-face{font-family:Manrope;src:url('/Manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box}
@@ -71,3 +72,5 @@ main.settings{max-width:780px}
 .settings #settings-device .tag{font-variant-numeric:tabular-nums}
 .settings .panel>.button,.settings #forget-device{min-height:44px}
 .settings #notice{overflow-wrap:anywhere}
+
+button.primary,a.button.primary{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight)}
