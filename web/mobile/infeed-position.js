@@ -6,7 +6,7 @@ export const frameHeight=.036
 // 2.2 STEP: top frame underside 4994.816, lowered deck 4084.816.
 // Transfer that 910 mm difference to G4, not the absolute CAD origin.
 // The 2.2 pallet is shorter than its load. Use a full-length Mobile skin.
-export const beltTop=1.2909,frameFront=-9.9705-.010
+export const beltTop=1.2909,frameFront=-9.9705-.012-.010 // G4 entrance skin + free gap
 export const infeedCenter=frameFront-.815
 export const deckX=-11.1105,deckShift=frameFront-1-deckX
 export const palletHeight=.110,stopOffset=.800
@@ -14,7 +14,7 @@ export const lowDeck=beltTop-.910,baseHeight=lowDeck-.200
 export const stackHeight=5*frameHeight // five panels below the tracked panel
 export const lastSheet=new URLSearchParams(globalThis.location?.search).get('review')==='last'
 
-export const dropStroke=.136,forwardStroke=.350,freeTravel=.118,backOff=.030
+export const dropStroke=.136,forwardStroke=.350,freeTravel=.106,backOff=.030
 // Invert the smoothstep stroke at first contact, on the same clock as progressAt.
 export const contactAt=Number((.30+.20*(.5-Math.sin(Math.asin(1-2*freeTravel/forwardStroke)/3))).toFixed(12))
 export const beamOrigin=[-9.8505,beltTop+frameHeight,-.5279]
