@@ -112,7 +112,7 @@ header .right :is(#help,#support-toggle)[aria-expanded=true]{background:#161c23;
   .ask-form{padding:9px}
   .ask-form textarea{font-size:14px}
 }
-#work-panels>:is(#measure,#quick-estimate,#booking){height:100%;width:100%;border:0}
+#work-panels>:is(#measure,#quick-estimate,#booking,#specs-panel){height:100%;width:100%;border:0}
 body.ws-quarters #measure-divider,body.ws-stack #measure-divider{display:none}
 #work-tabs button[data-face][aria-pressed=true]{background:var(--ink);color:white}
 @container(max-width:345px){

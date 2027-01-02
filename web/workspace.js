@@ -12,6 +12,7 @@ export function workspace({mobile,refresh,closeSide,profile,help,showSide,releas
   const body=document.body,stage=$('exhibit'),hmi=$('hmi'),list=$('workspace-list')
   const tabs=$('work-tabs')
   const sideTools=new Map([
+    ['specs-panel',{title:'Specs',icon:'specs'}],
     ['measure',{title:'Measure',icon:'ruler'}],
     ['quick-estimate',{title:'Quick Estimate',icon:'calculator'}],
     ['booking',{title:'Book a tour',icon:'calendar'}]

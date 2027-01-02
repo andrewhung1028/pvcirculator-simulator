@@ -1,3 +1,4 @@
+import {mobilePoster} from './mobile/player.js'
 import {models,modelName,economicProcess} from './models.js'
 import {mobileStationCount} from './mobile/mobile.js'
 import {equipmentSize,powerKW,footprintValues} from './layout.js'
@@ -23,7 +24,7 @@ export function modelSummary(m){
 }
 
 // The preview can be compared without becoming a fixed line for pricing or PLUS.
-export const mobilePreview={mobile:true,name:'2.0 Mobile',ratedPanelsPerHour:60,image:'/mobile-dc04-poster.jpg'}
+export const mobilePreview={mobile:true,name:'2.0 Mobile',panelRange:{length:[1604,2218],width:[965,1079]},ratedPanelsPerHour:60,image:mobilePoster}
 const choices=[models[0],mobilePreview,...models.slice(1)]
 const nameOf=m=>m===mobilePreview?m.name:modelName(m)
 
@@ -52,6 +53,7 @@ export function processSpecs(m){
   return rows.map(row=>[row[0],valueFor(m,row)]).filter(([,v])=>v!=='')
 }
 
+export const fitNote='These ranges are estimates for framed panels. Confirm fit with a sample panel before ordering.'
 export function panelSpecs(model){
   const range=axis=>model.panelRange?.[axis]?.map(n=>n.toLocaleString('en-US')).join('–')??''
   return [['Panel length',range('length')],['Panel width',range('width')]]
@@ -98,7 +100,7 @@ function comparisonTable(columns,selected,compact,unit){
       `<td${highlight(m)}>${valueFor(m,row)}</td>`).join('')}</tr>`).join('')}</tbody>
   </table>
   ${columns.some(m=>m.version==='2.2')?'<p class="mobile-note"><strong>2.2 Premium</strong> Dimensions and power are reference values. Collection equipment may extend beyond the nominal width.</p>':''}
-  ${modern?`<p class="mobile-note"><strong>3.0</strong> These panel sizes are design recommendations. Confirm fit for your frame profile. Rated capacity assumes standard 60-cell panels. For Standard and Economic, it excludes time spent removing junction boxes before loading.</p>
+  ${modern?`<p class="mobile-note"><strong>3.0</strong> Rated capacity assumes standard 60-cell panels. For Standard and Economic, it excludes time spent removing junction boxes before loading.</p>
     <p class="mobile-note">Footprints include dust collectors, filters and bag stands. Allow extra space for service and access.</p>`:''}
   ${columns.includes(mobilePreview)?`<p class="mobile-note"><strong>2.0 Mobile · Planned layout</strong>
     The deployed footprint includes the open wings and the aisle between containers. Allow extra space for trucks and lifting.
@@ -141,6 +143,7 @@ function openPanel(id,title,trigger,content,onChoose){
 export function compareModels(selected,update){
   const {back,signal}=openPanel('model-comparison','Compare models','compare-models',`
     <label class="compare-units">Equipment units<select id="compare-unit" aria-label="Footprint units"><option>m</option><option>ft</option></select></label>
+    <p class="mobile-note"><strong>Panel sizes</strong> ${fitNote}</p>
     <div id="comparison-grid"></div>
     <h3>What changes from 2.x to 3.x?</h3>
     <div class="generation-notes">

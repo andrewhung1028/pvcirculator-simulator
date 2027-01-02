@@ -88,7 +88,7 @@ addEventListener('error',retryEntry,true)</script>
     <button id="deploy" hidden aria-pressed="false" title="Deployment"><i data-ico="truck"></i>Deploy</button>
     <button id="process" aria-pressed="false" title="Process view · 製程"><i data-ico="layers"></i>Process</button>
     <button id="rendered" aria-pressed="true" title="Rendered view · 渲染圖"><i data-ico="box"></i>Rendered</button>
-    <button id="specs-open" aria-haspopup="dialog" title="Equipment specifications"><i data-ico="specs"></i>Specs</button>
+    <button id="specs-open" aria-controls="specs-panel" aria-expanded="false" title="Equipment specifications"><i data-ico="specs"></i>Specs</button>
   </div>
   <div id="exchange" role="status" hidden><b></b><span></span></div>
   <button id="detail-back" hidden><i data-ico="left"></i>Exit detail</button>
@@ -178,6 +178,13 @@ addEventListener('error',retryEntry,true)</script>
   <div id="measure-body"><p class="muted" role="status">Loading units…</p></div>
 </aside>
 <aside id="quick-estimate" aria-labelledby="qe-title" hidden></aside>
+<aside id="specs-panel" aria-labelledby="specs-title" hidden>
+  <div class="dialoghead">
+    <h2 id="specs-title" tabindex="-1">Specs</h2>
+    <button id="specs-close" aria-label="Close specifications"><i data-ico="close"></i></button>
+  </div>
+  <div id="specs-body"></div>
+</aside>
 <aside id="booking" aria-labelledby="booking-title" hidden>
   <div class="dialoghead">
     <h2 id="booking-title" tabindex="-1">Book a California tour</h2>
