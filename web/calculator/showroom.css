@@ -4,6 +4,6 @@
 .bc-calculator #operation{min-height:0;padding-block:36px}
 .bc-calculator .pageShell{width:min(1080px,92%)}
 .bc-calculator .run-volume{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#f3f6f7;margin-top:22px;padding:13px 16px;border-radius:8px;font-size:14px}
-.bc-calculator .run-volume button{padding:9px 14px;background:#ffda18;border:0;border-radius:6px;color:#161c23}
+.bc-calculator .run-volume button{padding-inline:14px;background:#ffda18;border:0;color:#161c23}
 
-.bc-calculator .run-volume button,.bc-result-actions button.pv-button{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight)}
+.bc-calculator .run-volume button,.bc-result-actions button.pv-button{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight);height:var(--cta-height);min-height:var(--cta-height);border-radius:var(--cta-radius);padding-block:0}

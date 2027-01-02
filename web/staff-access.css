@@ -18,7 +18,7 @@ button:hover{background:#eef2f5}
 button:disabled{cursor:default}
 button:focus-visible,summary:focus-visible{outline:3px solid #2674b7;outline-offset:1px}
 svg{width:17px;height:17px;flex:none}
-.primary{background:var(--yellow);padding:0 18px;min-height:42px}
+.primary{background:var(--yellow);padding:0 18px}
 .primary:hover{background:#f1c900}
 .line{border:1px solid #ced6dd}
 #steps{display:flex;padding:16px var(--pad) 0;gap:8px}
@@ -170,4 +170,4 @@ select{max-width:100%}
 
 [hidden]{display:none!important}
 
-button.primary,#foot button.primary,.record .btns button.primary{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight)}
+button.primary,#foot button.primary,.record .btns button.primary{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight);height:var(--cta-height);min-height:var(--cta-height);border-radius:var(--cta-radius);padding-block:0}

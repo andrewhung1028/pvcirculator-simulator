@@ -51,7 +51,8 @@ code{font-size:13px;user-select:all;overflow-wrap:anywhere}
 #role-editor{scroll-margin:24px}
 .setup{max-width:480px}
 .setup input:not([type=checkbox]){width:100%;font-size:16px}
-.setup form button{width:100%;min-height:48px}
+.setup form button{width:100%}
+.setup form button:not(.primary){min-height:48px}
 .first-time a{font-weight:750}
 .microsoft{display:flex;align-items:center;justify-content:center;gap:11px;border-color:#858585;border-radius:5px;font:500 15px "Segoe UI",Arial,sans-serif;color:#272727;min-height:49px}
 .setup form+a{display:block;text-align:center;margin-top:18px;font-weight:700}
@@ -70,7 +71,7 @@ code{font-size:13px;user-select:all;overflow-wrap:anywhere}
 main.settings{max-width:780px}
 .settings #settings-device .remember-device{padding-block:7px}
 .settings #settings-device .tag{font-variant-numeric:tabular-nums}
-.settings .panel>.button,.settings #forget-device{min-height:44px}
+.settings .panel>.button:not(.primary),.settings #forget-device{min-height:44px}
 .settings #notice{overflow-wrap:anywhere}
 
-button.primary,a.button.primary{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight)}
+button.primary,a.button.primary{font-size:var(--cta-font-size);font-weight:var(--cta-font-weight);height:var(--cta-height);min-height:var(--cta-height);border-radius:var(--cta-radius);padding-block:0;display:inline-flex;align-items:center;justify-content:center}

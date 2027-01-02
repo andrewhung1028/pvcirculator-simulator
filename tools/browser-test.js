@@ -25,9 +25,9 @@ async function checkYellowLabels(page,selectors,size){
   for(const selector of selectors){
     const label=await page.locator(selector).evaluate(el=>{
       const css=getComputedStyle(el)
-      return [css.fontSize,css.fontWeight]
+      return [css.fontSize,css.fontWeight,el.offsetHeight,css.borderRadius]
     })
-    assert.deepEqual(label,[size,'700'],selector)
+    assert.deepEqual(label,[size,'700',page.viewportSize().width<=719?35:38,'8px'],selector)
   }
 }
 const contact={company:'Sandbox Co',email:'visitor@example.invalid'}
@@ -617,7 +617,7 @@ try{
   await host.getByText('Factory observation for browser test.').first().waitFor()
   await host.close();await guest.close()
   const mobile=await open('',390,844)
-  await checkYellowLabels(mobile,['#book','#play'],'12px')
+  await checkYellowLabels(mobile,['#quick-toggle','#book','#play'],'12px')
   await checkYellowLabels(mobile,['#plc-toggle'],'0px')
   assert.ok(await mobile.locator('#hmi').isHidden())
   await mobile.click('#menu')
