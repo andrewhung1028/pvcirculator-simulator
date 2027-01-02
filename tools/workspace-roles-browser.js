@@ -88,6 +88,15 @@ try{
   const indices=flags=>[...flags].flatMap((v,i)=>v==='1'?[i]:[])
   // Optional mobile document pass using the same authority, fixtures and role checks.
   const manualsOnly=process.argv.includes('--manuals')
+  async function expandShortcuts(p){
+    const toggle=p.locator('[aria-controls="manual-links"]')
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false')
+    assert.equal(await p.locator('[data-read]:visible').count(),0)
+    await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true')
+    assert.equal(await p.locator('[data-read]:visible').count(),6)
+    assert(await p.locator('#task-pane').isVisible())
+  }
   async function exerciseManuals(who,id,phase,allowed,rights){
     const mode=id.startsWith('M')?'staff':'customer'
     const args={action:'portal-handover',scope:f.A.scope,mode}
@@ -105,6 +114,8 @@ try{
     }
     const p=await pageFor(who,390)
     if(allowed.includes('documents')){
+      await expandShortcuts(p)
+      assert.equal(await p.locator('#work-documents').count(),0)
       for(const file of files.slice(0,5)){
         await p.click('[data-read='+file+']')
         const d=p.locator('[data-book='+file+'][open]')
@@ -125,7 +136,7 @@ try{
       await p.fill('.manual-search','SEHT1204')
       await p.getByText('2 matching parts').waitFor()
       assert.equal(await p.locator('[data-library] article').count(),236)
-    }else assert.equal(await p.locator('[data-read],[data-area=documents]').count(),0)
+    }else assert.equal(await p.locator('[data-read],[data-area=documents],[aria-controls=manual-links]').count(),0)
     await p.context().close()
     assert.deepEqual(errors,[])
     console.log('PASS',phase,id,canSave?'read and download':hasView?'read only':id==='M01'?'model preview':'restricted')
@@ -193,10 +204,14 @@ try{
       await p.click(area(x))
       assert.equal(await p.locator('#work-strip [aria-selected=true]').getAttribute('data-switch'),x)
       if(x==='documents'){
+        await expandShortcuts(p)
         await p.click('[data-read=orientation]')
         const book=p.locator('#work-documents [data-book=orientation][open]')
         await book.waitFor()
         await book.locator('details summary').first().click()
+        await p.click('[aria-controls="manual-links"]')
+        assert.equal(await p.locator('[data-read]:visible').count(),0)
+        assert(await book.locator('details[open]').first().isVisible())
         assert.match(await book.innerText(),/Assumption/)
         assert.equal(await p.locator('#work-documents [data-file]').count(),rights.includes(31)?9:0)
         const req={action:'portal-handover',mode:customer?'customer':'staff',scope:f.A.scope,file:'log'}
@@ -334,7 +349,7 @@ try{
   await changeMember(f.buyer,restricted,'assign',{phase:'pre',roles:['R08'],deny:[30]})
   await refresh()
   await page.locator('#work-documents').waitFor({state:'detached'})
-  assert.equal(await page.locator('[data-switch=documents],[data-jump=documents]').count(),0)
+  assert.equal(await page.locator('[data-switch=documents],[data-jump=documents],[aria-controls=manual-links],[data-read]').count(),0)
   await call(restricted.cookie,{action:'portal-handover',mode:'customer',scope:f.A.scope,file:'maintenance'},403)
   await changeMember(f.buyer,restricted,'revoke')
   await refresh()

@@ -116,7 +116,13 @@ export function workspace({mobile,refresh,closeSide,profile}){
   small.onclick=()=>{setTasks('mini');dock.focus()}
   dock.onclick=()=>setTasks('open')
   $('task-close').onclick=()=>{setTasks('closed');avatar.focus()}
-  function menu(){
+  function setManualLinks(expanded){
+    const toggle=list.querySelector('[aria-controls="manual-links"]')
+    if(!toggle)return
+    toggle.setAttribute('aria-expanded',String(expanded))
+    $('manual-links').hidden=!expanded
+  }
+  function menu(switched){
     const {platform,orders,order:o,staff}=data
     const role=platform?.role||o?.roles?.[0]
     const name=staff?(role?matrix.roles[Number(role.slice(1))-1]:'Microsoft staff'):(o?.access?.roles?.includes('OWN')?'Organization Owner':'Customer')
@@ -130,6 +136,7 @@ export function workspace({mobile,refresh,closeSide,profile}){
     const picker='<div class="ws-scope" title="'+esc(label)+'">'+icon(o?'box':'shield',20)+'<div>'+region+'</div>'+
       (select?icon('down',16)+select:'')+'</div>'
     const moreOpen=list.querySelector('.ch-more')?.open
+    const manualsOpen=!switched&&$('manual-links')?.hidden===false
     pane.classList.add('customer-home')
     pane.querySelector('[data-manual-help]')?.remove()
     {
@@ -139,9 +146,12 @@ export function workspace({mobile,refresh,closeSide,profile}){
     list.innerHTML=staff?staffHome(data,items,picker):home(data,items,picker,select)
     const more=list.querySelector('.ch-more')
     if(more&&moreOpen)more.open=true
+    if(manualsOpen)setManualLinks(true)
     $('ws-user').innerHTML='<button data-area="account" aria-label="My Account">'+icon('account',24)+'<span><strong>My Account</strong><small>'+esc(name)+'</small></span><b id="workspace-tag">'+esc(staff?(role?role+' · Active':'Staff'):'Customer')+'</b>'+icon('prev',14)+'</button>'
   }
   pane.addEventListener('click',e=>{
+    const toggle=e.target.closest('[aria-controls="manual-links"]')
+    if(toggle)return setManualLinks(toggle.getAttribute('aria-expanded')!=='true')
     const book=e.target.closest('[data-read]')
     if(book&&item('documents')){
       open('documents')
@@ -308,7 +318,7 @@ export function workspace({mobile,refresh,closeSide,profile}){
         scope=order?.id||''
         data=next;version=key;items=sections(next)
         for(const old of [...opened])if(!item(old))drop(old)
-        menu()
+        menu(switched)
         if(switched){
           $('workspace-body').scrollTop=0
           for(const el of panels.querySelectorAll('.work-body'))el.scrollTop=0

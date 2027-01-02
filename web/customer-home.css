@@ -118,6 +118,15 @@
  .customer-home .task-head{gap:4px}
  .customer-home .task-tools button[data-manual-help]{min-height:30px}
 }
+.manual-heading{display:flex;align-items:center;gap:4px}
+.manual-heading>[data-area]{flex:1;min-width:0}
+.manual-heading>.ch-row>svg:last-child{display:none}
+#task-pane .manual-heading [aria-controls="manual-links"]{display:grid;place-items:center;width:44px;min-height:44px;padding:0;color:#344655;background:transparent;border:0;border-radius:7px}
+#task-pane .manual-heading [aria-controls="manual-links"]:hover{background:#e6edf3}
+.manual-heading [aria-expanded=true] svg{transform:rotate(180deg)}
+.ch-summary .manual-heading{margin-top:15px}
+#task-pane .manual-heading button.ch-main{margin-top:0}
+.ch-summary .manual-links{margin-block:8px 0}
 .manual-links{margin:0 0 8px 11px;padding-left:14px;border-left:2px solid #e0e6eb}
 #task-pane .manual-links button{background:transparent;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:6px;padding:8px 6px;width:100%;font-size:clamp(13px,2.8cqw,16px);font-weight:670;color:#234560;border-radius:5px;min-height:36px}
 #task-pane .manual-links button:hover{background:#edf3f7}

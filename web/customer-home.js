@@ -25,11 +25,13 @@ export function home({order:o},items,picker,select){
   const pick='<div class="ch-pick"><span class="ch-kicker">Site &amp; equipment</span>'+
     '<div class="ch-location">'+icon('location',19)+'<div><strong>'+esc(o.site)+'</strong><small>'+esc(o.equipment)+'</small></div>'+
     (select?'<span>Switch '+icon('down',15)+'</span>'+select:'')+'</div></div>'
+  const primaryManual=post&&can('documents')
   const summary='<div class="ch-summary"><div class="ch-order"><strong>'+esc(o.order_ref)+'</strong><span>'+(post?'After handover':'Before handover')+'</span></div>'+meter+
-    '<button class="primary ch-main" data-area="'+(post&&can('documents')?'documents':'orders')+'">'+(post&&can('documents')?'View handover & manuals':'Track my order')+icon('right',17)+'</button></div>'
+    (primaryManual?manualLinks('<button class="primary ch-main" data-area="documents">View handover &amp; manuals'+icon('right',17)+'</button>',o.manualPack):
+      '<button class="primary ch-main" data-area="orders">Track my order'+icon('right',17)+'</button>')+'</div>'
   const shortcuts='<section class="ch-links"><h3>Quick access</h3>'+
-    (post&&can('documents')?row('orders','Order details','Delivery and acceptance','truck'):can('documents')?row('documents','Manuals &amp; handover','Operation, maintenance and SAT','folder'):'<button class="ch-row" data-manual-access>'+icon('lock',19)+'<span>Manual access<small>Find out how to get access</small></span>'+icon('next',16)+'</button>')+
-    (o.manualPack&&can('documents')?manualLinks():'')+
+    (primaryManual?row('orders','Order details','Delivery and acceptance','truck'):
+      can('documents')?manualLinks(row('documents','Manuals &amp; handover','Operation, maintenance and SAT','folder'),o.manualPack):'<button class="ch-row" data-manual-access>'+icon('lock',19)+'<span>Manual access<small>Find out how to get access</small></span>'+icon('next',16)+'</button>')+
     row('tasks','My tasks',pending?'Review assigned work':'Nothing due right now','tasks')+row('alerts','Order updates','Progress and delivery dates','bell')+
     row('plc','Try the PLC simulator','Simulation only','plc')+'</section>'
   const more='<details class="ch-more"><summary>'+icon('layers',19)+'More tools'+icon('down',16)+'</summary>'+
@@ -52,7 +54,7 @@ export function customerPanel(id,{order:o,orders},items){
       '<li><strong>Keep your place</strong><p>Switch tabs to continue where you left off. Use the minus button to minimize the panel.</p></li></ol>'+route:
       '<p>Accept your equipment invitation to see your order. If there is no invitation, ask your organization administrator to check your work email and equipment access.</p>'+route)+
       '<h3>Common questions</h3>'+
-      (o?.access?topic('Where are my manuals?',can('documents')?'Choose a manual in My Overview or open the handover tab below. Select a chapter to read or open the parts list and search by station, name or code. Amber text marks assumptions. Downloads require a separate permission. “Not released” means a file is not available yet. Contact your project manager if you need it.':'Your current role cannot view documents for this equipment. Ask your organization administrator for document access.',manual,true):'')+
+      (o?.access?topic('Where are my manuals?',can('documents')?'Use the arrow beside the manuals button in My Overview for shortcuts, or open the handover tab below. Select a chapter to read or open the parts list and search by station, name or code. Amber text marks assumptions. Downloads require a separate permission. “Not released” means a file is not available yet. Contact your project manager if you need it.':'Your current role cannot view documents for this equipment. Ask your organization administrator for document access.',manual,true):'')+
       topic('What do I need to do?', 'Select My tasks to review work assigned to you. If the list is empty, no action is needed.',action('tasks','Check my tasks'))+
       topic('How do I use the PLC simulator?', 'Open PLC Monitor, select Start, review the simulated batch and choose automatic feed. Select Start automatic feed to begin. Use Pause to stop playback. The Guide at the bottom explains the controls. This simulator has no connection to live equipment.',action('plc','Open PLC Monitor'))+
       topic('How do I return to My Overview?', 'On a small screen, tap My Overview above the tabs. If you minimized the workspace, select My Overview at the edge of the screen.',goHome)+'</div>'

@@ -15,7 +15,9 @@ export function staffHome({order,platform},items,picker){
   return '<span class="ch-kicker">Staff workspace · '+esc(platform?.role||order?.roles?.[0]||'Microsoft')+'</span>'+picker+
     '<div class="ch-summary"><div class="ch-order"><strong>'+(count?count+' pending '+(count===1?'action':'actions'):'No pending actions')+'</strong><span>'+esc(order?.audience||'Platform')+'</span></div>'+
     '<button class="primary ch-main" data-area="'+primary+'">'+(primary==='tasks'?'Review my tasks':'Manage staff & roles')+icon('right',17)+'</button></div>'+
-    (documents?heading('Customer materials',row('documents',catalogue?'Preview model documents':order.manualPack?'Review customer copies':'Check document availability')+((catalogue||order.manualPack)?manualLinks():'')):'')+
+    (documents?heading('Customer materials',manualLinks(
+      row('documents',catalogue?'Preview model documents':order.manualPack?'Review customer copies':'Check document availability'),
+      catalogue||order.manualPack)):'')+
     heading('Daily work',(primary==='tasks'?'':row('tasks'))+row('orders',order?'Check site and equipment':'Check assignments')+row('delivery')+row('reviews')+row('alerts'))+
     heading('People & access',(primary==='staff'?'':row('staff'))+row('customers')+row('activation'))+
     heading('Records',row('recent')+row('history'))
@@ -28,7 +30,7 @@ export function staffPanel(id,{order:o,detail},items){
   if(id==='guide')return '<h3>Using the staff workspace</h3><ol class="ch-steps">'+
     '<li>Check your assigned order and equipment in My Overview. Use the selector to switch assignments.</li>'+
     '<li>Open My Tasks for actions you can take. Switch tabs to keep your place while reviewing the order.</li>'+
-    '<li>Choose a manual under Customer materials. Search the parts list by station, name or code. Open a chapter to read it. Amber notes are assumptions for review. Download appears only with permission.</li></ol>'+
+    '<li>Open Manuals &amp; Handover under Customer materials, or use the arrow beside it for shortcuts. Search the parts list by station, name or code. Open a chapter to read it. Amber notes are assumptions for review. Download appears only with permission.</li></ol>'+
     link('tasks')+link('documents')+'<h3>Manage access</h3><p>Staff roles apply to a Microsoft identity. Initial passwords require an approved recipient and a designated issuer. Reviewing a document never grants customer access.</p>'+
     link('staff')+link('activation')+'<h3>Delivery</h3><p>Review the released updates for your audience. Site acceptance and signed handover are both required before the project changes stage.</p>'+link('delivery')+link('reviews')
   if(id!=='documents')return ''
