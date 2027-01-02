@@ -113,8 +113,8 @@ export function createMachines30(line,part,groups,geometry){
     return root
   }
   const premium=plan=>plan==='Premium',two=plan=>plan!=='Economic'
-  const box=add(groups.box,-3.84,premium)
-  const junction=bindJunctionShapes(box,groups.box,geometry,part)
+  const box=groups.box&&add(groups.box,-3.84,premium)
+  const junction=box&&bindJunctionShapes(box,groups.box,geometry,part)
   add(groups.bed1,1.94)
   add(groups.mill,3.5225)
   add(groups.bed2,5.105,two)
@@ -129,7 +129,7 @@ export function createMachines30(line,part,groups,geometry){
       if(root.visible)root.position.set(projectX(x,plan),0,-.11)
     }
     if(!active)return
-    if(premium(plan))junction(route.junction)
+    if(premium(plan))junction?.(route.junction)
     one()
     first(mills[4],!two(plan))
     if(two(plan)){

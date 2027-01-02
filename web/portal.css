@@ -1,3 +1,4 @@
+@import "./quick-signin.css";
 @font-face{font-family:Manrope;src:url('/Manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box}
 :root{font:500 15px/1.55 Manrope,system-ui,sans-serif;color:#161c23;background:#f3f5f7;--line:#d9dfe4;--muted:#52606b;--accent:#ffda18}
@@ -59,3 +60,8 @@ code{font-size:13px;user-select:all;overflow-wrap:anywhere}
 .staff-profile{border-left:4px solid var(--accent)}
 
 #back-overview{display:inline-block;margin-bottom:14px;font-size:13px;font-weight:700;color:var(--muted)}
+.portal-signin{max-width:450px}
+.portal-signin h3{display:none}
+.portal-signin button{min-height:46px;display:flex;align-items:center;justify-content:center;gap:9px;margin:8px 0}
+.portal-signin .first-time{text-align:center}
+.portal-signin .device-note button{margin:0}

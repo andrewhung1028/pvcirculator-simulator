@@ -94,7 +94,7 @@ function displayMap(){
 }
 
 export async function loadAssembly(environment){
-  const res=await fetch('/mobile-dc10.gz')
+  const res=await fetch(typeof __MOBILE_DC__==='undefined'?'/mobile-dc10.gz':__MOBILE_DC__)
   if(!res.ok)throw Error('Mobile assembly unavailable')
   const buf=await res.arrayBuffer()
   const layers=unpack(new Uint8Array(buf)[0]===31?
@@ -150,10 +150,12 @@ export async function loadAssembly(environment){
   }
   collectorParts(layers,cutaway,switchFinish)
   const makeBag=textileKit()
-  for(const {x,z,size} of bagLayout){
+  for(const [i,{x,z,size}] of bagLayout.entries()){
     const bag=makeBag(x,size)
     bag.name=size===1?'Filter bag':'Cyclone bag'
     switchFinish(bag.getObjectByName('hooks'),cutaway.extrusion)
+    // Layout order is filter then cyclone, opposite to the PLC outlet order.
+    bag.userData.outlet=[3,2,5,4][i]
     bag.position.set(x,.173,z)
     layers.dust.add(bag)
   }

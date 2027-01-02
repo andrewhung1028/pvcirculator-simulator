@@ -1,86 +1,67 @@
+import {decodeIndices,surfaceLayers} from './surfaceData.js'
+import {bufferBuilder} from './componentBuffers.js'
 import * as T from 'three'
 import {extrusionMaterial} from './processStyle.js'
+
+// The original Three.js sRGB conversion is separable by channel. Share all
+// 256 exact byte results with the decoder without bundling Three.js twice.
+export const channels=Uint8Array.from({length:256},(_,i)=>Math.round(255*new T.Color(i).b))
 
 // Compact, anonymous display surfaces. Neither the engineering tree nor
 // product identifiers, constraints or STEP files are required by the viewer.
 // The two index streams share vertices. Only the viewed bay needs fine detail.
-export function componentSurfaces(buffer){
-  const bytes=new Uint8Array(buffer)
-  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
-  const start=4+view.getUint32(0,true)
-  const [shapes,sets]=JSON.parse(new TextDecoder().decode(bytes.subarray(4,start)))
-  const cache=[],geometries={},detail=[]
+// Foreground loads and the offline viewer drain the same builder in one pass.
+// Background loads can yield between meshes without changing their order.
+export function componentSurfaces(buffer,extra,previous,motion){
+  const steps=componentSteps(buffer,extra,previous,motion)
+  let result
+  do{result=steps.next()}while(!result.done)
+  return result.value
+}
+
+export function* componentSteps(buffer,extra,previous,motion,prepared){
+  const builder=prepared??bufferBuilder(surfaceLayers(buffer,extra,!!previous,motion),previous,motion,channels)
+  const {sets,bounds,pending}=builder
+  const geometries={},detail=[]
+  // Direct Process entry uses the full indices even during camera motion.
+  // Fill just the inactive index buffers later, preserving part selections.
+  function attachMotion(bytes){
+    const decoded=new Map()
+    for(const [offset,count,array,start,base] of pending){
+      let indices=decoded.get(offset)
+      if(!indices){
+        indices=new Uint32Array(count)
+        decodeIndices(bytes,offset,indices)
+        decoded.set(offset,indices)
+      }
+      for(let j=0;j<count;j++)array[start+j]=base+indices[j]
+    }
+    pending.length=0
+  }
   const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.58,side:T.DoubleSide})
   const rail=extrusionMaterial(metal)
   const sheet=metal.clone()
   Object.assign(sheet,{transparent:true,depthWrite:false,opacity:.25,forceSinglePass:true})
   const cabinet=sheet.clone()
   cabinet.opacity=.15
-  function unpack(i){
-    if(cache[i])return cache[i]
-    const [offset,count,near,far,scale]=shapes[i]
-    const at=start+offset
-    const p=new Float32Array(3*count),normal=new Int8Array(3*count)
-    for(let d=0;d<3;d++){
-      let q=0
-      for(let j=0;j<count;j++){
-        q=(q+view.getInt16(at+2*(d*count+j),true))<<16>>16
-        p[3*j+d]=q/scale
-        normal[3*j+d]=bytes[at+6*count+d*count+j]
-      }
-    }
-    const indices=new Uint32Array(near+far)
-    let ptr=at+9*count,last=0
-    for(let j=0;j<indices.length;j++){
-      let b=0,value=0,shift=0
-      do{
-        b=bytes[ptr++]
-        value|=(b&127)<<shift
-        shift+=7
-      }while(b&128)
-      last+=(value>>>1)^-(value&1)
-      indices[j]=last
-    }
-    return cache[i]={p,normal,indices,near,far,count}
-  }
   function merge(key,name,list){
-    let count=0,n=0,m=0
-    for(const [id] of list){
-      count+=shapes[id][1];n+=shapes[id][2];m+=shapes[id][3]
-    }
-    const geo=new T.BufferGeometry(),size=count*3
-    const Index=count>65535?Uint32Array:Uint16Array
-    const fine=new T.BufferAttribute(new Index(n),1),coarse=new T.BufferAttribute(new Index(m),1)
-    const xyz=new Float32Array(size),color=new Uint8Array(size),normals=new Int8Array(size)
-    const pieces=[],ink=new T.Color()
-    let cursor=0,fi=0,ci=0
-    for(const [id,hue,x,y,z,a,b,c,d,e,f,g,h,i] of list){
-      const {p,normal,indices,near,far,count}=unpack(id)
-      ink.setHex(hue)
-      const r=Math.round(255*ink.r),s=Math.round(255*ink.g),t=Math.round(255*ink.b)
-      for(let j=0,v=cursor*3;j<p.length;j+=3,v+=3){
-        const u=p[j],w=p[j+1],k=p[j+2]
-        xyz[v]=(x+a*u+b*w+c*k)*.001
-        xyz[v+1]=(y+d*u+e*w+f*k)*.001
-        xyz[v+2]=(z+g*u+h*w+i*k)*.001
-        const l=normal[j],o=normal[j+1],q=normal[j+2]
-        normals[v]=Math.round(a*l+b*o+c*q)
-        normals[v+1]=Math.round(d*l+e*o+f*q)
-        normals[v+2]=Math.round(g*l+h*o+i*q)
-        color[v]=r;color[v+1]=s;color[v+2]=t
-      }
-      for(let j=0;j<near;j++)fine.array[fi++]=indices[j]+cursor
-      for(let j=near;j<near+far;j++)coarse.array[ci++]=indices[j]+cursor
-      pieces.push([fi/3,ci/3,cursor,cursor+count])
-      cursor+=count
-    }
+    const {xyz,color,normals,high,low,pieces}=builder.merge?builder.merge(key,name,list):list
+    const geo=new T.BufferGeometry()
+    const fine=new T.BufferAttribute(high,1),coarse=new T.BufferAttribute(low,1)
     const pos=new T.BufferAttribute(xyz,3)
     geo.setAttribute('position',pos)
     geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
     geo.setAttribute('color',new T.BufferAttribute(color,3,true))
-    geo.setIndex(coarse)
-    geo.computeBoundingBox()
-    geo.computeBoundingSphere()
+    geo.setIndex(pending.length?fine:coarse)
+    // Keep pivots and shadow cutoffs identical before and after the upgrade.
+    const bound=bounds?.[key+' '+name]
+    if(bound){
+      geo.boundingBox=new T.Box3(new T.Vector3(...bound[0]),new T.Vector3(...bound[1]))
+      geo.boundingSphere=new T.Sphere(new T.Vector3(...bound[2]),bound[3])
+    }else{
+      geo.computeBoundingBox()
+      geo.computeBoundingSphere()
+    }
     // Remember a part by its row, since the face number changes when
     // the camera switches from whole-line to detailed tessellation.
     geo.userData.partRange=face=>{
@@ -109,7 +90,7 @@ export function componentSurfaces(buffer){
     else detail.push([key,geo,fine,coarse])
     return geo
   }
-  function build(bay){
+  function* build(bay){
     const groups={}
     geometries[bay]??={}
     for(const [key,rows] of Object.entries(sets[bay])){
@@ -121,6 +102,7 @@ export function componentSurfaces(buffer){
       mesh.receiveShadow=true
       mesh.name=bay+' '+key
       groups[key]=mesh
+      yield
     }
     // Moving extrusions share the joint of the parent mechanism while
     // retaining their own single-layer transparent render pass.
@@ -139,13 +121,16 @@ export function componentSurfaces(buffer){
     const includes=key=>focus instanceof Set?focus.has(key):focus===key
     const mills=includes('bed1')||includes('bed2')
     for(const [key,geo,high,low] of detail){
-      const active=whole||includes(key)||key==='mill'&&mills
+      const active=pending.length||whole||includes(key)||key==='mill'&&mills
       geo.setIndex(active?high:low)
     }
   }
   // Build only one copy of each draw buffer for the two identical mills.
-  const groups={intake:build('intake'),box:build('box'),frame:build('frame'),
-    bed1:build('bed1'),bed2:build('bed2'),mill:build('mill'),mill2:build('mill'),exit:build('exit')}
-  cache.length=0
-  return {groups,setDetail}
+  const groups={}
+  for(const bay of ['intake','box','frame','bed1','bed2','mill','mill2','exit']){
+    if(bay==='box'&&!sets.box)groups.box=null
+    else groups[bay]=yield* build(bay==='mill2'?'mill':bay)
+  }
+  builder.clear?.()
+  return {groups,setDetail,geometries,attachMotion}
 }

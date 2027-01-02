@@ -1,3 +1,4 @@
+import {lineData} from './lineData.js'
 import {inletJob} from './infeed.js'
 import {changeover,motion} from './changeover.js'
 import {barrelX,separator} from './separation.js'
@@ -18,7 +19,7 @@ import {createIntake30} from './intake30.js'
 import {createJunction30} from './junction30.js'
 import {createBrush30} from './brush30.js'
 import {extrusionMaterial} from './processStyle.js'
-import {componentSurfaces} from './components30.js'
+import {channels,componentSteps,componentSurfaces} from './components30.js'
 import {createMachines30} from './machines30.js'
 import {createFrame30} from './frame30.js'
 import {projectX,available,stopsFor,panelTimes,palletView,palletLift,palletSize} from './process.js'
@@ -110,33 +111,110 @@ export function componentFocus({object,instanceId,point,faceIndex},previousZoom=
   }}
 }
 
-export async function createScene(container,pins,onMaterial){
-  const data = await fetch('/line.gz')
-  if(!data.ok)throw Error('surface unavailable')
-  const bytes = data.body.pipeThrough(new DecompressionStream('gzip'))
-  const payload=await new Response(bytes).json()
-  // A 2.2-only visit should not pay the network or memory cost of 3.0.
-  payload.push(async()=>{
-    const response=await fetch('/components.gz')
-    if(!response.ok)throw Error('component surfaces unavailable')
-    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  })
-  return buildPresentation(container,pins,payload,onMaterial)
+// Determine bounds while expanding triangles. The explicit Float32 round
+// before centring matches BufferGeometry.translate on the original positions.
+export function batchGeometry(grid,palette,coords,indices){
+  const points=new Float32Array(coords.length)
+  for(let j=0;j<coords.length;j++)points[j]=(j<3?0:points[j-3])+coords[j]
+  const n=indices.length/4*9,pos=new Float32Array(n),rgb=new Float32Array(n)
+  const box=new T.Box3(),point=new T.Vector3()
+  let base=0,k=0
+  for(let i=0;i<indices.length;i+=4){
+    const color=palette[indices[i]]
+    base+=indices[i+1]
+    let v=base
+    for(let j=1;j<=3;j++){
+      if(j>1)v+=indices[i+j]
+      pos[k]=points[3*v]/grid
+      pos[k+1]=points[3*v+1]/grid
+      pos[k+2]=points[3*v+2]/grid
+      box.expandByPoint(point.fromArray(pos,k))
+      color.toArray(rgb,k)
+      k+=3
+    }
+  }
+  const pivot=box.getCenter(new T.Vector3())
+  for(let i=0;i<n;i+=3){
+    pos[i]-=pivot.x
+    pos[i+1]-=pivot.y
+    pos[i+2]-=pivot.z
+  }
+  for(const edge of [box.min,box.max]){
+    edge.sub(pivot)
+    edge.set(Math.fround(edge.x),Math.fround(edge.y),Math.fround(edge.z))
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.BufferAttribute(pos,3))
+  geo.setAttribute('color',new T.BufferAttribute(rgb,3))
+  geo.boundingBox=box
+  return {geo,pivot,pos}
+}
+
+async function gzipBytes(url){
+  const response=await fetch(url)
+  if(!response.ok)throw Error('Surface unavailable')
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
+async function componentBytes({br,gz},priority){
+  const response=await fetch(br,{priority})
+  if(response.ok&&response.headers.get('Content-Encoding')==='br')return response.arrayBuffer()
+  // Static file hosts without the encoding rule can still run the showroom.
+  response.body?.cancel()
+  return gzipBytes(gz)
+}
+
+function prepareRenderer(){
+  const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'})
+  // Use the same PMREM generator and pass order as the reference lighting.
+  const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(render)
+  const environment=pmrem.fromScene(studio,.04).texture
+  const reflection=studioReflection(pmrem)
+  studio.dispose()
+  pmrem.dispose()
+  return {render,reflection,environment}
+}
+
+export async function createScene(container,pins,onMaterial,initialVersion){
+  // Keep the line transfer uncontested. Start shared vertices as soon as
+  // its bytes arrive, even if the GPU is still initializing.
+  const requests=new Map()
+  function get(file,priority){
+    if(!requests.has(file.br)){
+      const request=componentBytes(file,priority).catch(error=>{
+        requests.delete(file.br)
+        throw error
+      })
+      requests.set(file.br,request)
+    }
+    return requests.get(file.br)
+  }
+  function layer(fine,junction=false,priority='auto'){
+    const files=fine?__FINE__:__RENDERED__
+    return junction?Promise.all(files.map(file=>get(file,priority))):get(files[0],priority)
+  }
+  layer.motion=()=>get(__MOTION__,'low')
+  layer.release=()=>requests.clear()
+  const line=gzipBytes(__LINE__)
+  if(initialVersion==='3.0')line.then(()=>layer(false,false,'low')).catch(()=>{})
+  const [bytes,prepared]=await Promise.all([
+    line,
+    new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))).then(prepareRenderer)
+  ])
+  const payload=lineData(bytes)
+  payload.push(layer)
+  return buildPresentation(container,pins,payload,onMaterial,prepared)
 }
 // The viewer uses display meshes and normalized motion data only.
-export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys,source30],onMaterial){
+export function buildPresentation(container,pins,[grid,frames,colors,track,batches,surfaces,vehicleKeys,source30],onMaterial,prepared=prepareRenderer()){
   const V=(...a)=>new T.Vector3(...a),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const stage=new T.Scene(),camera=new T.PerspectiveCamera(19,1,.05,360);
-  const render=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
+  const {render,reflection,environment}=prepared
   const gl=render.getContext()
   const maxSide=Math.min(render.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
     ...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
   const scaleForPlayback=playbackScale()
-  const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(render)
-  const environment=pmrem.fromScene(studio,.04).texture
-  const reflection=studioReflection(pmrem)
   const shadeContacts=contactPass(render,stage,camera)
-  studio.dispose();pmrem.dispose()
   render.toneMapping=T.ACESFilmicToneMapping;
   render.setClearColor(0,0);
   const canvas=render.domElement;
@@ -193,25 +271,7 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   for(const x of [2.9,6.1])shadow(x,2.15,3.48,1.39,layers[2].group);
   for(const [surfaceIndex,[kind,keys,coords,indices]] of batches.entries()){
     if(kind===2)continue // use the detailed collector meshes below
-    const points=new Float32Array(coords.length);
-    for(let j=0;j<coords.length;j++)points[j]=(j<3?0:points[j-3])+coords[j];
-    const n=indices.length/4*9,pos=new Float32Array(n),rgb=new Float32Array(n);
-    let base=0,k=0;
-    for(let i=0;i<indices.length;i+=4){
-      base+=indices[i+1];
-      let v=base;
-      for(let j=1;j<=3;j++){
-        if(j>1)v+=indices[i+j];
-        for(let l=0;l<3;l++)pos[k+l]=points[3*v+l]/grid;
-        palette[indices[i]].toArray(rgb,k);k+=3;
-      }
-    }
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.BufferAttribute(pos,3));
-    geo.setAttribute('color',new T.BufferAttribute(rgb,3));
-    geo.computeBoundingBox();
-    const pivot=geo.boundingBox.getCenter(V());
-    geo.translate(-pivot.x,-pivot.y,-pivot.z);
+    const {geo,pivot,pos}=batchGeometry(grid,palette,coords,indices)
     const obj=new T.Mesh(geo,layers[kind].material);
     geometry.push({obj,pivot,pos:pos.slice(),fixed:keys.length<=2});
     obj.receiveShadow=true;obj.castShadow=kind!==1;
@@ -446,38 +506,180 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   shadow(0,0,6.3,2.6,option)
   const exterior=finish(layers[3].group,surfaces,geometry,layers[2].group)
   const cover30=enclosures30(layers[3].group,exterior.paint,part)
-  let updateIntake,updateFrame,machines,details,loading=false,loadFailed=false
+  let updateIntake,updateFrame,machines,details,assembly
   const updateJunction=createJunction30(line,part)
-  const frameBay=new T.Group()
-  line.add(frameBay)
+  let frameBay,frameOffset=0
   const clean=createBrush30(line,part)
-  function install(buffer){
-    const surfaces=buffer&&componentSurfaces(buffer)
+  function install(surfaces){
     const groups=surfaces?.groups
-    updateIntake=createIntake30(line,part,groups?.intake)
-    updateFrame=createFrame30(frameBay,part,groups?.frame)
-    if(groups)machines=createMachines30(line,part,groups,geometry)
+    const root=new T.Group(),frame=new T.Group()
+    root.add(frame)
+    const intake=createIntake30(root,part,groups?.intake)
+    const removal=createFrame30(frame,part,groups?.frame)
+    const drive=groups&&createMachines30(root,part,groups,geometry)
+    // Retire the previous assembly only after the replacement is ready.
+    // The unit box and paint library also belong to other parts of the line.
+    if(assembly){
+      assembly.removeFromParent()
+      const resources=new Set(),shared=new Set(paints.values())
+      assembly.traverse(o=>{
+        if(o.isInstancedMesh)resources.add(o)
+        if(o.geometry&&o.geometry!==solid)resources.add(o.geometry)
+        if(o.material&&!shared.has(o.material))resources.add(o.material)
+      })
+      for(const resource of resources)resource.dispose()
+    }
+    frame.position.x=frameOffset
+    assembly=root
+    line.add(root)
+    frameBay=frame
+    updateIntake=intake
+    updateFrame=removal
+    machines=drive
     details=surfaces
   }
   const streamed=typeof source30==='function'
-  if(!streamed)install(source30)
+  if(!streamed)install(source30&&componentSurfaces(source30))
   const status=document.getElementById('component-load')
-  async function loadComponents(){
-    if(loading||details)return
-    loading=true
-    loadFailed=false
-    dirty=true
+  let installed,active,failed,scheduled
+  const painted=new Set()
+  function prepareShaders(){
+    // Use a separate lighting context. Never change the visible camera,
+    // scene environment or output buffer while warming Process programs.
+    const lighting=new T.Scene()
+    lighting.environment=environment
+    lighting.add(processLights.clone())
+    lighting.children[0].visible=true
     try{
-      install(await source30())
-    }catch(error){
-      loadFailed=true
-      console.warn('Could not load 3.0 components',error)
-    }finally{
-      loading=false
+      for(const root of [assembly,layers[1].group,layers[2].group,floor]){
+        if(root)render.compile(root,camera,lighting)
+      }
+    }catch(error){console.warn('Process shader warmup skipped',error)}
+  }
+  function prepareProcess(base){
+    if(base!==installed||active||processMode||!modern||document.body.classList.contains('mobile-tour')){
+      if(scheduled===base)scheduled=null
+      return
+    }
+    if(navigator.connection?.saveData)return
+    loadComponents(false,true)
+  }
+  function loadComponents(retry=false,background=false){
+    const fine=processMode||background
+    const junction=current==='Premium'||!!installed?.junction
+    if(active?.fine===fine&&active.junction===junction){
+      // A click promotes the same download and finishes pending work now.
+      if(!background&&active.background){
+        active.background=false
+        startDecoder(active)
+      }
+      return
+    }
+    if(!retry&&failed?.fine===fine&&failed.junction===junction)return
+    active?.decoder?.stop()
+    const job=active={fine,junction,background}
+    failed=null
+    fetchComponents(job)
+  }
+  function idle(){
+    return new Promise(resolve=>{
+      if(window.requestIdleCallback)window.requestIdleCallback(resolve,{timeout:60})
+      else setTimeout(resolve,0)
+    })
+  }
+  let motionBytes
+  // A click can promote an in-flight preload. A builder that has already
+  // started in idle slices just finishes in place, without a second decoder.
+  function startDecoder(job){
+    if(!job.shared||innerWidth<1024||typeof Worker==='undefined'||typeof __DECODER__==='undefined')return
+    let worker,timer,finish
+    try{worker=new Worker(__DECODER__)}catch{return}
+    const result=new Promise(resolve=>{finish=resolve})
+    function stop(data){
+      if(!worker)return
+      clearTimeout(timer)
+      worker.terminate()
+      worker=null
+      finish(data)
+    }
+    worker.onmessage=e=>stop(e.data)
+    worker.onerror=e=>{e.preventDefault();stop()}
+    worker.onmessageerror=()=>stop()
+    // Keep both original buffers available for Premium, retry and fallback.
+    job.shared.then(base=>worker?.postMessage({base,motion:motionBytes,channels})).catch(()=>stop())
+    job.decoder={stop,decode(extra){
+      if(!worker)return
+      timer=setTimeout(stop,2500)
+      try{worker.postMessage({extra})}catch{stop()}
+      return result
+    }}
+  }
+  async function loadMotion(){
+    if(motionBytes)return
+    const bytes=await source30.motion()
+    if(motionBytes)return
+    motionBytes=new Uint8Array(bytes)
+    // A Process click may have overtaken an in-flight Rendered request.
+    // Attach to the current assembly, even if the caller was superseded.
+    if(installed?.fine){
+      details.attachMotion(motionBytes)
+      if(installed.junction)source30.release()
       dirty=true
     }
   }
-  if(streamed&&status)status.querySelector('button').onclick=loadComponents
+  async function fetchComponents(job){
+    const {fine,junction}=job
+    try{
+      const shared=source30(false,junction)
+      // Keep motion traffic out of the first interaction even on fast links
+      // where the shared vertices can arrive before the initial paint.
+      const auxiliary=fine?source30(true,junction,job.background?'low':'high'):
+        new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,120)))
+          .then(()=>job.zoomFrame)
+          .then(()=>active===job?loadMotion():undefined)
+      if(fine){
+        job.shared=shared
+        if(!job.background)startDecoder(job)
+        if(!installed)prepareShaders()
+      }
+      const [base,extra]=await Promise.all([shared,auxiliary])
+      job.shared=null
+      // A later configuration or view can supersede this request. Reuse
+      // overview attributes only if their station layout still matches.
+      if(active!==job)return
+      const reuse=fine&&!installed?.fine&&installed?.junction===junction
+      const prepared=job.decoder&&await job.decoder.decode(extra)
+      if(active!==job)return
+      const steps=componentSteps(base,extra,reuse?details:null,motionBytes,prepared)
+      let result
+      do{
+        if(job.background)await idle()
+        if(active!==job)return
+        const until=performance.now()+8
+        do{result=steps.next()}while(!result.done&&(!job.background||performance.now()<until))
+      }while(!result.done)
+      // A previously issued motion request may have finished during decoding.
+      if(motionBytes&&prepared?.pending.length)result.value.attachMotion(motionBytes)
+      install(result.value)
+      installed=job
+      if(job.background)prepareShaders()
+      if(fine)performance.mark('process-ready')
+      if(fine&&junction&&motionBytes)source30.release()
+    }catch(error){
+      if(active!==job)return
+      // A speculative failure must not block Rendered or the next click.
+      if(!job.background)failed=job
+      console.warn('Could not load 3.0 components',error)
+    }finally{
+      job.decoder?.stop()
+      job.decoder=job.shared=null
+      if(active===job){active=null;dirty=true}
+    }
+  }
+  if(streamed&&status)status.querySelector('button').onclick=()=>{
+    loadComponents(true)
+    dirty=true
+  }
   const arrangeBags=receivers(line)
   const swap=changeover(line,geometry[0].obj,arrangeBags.groups,part,shadow)
   // Identify the two different streams in the shared Mill II close-up.
@@ -499,7 +701,6 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   function configure(plan,version){
     if(plan===current&&modern===(version==='3.0'))return
     modern=version==='3.0'
-    if(modern&&streamed&&!loadFailed)loadComponents()
     current=plan
     exterior.select(modern,plan)
     cover30(modern,plan)
@@ -507,7 +708,8 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     if(modern&&plan==='Premium')arrangeBags.groups[0].position.x=-4.49
     showEnds=chooseSurfaces(modern,plan)
     const collectorOffset=projectX(0,plan)
-    frameBay.position.x=collectorOffset
+    frameOffset=collectorOffset
+    if(frameBay)frameBay.position.x=collectorOffset
     // Collapse the omitted equipment bays in the fused exterior and shift
     // the remaining batches together. No manufacturing dimensions are inferred.
     for(const {obj,pivot,pos,fixed,collector} of geometry){
@@ -607,7 +809,21 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   view()
   let processMode=false,previewTime=0
-  function zoom(factor){cam.zoom=clamp(cam.zoom*factor,cam.detail?.15:.38,processMode?(cam.detail?detailLimit:12):6);dirty=true}
+  async function zoomFrames(){
+    // One update for the zoom, one for the painted view, one to process
+    // a click on that view. Repeated wheel events never extend the window.
+    for(let frame=0;frame<3;frame++)await new Promise(requestAnimationFrame)
+  }
+  function zoom(factor){
+    cam.zoom=clamp(cam.zoom*factor,cam.detail?.15:.38,processMode?(cam.detail?detailLimit:12):6)
+    dirty=true
+    // Zoom is the first hint that a desktop visitor is inspecting a new line.
+    // Only fetch here. A click or the normal background job reuses the bytes.
+    if(innerWidth>=1024&&modern&&!processMode&&active&&!active.fine&&!active.zoomFrame&&!navigator.connection?.saveData){
+      active.zoomFrame=zoomFrames()
+      source30(true,active.junction,'auto').catch(()=>{})
+    }
+  }
   // Only the nearest visible solid can be picked. The transparent frame
   // remains see-through, just as it is for Process detail inspection.
   function surfaceAt(e){
@@ -627,11 +843,23 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
   }
   function outletAt(e){
     if(selection?.isolated||!onMaterial||document.body.classList.contains('following'))return
-    let obj=surfaceAt(e)?.object
-    while(obj){
-      if(obj.userData.outlet!=null)return obj.userData.outlet
-      obj=obj.parent
+    const pick=point=>{
+      let obj=surfaceAt(point)?.object
+      while(obj){
+        if(obj.userData.outlet!=null)return obj.userData.outlet
+        obj=obj.parent
+      }
     }
+    const exact=pick(e)
+    if(exact!=null||e.pointerType!=='touch'||cam.detail)return exact
+    // Small touch allowance around narrow rails and platform edges. Do not
+    // guess when a tap falls between two different collection points.
+    const nearby=new Set()
+    for(const [x,y] of [[0,4],[0,-4],[4,0],[-4,0]]){
+      const hit=pick({clientX:e.clientX+x,clientY:e.clientY+y})
+      if(hit!=null)nearby.add(hit)
+    }
+    if(nearby.size===1)return nearby.values().next().value
   }
   function inspect(e){
     cancelPick()
@@ -729,13 +957,22 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     configure(plan,state.version)
     // Never show the previous 2.2 mechanism under a 3.0 Process label,
     // including on a slow connection or if the component download fails.
-    const pending=streamed&&modern&&!shell&&!details
+    const missing=streamed&&modern&&(!installed||(!shell&&!installed.fine)||(plan==='Premium'&&!installed.junction))
+    const pending=missing&&!shell
+    if(!missing){
+      if(!modern||!active?.background){
+        if(active)scheduled=null
+        active?.decoder?.stop()
+        active=null
+      }
+      failed=null
+    }else loadComponents()
     if(status)status.hidden=!pending
     canvas.hidden=pending
     if(pending){
       if(status){
-        status.querySelector('span').textContent=loadFailed?'3.0 components unavailable.':'Loading 3.0 components…'
-        status.querySelector('button').hidden=!loadFailed
+        status.querySelector('span').textContent=failed?'3.0 components unavailable.':'Loading 3.0 components…'
+        status.querySelector('button').hidden=!failed
       }
       isolate.hidden=true
       for(const pin of pins)pin.hidden=true
@@ -943,6 +1180,27 @@ export function buildPresentation(container,pins,[grid,frames,colors,track,batch
     else{
       render.render(stage,camera)
       if(still)shadeContacts(w,h)
+    }
+    if(streamed&&modern&&details&&!missing){
+      const mark=shell?'rendered-3d':'process-3d'
+      if(!painted.has(mark)){
+        painted.add(mark)
+        requestAnimationFrame(()=>performance.mark(mark))
+      }
+      if(!motionBytes&&!installed.motionQueued){
+        const job=installed
+        job.motionQueued=true
+        requestAnimationFrame(()=>{
+          // Full triangles remain usable even if this optional request fails.
+          if(installed===job)loadMotion().catch(error=>console.warn('Motion indices unavailable',error))
+        })
+      }
+      // Queue once per fully rendered assembly, including a later Premium
+      // upgrade. The frame above gets to the screen before network work.
+      if(shell&&!installed.fine&&scheduled!==installed){
+        const base=scheduled=installed
+        requestAnimationFrame(()=>prepareProcess(base))
+      }
     }
     dirty=flowing
   }

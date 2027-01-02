@@ -95,7 +95,12 @@ test('Staff: one order, separate MS04, removed actions, scheduling and audit',as
   await call(root,change(oid,{...data,deny:[55]},1))
   await call(cookie,home,401)
   cookie=await session(oid)
-  assert.equal((await call(cookie,{action:'portal-overview',scope:f.A.scope})).cards.length,0)
+  const reduced=await call(cookie,{action:'portal-overview',scope:f.A.scope})
+  assert.equal(reduced.cards.length,0)
+  for(const order of [reduced.order,(await call(cookie,home)).orders[0]]){
+    assert.equal(order.id,f.A.scope)
+    assert(!('planned' in order||'committed' in order))
+  }
   await call(cookie,{action:'portal-change',scope:f.A.scope,kind:'CS01',operation:'record',revision:0},403)
   await call(root,change(oid,{...data,start:date(2)},2))
   await call(await session(oid),home,401)

@@ -18,7 +18,7 @@ async function open(width,height,touch=false){
 async function material(p,key){
   await p.waitForSelector('#card .sample[data-material="'+key+'"]')
   await p.locator('.sample img').evaluate(img=>img.decode())
-  assert.equal(await p.locator('.sample figcaption').innerText(),'Sample photo')
+  assert.equal(await p.locator('.sample figcaption').count(),0)
   assert.equal(await p.locator('.sample img').getAttribute('src'),'/sample-'+key+'.webp')
   const fields=await p.locator('.material-data div').evaluateAll(rows=>rows.map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent]))
   assert.equal(fields.length,10)
@@ -65,8 +65,45 @@ try{
   }
   await mobile.tap('#back')
   assert.equal(await mobile.locator('#card h2').innerText(),'Milling II · Cell layer')
+  await mobile.close()
+  await p.close()
+  const tour=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'})
+  tour.on('pageerror',e=>errors.push(e.message))
+  await tour.goto(origin+'/?model=mobile&view=process',{waitUntil:'domcontentloaded'})
+  await tour.waitForSelector('#mobile-labels .pin:visible')
+  for(const [x,y,key,station] of [[575,530,'frames',3],[865,653,'backsheet',4],
+    [956,645,'backsheet',4],[1047,641,'eva',5],[1141,639,'powder',5],[1217,390,'glass',7]]){
+    await tour.mouse.click(x,y)
+    await material(tour,key)
+    assert.equal(await tour.innerText('#card .cardnum'),'0'+station+' / 07')
+    assert.equal(await tour.innerText('#elapsed'),'0:00')
+    await tour.click('#back')
+  }
+  await tour.click('#stations button:nth-child(5)')
+  await tour.click('#mobile-dust')
+  for(const [i,key] of ['backsheet','backsheet','eva','powder'].entries()){
+    await tour.locator('#mobile-stage .bag-label').nth(i).click()
+    await material(tour,key)
+    await tour.keyboard.press('Escape')
+    assert.equal(await tour.innerText('#card h2'),'Dust collection')
+  }
+  await tour.close()
+  const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'})
+  phone.on('pageerror',e=>errors.push(e.message))
+  await phone.goto(origin+'/?model=mobile&view=process',{waitUntil:'domcontentloaded'})
+  await phone.waitForSelector('#mobile-labels .pin:visible')
+  // The powder card close control sits almost directly over the glass tray.
+  for(const [x,y,key] of [[309,423,'powder'],[342,360,'glass']]){
+    await phone.touchscreen.tap(x,y)
+    await material(phone,key)
+    await phone.tap('#back')
+    await phone.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))))
+  }
+  await phone.touchscreen.tap(342,360)
+  await phone.touchscreen.tap(342,360)
+  assert.equal(await phone.innerText('#card h2'),'Glass outfeed')
   assert.deepEqual(errors,[])
-  console.log('PASS seven 3D outlets, original 03 card, Process detail, mobile filter and cyclone')
+  console.log('PASS seven 3D outlets, original 03 card, Process detail, phone filter and cyclone, six Mobile outlets and bag labels')
 }finally{
   await browser.close()
 }

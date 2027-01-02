@@ -1,3 +1,4 @@
+import {remembered,remember,forget,endSessions,expireSessions} from './quick-signin.js'
 import * as oidc from 'openid-client'
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -23,24 +24,26 @@ export function directory({origin,env={}}) {
 export async function authenticate(db,body,ctx) {
   const {tenant,client}=directory(ctx)
   const {setCookie}=ctx
-  const session=ticket(ctx,'employee'),pending=ticket(ctx,'login')
+  const pending=ticket(ctx,'login')
   if(body.action==='portal-signout'){
-    await db.query('DELETE FROM public.pv_portal_sessions WHERE digest IN ($1,$2)',[session,pending])
-    setCookie([cookie('employee','',0),cookie('login','',0)])
+    await endSessions(db,ctx,ticket)
+    setCookie([...expireSessions(ctx),...(body.switchAccount===true?[forget()]:[])])
     return {ok:true}
   }
   const issuer = 'https://login.microsoftonline.com/'+tenant+'/v2.0'
   const config = async()=>oidc.discovery(new URL(issuer),client,ctx.env.PVC_ENTRA_CLIENT_SECRET,
     undefined,{execute:[oidc.enableNonRepudiationChecks],timeout:8})
   if(body.action==='portal-login'){
+    const hint=body.quick===true?await remembered(ctx):null
+    if(body.quick===true)requireThat(hint?.kind==='staff',401,'device_expired')
     const verifier=oidc.randomPKCECodeVerifier(),state=oidc.randomState(),nonce=oidc.randomNonce()
     const url = oidc.buildAuthorizationUrl(await config(),{redirect_uri:redirect, scope:'openid profile',
       response_mode:'fragment',code_challenge:await oidc.calculatePKCECodeChallenge(verifier),
-      code_challenge_method:'S256',state,nonce,prompt:'select_account'})
+      code_challenge_method:'S256',state,nonce,...(hint?{}:{prompt:'select_account'})})
     const key=secret()
     await db.query('DELETE FROM public.pv_portal_sessions WHERE expires<=now() OR digest=$1',[pending])
     await db.query(`INSERT INTO public.pv_portal_sessions(digest,tenant,client_id,challenge,expires)
-      VALUES ($1,$2,$3,$4,now()+interval '5 minutes')`,[hash(key),tenant,client,JSON.stringify({state,nonce,verifier})])
+      VALUES ($1,$2,$3,$4,now()+interval '5 minutes')`,[hash(key),tenant,client,JSON.stringify({state,nonce,verifier,expected:hint?.sub,remember:body.remember===true})])
     setCookie([cookie('login',key,300)])
     return {url:url.href}
   }
@@ -56,6 +59,8 @@ export async function authenticate(db,body,ctx) {
   }).catch(()=>null)
   const claims=token?.claims()
   requireThat(claims?.iss===issuer && claims.tid===tenant && uuid(claims.oid) && claims.aud===client,401,'login_required')
+  const expected=challenge.challenge.expected
+  if(expected)requireThat((await remembered(ctx))?.sub===expected&&claims.oid===expected,401,'account_mismatch')
   const key=secret()
   const {rows}=await db.query(`INSERT INTO public.pv_portal_sessions(digest,tenant,client_id,principal,expires)
     SELECT $1,$2,$3,$4,least(now()+interval '30 minutes',to_timestamp($5)) WHERE EXISTS (
@@ -65,7 +70,8 @@ export async function authenticate(db,body,ctx) {
       SELECT FROM public.pv_staff_live p WHERE p.tenant=$2 AND p.client_id=$3 AND p.principal=$4
     ) RETURNING expires`,[hash(key),tenant,client,claims.oid,claims.exp])
   requireThat(rows.length,403,'staff_access_required')
-  await db.query('DELETE FROM public.pv_portal_sessions WHERE digest=$1',[session])
-  setCookie([cookie('employee',key,1800),cookie('login','',0)])
+  const preference=expected?[]:[challenge.challenge.remember?await remember(db,ctx,'staff',claims.oid):forget()]
+  await endSessions(db,ctx,ticket)
+  setCookie([cookie('employee',key,1800),...expireSessions(ctx,'employee'),...preference])
   return {ok:true}
 }

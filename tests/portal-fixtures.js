@@ -8,7 +8,7 @@ export const host='www.pvcirculator.com'
 export const origin='https://'+host
 export const hash=x=>createHash('sha256').update(x).digest('hex')
 const secret=()=>randomBytes(32).toString('base64url')
-export async function fixtures(clock=null){
+export async function fixtures(clock=null,firstScope={}){
   const db=new PGlite(),tenant=uuid(),client=uuid()
   const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',PVC_ENTRA_TENANT_ID:tenant,
     PVC_ENTRA_CLIENT_ID:client,PVC_ENTRA_CLIENT_SECRET:secret(),CES_SALES_KEY:secret()}
@@ -59,7 +59,7 @@ export async function fixtures(clock=null){
     const source=(kind,facts)=>control('source',{kind,facts,evidence:uuid()})
     return {...row,scope,machine,org,grant,revoke,source,control}
   }
-  const A=await makeScope()
+  const A=await makeScope(firstScope)
   const B=await makeScope({organization:'Organization B',order:'SO-B',site:'East',equipment:'PVC-22-TW-002'})
   const C=await makeScope({equipment:'PVC-22-TW-003'})
   const D=await makeScope({machine:A.machine,audience:'Owners'})

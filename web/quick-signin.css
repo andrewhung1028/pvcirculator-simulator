@@ -1,0 +1,15 @@
+.remember-device{cursor:pointer;display:flex;align-items:flex-start;gap:10px;text-align:left;font-weight:750;color:#1a2732;font-size:14px;line-height:1.5}
+.remember-device input[type=checkbox]{appearance:auto;flex:none;accent-color:#18232c;margin:2px 0 0;width:17px;height:17px;min-height:0;padding:0}
+.remember-device small{display:block;font-size:12px;line-height:1.45;font-weight:500;color:#506070;margin-top:4px}
+#signin .remember-device,.device-note{border-top:1px solid #dfe5ea;margin:19px 0 0;padding:16px 0 0}
+#signin .returning{padding:14px 16px;border-radius:8px;background:#f2f5f7;margin:0 0 7px}
+.returning small,.returning strong{display:block;overflow-wrap:anywhere}
+.returning small,.device-note,.remember-until{font-size:13px;color:#52606b}
+.returning strong{margin-top:4px;font-size:17px}
+.device-note{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding-top:9px}
+#signin #forget-device{padding:6px 0;background:none;border:0;color:#2d4255;min-height:38px;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+#signin #forget-device:hover{color:#000}
+#signin button{width:100%}
+#signin .device-note button{width:auto}
+#profile .remember-device{margin:10px 0}
+#signin svg{flex-shrink:0}

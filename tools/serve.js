@@ -29,7 +29,7 @@ const db=await (async()=>{
 })()
 const files = new Set(readdirSync('dist'))
 const types={'.mp4':'video/mp4','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2',
-  '.html':'text/html; charset=utf-8','.gz':'application/gzip','.txt':'text/plain','.xml':'application/xml','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}
+  '.html':'text/html; charset=utf-8','.bin':'application/octet-stream','.gz':'application/gzip','.txt':'text/plain','.xml':'application/xml','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}
 const token = randomBytes(32).toString('base64url')
 const sessionFile='scratch/desk-'+port
 mkdirSync('scratch',{recursive:true,mode:0o700})
@@ -43,7 +43,7 @@ function limit(group, max) {
 const service=createServer(async(req,res)=>{
   const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
   try{
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'sha256-sgKH1heUQJy3TZVSTChK1H6Ss2d6JpE1SEhUiWofwh0='; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://www.pvcirconomy.com; media-src 'self' https://www.pvcirconomy.com; font-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -69,6 +69,8 @@ const service=createServer(async(req,res)=>{
     const file=path==='/'?'index.html':path.slice(1)
     const mime=types[extname(file)]
     if(!['GET','HEAD'].includes(req.method)||!files.has(file)||!mime)fail(404,'not_found')
+    if(/^v-[0-9a-f]{16}-/.test(file))res.setHeader('Cache-Control','public, max-age=31536000, immutable')
+    if(/^v-[0-9a-f]{16}-(components|rendered|motion|junction|junction-detail)\.bin$/.test(file))res.setHeader('Content-Encoding','br')
     if(mime==='video/mp4'){
       // Stream bounded byte ranges so video seeking works like the public CDN.
       const {size}=statSync('dist/'+file)

@@ -25,9 +25,32 @@ test('seven collection points map to six public materials in PLC outlet order',a
 test('material navigation skips absent outlets and accounts for the Economic process',()=>{
   assert.equal(materialFor(0,'Basic'),undefined)
   assert.deepEqual(materialList('Basic').map(m=>m.key),['frames','backsheet','powder','eva','glass'])
-  assert.deepEqual(materialList('Economic').map(m=>m.key),['frames','backsheet','glass'])
+  assert.deepEqual(materialList('Economic').map(m=>m.key),['frames','mixed','glass'])
   assert.equal(materialFor(5,'Economic'),undefined)
   assert.match(materialFor(2,'Economic').description,/EVA together/)
   assert.match(materialFor(6,'Economic').description,/removes the cells/)
   assert.doesNotMatch(materialFor(2,'Premium').description,/EVA together/)
+})
+
+test('Mobile uses its own station numbers with four bags, a cart and a glass platform',()=>{
+  assert.equal(materialFor(0,'Mobile'),undefined)
+  assert.deepEqual(outlets.slice(1).map((_,i)=>{
+    const item=materialFor(i+1,'Mobile')
+    assert.equal(item.photo,'/sample-'+item.key+'.webp')
+    assert.ok(item.description.includes('Station 0'+(item.station+1)))
+    return [item.station+1,item.key]
+  }),[[3,'frames'],[4,'backsheet'],[4,'backsheet'],[5,'powder'],[5,'eva'],[7,'glass']])
+  assert.equal(materialList('Mobile').length,5)
+})
+
+test('Economic has no verified mixed photo and keeps its component references separate',()=>{
+  for(const i of [2,3]){
+    const item=materialFor(i,'Economic')
+    assert.equal(item.key,'mixed')
+    assert.equal(item.photo,null)
+    assert.deepEqual(item.examples.map(m=>m.name),['Backsheet chips','EVA','Cell powder'])
+    assert.equal(item.results,undefined)
+    assert.equal(materialFor(i,'Premium').photo,'/sample-backsheet.webp')
+  }
+  assert.equal(materialFor(6,'Economic').title,'Glass from intact panels')
 })

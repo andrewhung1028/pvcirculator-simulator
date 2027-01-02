@@ -1,3 +1,4 @@
+import {showSpecs} from './specifications.js'
 import {mobileTour} from './mobile/mobile.js'
 import {bindPreferences,marketReady,market} from './preferences.js'
 import {accounts} from './account.js'
@@ -490,6 +491,7 @@ function closeBooking(){
 }
 $('booking-close').onclick=closeBooking
 const mobile=mobileTour({
+  ask:item=>client.question(item.station,'2.0 Mobile · '+item.title),
   enter(){
     closeQuick(false)
     suspendSide()
@@ -498,6 +500,7 @@ const mobile=mobileTour({
   },
   leave(){if(!lineStarted)loadLine();overview()}
 })
+$('specs-open').onclick=()=>showSpecs(mobile.active?{mobile:true}:state,market)
 const client=customer({state,reset,select,openBooking,closeBooking,mobile})
 const tours=guided({state,getScene:()=>scene,select,overview,refresh})
 function page(name){
@@ -630,7 +633,7 @@ requestAnimationFrame(frame)
 let lineStarted=false
 function loadLine(){
   lineStarted=true
-  createScene($('stage'),pins,openMaterial).then(s=>{
+  createScene($('stage'),pins,openMaterial,state.version).then(s=>{
     scene=s;camera(viewMode);dirty=true;$('loading').hidden=true
     inspection=inspectLink(state,scene,(plan,{time,cam})=>{
       Object.assign(state,{plan,time,run:false,loop:false,shell:false,speed:1,...clockState()})

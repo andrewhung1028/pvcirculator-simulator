@@ -3,6 +3,8 @@ import {$,all,icon,dialog,show} from '../ui.js'
 import {mountVideo} from './player.js'
 import {toScene,toSeconds,runTime} from './timing.js'
 import {layoutHTML,bindLayout} from '../layout.js'
+import {materialFor,materialList} from '../recovered.js'
+import {materialLinks,renderMaterial} from '../material-card.js'
 import {market} from '../preferences.js'
 
 const number=i=>String(i+1).padStart(2,'0')
@@ -49,7 +51,8 @@ const process=[
  ['Glass outfeed','Glass','Q05 inspects the glass in motion. After landing, Q03 sets the stack height and Q04 weighs the glass. The final sheet triggers a pallet exchange.']
 ]
 export const mobileStationCount=process.length
-export function mobileTour({enter,leave}){
+export function mobileTour({enter,leave,ask}){
+  let materialOrigin
   let active=false,model,loading,mode,playing=false,view,index=-1,last=-1,buttons=[]
   const transport=document.querySelector('footer .transport'),rail=$('stations'),slider=$('time')
   const loop=$('loop')
@@ -139,6 +142,7 @@ export function mobileTour({enter,leave}){
   }
   function overview(name=mode==='deploy'?'orbit':'operator',focus=-1){
     if(!active)return
+    materialOrigin=null
     index=focus;view=name
     $('heading').hidden=$('tip').hidden=focus>=0
     $('card').hidden=focus<0
@@ -147,14 +151,43 @@ export function mobileTour({enter,leave}){
     model?.camera(view,focus)
     draw()
   }
-  function select(i){
+  function openMaterial(outlet){
+    if(!active||!model||mode==='deploy'||dialog.open)return
+    const item=materialFor(outlet,'Mobile')
+    if(!item)return
+    const origin=materialOrigin??{index,view,scroll:$('card').scrollTop}
+    const choices=materialList('Mobile')
+    const pos=choices.findIndex(choice=>choice.key===item.key)
+    const step=d=>openMaterial(choices[(pos+d+choices.length)%choices.length].index)
+    // A bag belongs to a mill but is physically in the separate support unit.
+    const focus=[3,4].includes(item.station)?7:item.station
+    overview(view,focus)
+    materialOrigin=origin
+    const bar='<div class="row"><span class="cardnum">'+number(item.station)+' / 07</span>'+
+      '<button class="bare" id="prev" aria-label="Previous material">'+icon('prev')+'</button>'+
+      '<button class="bare" id="next" aria-label="Next material">'+icon('next')+'</button>'+
+      '<button class="bare" id="back" aria-label="Close material">'+icon('close')+'</button></div>'
+    renderMaterial($('card'),item,bar,()=>{pause();ask(item)})
+    $('prev').onclick=()=>step(-1)
+    $('next').onclick=()=>step(1)
+    $('back').onclick=closeMaterial
+  }
+  function closeMaterial(){
+    const origin=materialOrigin
+    if(origin.index<0)overview(origin.view)
+    else{
+      select(origin.index,true)
+      $('card').scrollTop=origin.scroll
+    }
+  }
+  function select(i,restoreCard=false){
     if(!model)return
-    pause()
+    if(!restoreCard)pause()
     if(mode==='deploy'){
       track.time=toSeconds(chapters[i][0])
       overview();controls();return
     }
-    if(i<7)track.time=starts[i]
+    if(i<7&&!restoreCard)track.time=starts[i]
     last=-1
     overview(view,i)
     const [title,,note]=process[i]||(mode==='process'?
@@ -166,7 +199,9 @@ export function mobileTour({enter,leave}){
       '<button class="bare" id="prev" aria-label="Previous stop">'+icon('prev')+'</button>'+
       '<button class="bare" id="next" aria-label="Next stop">'+icon('next')+'</button>'+
       '<button class="bare" id="back" aria-label="Return to overview">'+icon('close')+'</button></div>'+
-      '<h2>'+title+'</h2><p>'+note+'</p>'
+      '<h2>'+title+'</h2><p>'+note+'</p>'+materialLinks(i,'Mobile')
+    card.scrollTop=0
+    for(const b of card.querySelectorAll('[data-outlet]'))b.onclick=()=>openMaterial(Number(b.dataset.outlet))
     if(mode==='process'&&i===5){
       card.querySelector('p').textContent+=' The 25 sensor assemblies show a proposed installation.'
     }
@@ -184,7 +219,7 @@ export function mobileTour({enter,leave}){
     mode=next;track=isDeploy?deploy:line;last=-1
     playing=resume||isDeploy&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!dialog.open&&track.time<track.duration
     document.body.classList.toggle('deploy',isDeploy)
-    all('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.id===mode)))
+    all('#mode button[aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',String(b.id===mode)))
     document.querySelector('[data-view=operator]').hidden=false
     document.querySelector('[data-view=service]').hidden=mode==='process'
     $('sub').textContent=isDeploy?'Deployment':'Illustrative cycle · Animation time only'
@@ -236,10 +271,11 @@ export function mobileTour({enter,leave}){
       if(track===line&&loop.checked)track.time=0
       else pause()
     }
-    if(mode==='process'&&index>=0&&index<7&&index!==Math.floor(progressAt(track.time)))overview()
+    if(!materialOrigin&&mode==='process'&&index>=0&&index<7&&index!==Math.floor(progressAt(track.time)))overview()
     else draw()
   }
   function key(e){
+    if(materialOrigin&&e.key==='Escape'){closeMaterial();return true}
     if(side&&e.key==='Escape'){closeSide();return true}
     if(e.target.closest('input,button,textarea,select'))return false
     if(e.code==='Space'){e.preventDefault();play();return true}
@@ -337,7 +373,7 @@ export function mobileTour({enter,leave}){
     bind($('measure-close'),closeSide)
     const book=$('book').onclick
     bind($('book'),()=>{pause();closeSide();book()})
-    for(const b of all('#mode button'))bind(b,()=>display(b.id))
+    for(const b of all('#mode button[aria-pressed]'))bind(b,()=>display(b.id))
     for(const b of all('[data-view]'))bind(b,()=>{pause();overview(b.dataset.view)})
     bind($('play'),play);bind($('reset'),()=>seek(0))
     bind($('fit'),()=>overview())
@@ -347,12 +383,12 @@ export function mobileTour({enter,leave}){
     bind(slider,pause,'onpointerdown')
     bind($('plc-open'),()=>mode==='deploy'?movie():monitor())
     bind($('plc-toggle'),monitor)
-    bind($('help'),()=>{pause();show('2.0 Mobile','<p>Deploy shows the installation. Choose a chapter or drag the timeline. Process reveals the equipment and Rendered shows the exterior. Select a station for its details.</p>')})
+    bind($('help'),()=>{pause();show('2.0 Mobile','<p>Deploy shows the installation. Choose a chapter or drag the timeline. Process reveals the equipment and Rendered shows the exterior. Select a station for its details. Select the frame cart, a collection bag or the glass platform to see the recovered material.</p>')})
     view=null;mode=null
     display(['service','rendered'].includes(preset)?'rendered':preset==='process'?'process':'deploy')
     if(preset==='video')movie()
     try{
-      loading??=import('/mobile.js').then(async m=>{await m.init(()=>{if(mode==='deploy')pause()},select);return m})
+      loading??=import(__MOBILE_JS__).then(async m=>{await m.init(()=>{if(mode==='deploy')pause()},select,openMaterial);return m})
       const loaded=await loading
       if(!active)return
       model=loaded;$('mobile-busy').hidden=true
@@ -370,6 +406,7 @@ export function mobileTour({enter,leave}){
   }
   function close(){
     if(!active)return
+    materialOrigin=null
     closeSide();pause();active=false
     for(const [el,key,value] of saved.splice(0))el[key]=value
     document.body.classList.remove('mobile-tour','deploy')

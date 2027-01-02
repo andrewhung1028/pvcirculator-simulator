@@ -34,6 +34,7 @@ let animate,internal,assembly,feedLift,exitLift
 const presentation=group(),outside=group(),area=group()
 const fill=new T.DirectionalLight(0xfafcff,.98)
 fill.position.set(5,7,-12);fill.visible=false;W.add(fill)
+const bagTags=[]
 let view='orbit',station=-1,manual=false,cachedW=0,cachedH=0,busy=false
 const phone=matchMedia('(max-width:780px)')
 for(let [x,z,w,d] of [[-3.972,3.951,17.8,.034],[-3.972,-centre-3.951,17.8,.034],[-12.872,-centre/2,.034,13.1],[4.928,-centre/2,.034,13.1]])box(area,navy,x,.001,z,w,.012,d)
@@ -43,7 +44,7 @@ const alignment=new T.Line(new T.BufferGeometry().setFromPoints([V(2.125,.025,-1
 alignment.computeLineDistances();area.add(alignment)
 let cad=[],mode='deploy',ready=false,film,labels=[],sceneTime=0
 function decode(t){return Uint8Array.from(atob(t),c=>c.charCodeAt(0))}
-export async function init(onOrbit,onSelect){
+export async function init(onOrbit,onSelect,onMaterial){
  const [raw,model]=await Promise.all([modelData('shell'),loadAssembly(W.environment),loadJoint(),loadFine(W)])
  cad=raw.map((gs,i)=>{const g=group();gs.forEach((enc,j)=>{
  const a=new Int16Array(decode(enc).buffer),p=new Float32Array(a.length);for(let k=0;k<p.length;k++)p[k]=a[k]*.0005;
@@ -70,7 +71,64 @@ export async function init(onOrbit,onSelect){
  O.addEventListener('start',()=>{if(!busy){manual=true;onOrbit()}})
  O.addEventListener('change',paint)
  new ResizeObserver(()=>{if(S.clientWidth&&S.clientHeight&&(S.clientWidth!==cachedW||S.clientHeight!==cachedH))fit()}).observe(S)
- S.addEventListener('dblclick',e=>{
+ // Single taps open a material. Keep drag, pinch and double-click inspection separate.
+ for(const bag of model.layers.dust.children){
+   const id=bag.userData.outlet
+   if(id==null)continue
+   const el=document.createElement('button')
+   el.className='bag-label'
+   el.hidden=true
+   el.textContent=id===4?'Cell powder':id===5?'EVA':'Backsheet'
+   el.setAttribute('aria-label','View material · '+bag.name+' · '+el.textContent)
+   el.onclick=()=>onMaterial(id)
+   S.append(el)
+   bagTags.push({bag,el})
+ }
+ model.layers.Cart.userData.outlet=1
+ model.layers.lift1.userData.outlet=6
+ let press,timer,lastTap
+ const canvas=R.domElement
+ S.ownerDocument.addEventListener('pointerdown',e=>{if(e.target!==canvas)lastTap=null},true)
+ canvas.addEventListener('pointerdown',e=>{
+   clearTimeout(timer)
+   press=e.isPrimary&&e.button===0&&mode!=='deploy'?e:null
+ })
+ canvas.addEventListener('pointercancel',()=>{press=lastTap=null})
+ canvas.addEventListener('pointerup',e=>{
+   const start=press
+   press=null
+   if(!start||start.pointerId!==e.pointerId||Math.hypot(e.x-start.x,e.y-start.y)>8){lastTap=null;return}
+   // A tap on the close icon and one on the tray can generate a native double click.
+   // Only two taps on the 3D canvas may open the station.
+   const prior=lastTap
+   lastTap=e.pointerType==='touch'?e:null
+   if(lastTap&&prior&&e.timeStamp-prior.timeStamp<340&&Math.hypot(e.x-prior.x,e.y-prior.y)<20){
+     lastTap=null
+     return inspectStation(e)
+   }
+   const bounds=canvas.getBoundingClientRect(),ray=new T.Raycaster()
+   ray.setFromCamera({x:2*(e.x-bounds.left)/bounds.width-1,y:1-2*(e.y-bounds.top)/bounds.height},C)
+   const targets=[]
+   for(const root of [internal,outside,assembly.support,assembly.shell,assembly.bridge,sheet]){
+     root.traverseVisible(m=>{if(m.isMesh&&!m.material.transparent)targets.push(m)})
+   }
+   const hit=ray.intersectObjects(targets,false)[0]
+   let node=hit?.object
+   while(node&&node.userData.outlet==null)node=node.parent
+   let outlet=node?.userData.outlet
+   // The empty weighing cart has an open centre between the frame rails.
+   if(outlet==null&&internal.visible&&assembly.layers.Cart.visible){
+     const box=new T.Box3().setFromObject(assembly.layers.Cart)
+     const pt=ray.ray.intersectBox(box,V())
+     if(pt&&(!hit||pt.distanceTo(ray.ray.origin)<hit.distance))outlet=1
+   }
+   if(outlet==null)return
+   const previous=station,displayed=mode
+   timer=setTimeout(()=>{if(station===previous&&mode===displayed&&!S.hidden)onMaterial(outlet)},340)
+ })
+ S.addEventListener('dblclick',e=>{if(!e.sourceCapabilities?.firesTouchEvents&&!lastTap)inspectStation(e)})
+ function inspectStation(e){
+   clearTimeout(timer)
    if(mode==='deploy'||e.target!==R.domElement)return
    const rect=S.getBoundingClientRect(),ray=new T.Raycaster()
    ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},C)
@@ -81,7 +139,7 @@ export async function init(onOrbit,onSelect){
      const point=presentation.worldToLocal(hit.point)
      onSelect(hit.object.parent===assembly.layers.Cart?2:hit.object.parent===assembly.layers.brushSensors?5:point.z < -2.5?7:nearest(point.x))
    }
- })
+ }
  ready=true
 }
 
@@ -256,7 +314,7 @@ function fit(){
  O.target.copy(target);C.position.copy(target).addScaledVector(dir.normalize(),48);C.zoom=1;O.update()
  const offset=station<0?0:cachedW>720?size*ratio*.13:0
  // Make room for the view switch above the paired Mill II and brush pins.
- const lift=station>=0&&cachedW<=720?size*.13:
+ const lift=station>=0&&cachedW<=720?size*(dust?.19:.13):
    operator&&cachedW<=720&&cachedH<420?-size*22/cachedH:0
  Object.assign(C,{left:-size*ratio/2-offset,right:size*ratio/2-offset,top:size/2-lift,bottom:-size/2-lift})
  C.updateProjectionMatrix();busy=false;paint()
@@ -264,6 +322,20 @@ function fit(){
 function paint(){
  if(!ready||busy||!S.clientWidth)return
  R.render(W,C)
+ const tagsVisible=station===7&&mode!=='deploy'&&cachedW>720
+ const placedTags=[]
+ for(const {bag,el} of bagTags){
+   el.hidden=!tagsVisible
+   if(!tagsVisible)continue
+   const pos=bag.localToWorld(V(0,.45,0)).project(C)
+   const x=(pos.x+1)*cachedW/2,y=(1-pos.y)*cachedH/2
+   el.hidden=x<55||x>cachedW-55||y<20||y>cachedH-20||
+     placedTags.some(t=>Math.abs(t.x-x)<105&&Math.abs(t.y-y)<32)
+   if(!el.hidden){
+     placedTags.push({x,y})
+     el.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)'
+   }
+ }
  if(tagLayer.hidden)return
  for(const [el,p]of labels){
    const v=p.clone();if(mode!=='deploy')v.z*=presentation.scale.z;v.project(C)
@@ -357,6 +429,7 @@ export function processAt(progress){
  const i=Math.min(6,Math.floor(progress))
  rails.visible=mode!=='deploy'&&station!==7
  const pallet=exchange(progress),delivery=infeedAt(progress)
+ sheet.userData.outlet=progress>=6?6:undefined
  sheet.visible=rails.visible&&!pallet.returning
  const start=feedLift(progress),end=exitLift(progress)
  const bed=progress<.50?start+delivery.carried:progress>=6?end:mix(beltTop,1.289,ease(1.81,2,progress))

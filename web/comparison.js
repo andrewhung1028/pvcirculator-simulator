@@ -23,7 +23,7 @@ export function modelSummary(m){
 }
 
 // The preview can be compared without becoming a fixed line for pricing or PLUS.
-export const mobilePreview={mobile:true,name:'2.0 Mobile',image:'/mobile-dc04-poster.jpg'}
+export const mobilePreview={mobile:true,name:'2.0 Mobile',ratedPanelsPerHour:60,image:'/mobile-dc04-poster.jpg'}
 const choices=[models[0],mobilePreview,...models.slice(1)]
 const nameOf=m=>m===mobilePreview?m.name:modelName(m)
 
@@ -44,15 +44,29 @@ const rows=[
   ['Broken panels',m=>m.plan==='Economic'?'Backsheet removal before shredding':'Not supported']
 ]
 
+function valueFor(m,[,read,mobileValue='']){
+  return m===mobilePreview?mobileValue:read(m)
+}
+
+export function processSpecs(m){
+  return rows.map(row=>[row[0],valueFor(m,row)]).filter(([,v])=>v!=='')
+}
+
+export function panelSpecs(model){
+  const range=axis=>model.panelRange?.[axis]?.map(n=>n.toLocaleString('en-US')).join('–')??''
+  return [['Panel length',range('length')],['Panel width',range('width')]]
+}
+
 // Keep specification rows visible even when neither selected model has a published value.
 function siteRows(columns,unit,highlight){
   const specs=columns.map(m=>Object.fromEntries([
     ...footprintValues(equipmentSize(m),unit),...powerKW(m),
-    ['Rated capacity',m.ratedPanelsPerHour]
+    ['Rated capacity',m.ratedPanelsPerHour],...panelSpecs(m)
   ]))
   const labels=[
     ['Length × width'],['Footprint'],
-    ['Installed power','kW'],['Average power','kW'],['Rated capacity','panels/hour']
+    ['Installed power','kW'],['Average power','kW'],['Rated capacity','panels/hour'],
+    ['Panel length','mm'],['Panel width','mm']
   ]
   return labels.map(([key,rowUnit])=>
     `<tr><th scope="row">${key}${rowUnit?` <span>(${rowUnit})</span>`:''}</th>${columns.map((m,i)=>{
@@ -80,11 +94,11 @@ function comparisonTable(columns,selected,compact,unit){
   return `<table aria-label="Base model comparison">
     <thead><tr><th scope="col">Base models</th>${columns.map(column).join('')}</tr></thead>
     <tbody class="site-requirements">${siteRows(columns,unit,highlight)}</tbody>
-    <tbody>${rows.map(([title,value,mobileValue=''])=>`<tr><th scope="row">${title}</th>${columns.map(m=>
-      `<td${highlight(m)}>${m===mobilePreview?mobileValue:value(m)}</td>`).join('')}</tr>`).join('')}</tbody>
+    <tbody>${rows.map(row=>`<tr><th scope="row">${row[0]}</th>${columns.map(m=>
+      `<td${highlight(m)}>${valueFor(m,row)}</td>`).join('')}</tr>`).join('')}</tbody>
   </table>
   ${columns.some(m=>m.version==='2.2')?'<p class="mobile-note"><strong>2.2 Premium</strong> Dimensions and power are reference values. Collection equipment may extend beyond the nominal width.</p>':''}
-  ${modern?`<p class="mobile-note"><strong>3.0</strong> Rated capacity assumes standard 60-cell panels. For Standard and Economic, it excludes time spent removing junction boxes before loading.</p>
+  ${modern?`<p class="mobile-note"><strong>3.0</strong> These panel sizes are design recommendations. Confirm fit for your frame profile. Rated capacity assumes standard 60-cell panels. For Standard and Economic, it excludes time spent removing junction boxes before loading.</p>
     <p class="mobile-note">Footprints include dust collectors, filters and bag stands. Allow extra space for service and access.</p>`:''}
   ${columns.includes(mobilePreview)?`<p class="mobile-note"><strong>2.0 Mobile · Planned layout</strong>
     The deployed footprint includes the open wings and the aisle between containers. Allow extra space for trucks and lifting.
@@ -126,14 +140,14 @@ function openPanel(id,title,trigger,content,onChoose){
 
 export function compareModels(selected,update){
   const {back,signal}=openPanel('model-comparison','Compare models','compare-models',`
-    <label class="compare-units">Units<select id="compare-unit" aria-label="Footprint units"><option>m</option><option>ft</option></select></label>
+    <label class="compare-units">Equipment units<select id="compare-unit" aria-label="Footprint units"><option>m</option><option>ft</option></select></label>
     <div id="comparison-grid"></div>
     <h3>What changes from 2.x to 3.x?</h3>
     <div class="generation-notes">
       <div><strong>Fewer pallet changes</strong><p>Compared with 2.2 Premium, 3.0 increases the load from ${loads['2.2']} to ${loads['3.0']} panels. Larger loads reduce time lost to reloading.</p></div>
       <div><strong>Frame weighing on the line</strong><p>The 3.x line weighs each panel before and after frame removal. This saves a separate weighing step when changing collection carts.</p></div>
     </div>
-    <p class="panel-range"><strong>3.0 frame removal</strong> Clamps hold the frame as the short rails come off first. The recommended maximum panel length is 2,250 mm. Confirm fit at 1,134 mm wide.</p>
+    <p class="panel-range"><strong>3.0 frame removal</strong> Clamps hold the frame as the short rails come off first. The recommended maximum panel length is 2,250 mm.</p>
     <p class="future-range"><strong>Future 3.x</strong> A later release targets panels up to 2,500 mm long. A width of 1,350 mm is under review. Neither limit applies to the current 3.0 line.</p>`,update)
   const compact=matchMedia('(max-width: 819px)')
   const pair=[selected,selected===models[0]?models[1]:models[0]]

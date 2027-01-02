@@ -22,13 +22,27 @@ export function materialFor(index,plan){
   const key=keys[index]
   if(!key||!present(index,plan))return
   const item={...catalog[key],key,station:outlets[index].station,index}
+  if(plan==='Mobile'){
+    // Mobile stations 03–05 correspond to 04–06 on the fixed lines.
+    if(item.station<6)item.station--
+    item.description={
+      frames:'Station 03 transfers the aluminum rails to the weighing cart.',
+      backsheet:'The filter and cyclone bags for Station 04 collect backsheet chips in the 20 ft support unit.',
+      eva:'The filter bag for Station 05 collects EVA flakes in the 20 ft support unit.',
+      powder:'The cyclone bag for Station 05 collects fine solar cell powder in the 20 ft support unit.',
+      glass:'Station 07 inspects and stacks the glass after the brush removes adhesive residue.'
+    }[key]
+  }
   if(plan==='Economic'){
     if(key==='backsheet'){
+      item.key='mixed'
       item.name=item.title='Mixed milling output'
+      item.photo=null
+      item.examples=[catalog.backsheet,catalog.eva,catalog.powder]
       item.description='Station 05 removes the backsheet and EVA together with the cells on intact panels. On broken panels it removes only the backsheet.'
     }
     if(key==='glass'){
-      item.title='Glass in intact panels'
+      item.title='Glass from intact panels'
       item.description='The single pass removes the cells from intact panels and leaves a thin allowance above the glass. Broken panels go to a shredder.'
     }
   }

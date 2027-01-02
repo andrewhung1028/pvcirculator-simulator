@@ -1,3 +1,4 @@
+import Specs from 'lucide/dist/esm/icons/clipboard-list.js'
 import Columns from 'lucide/dist/esm/icons/columns-2.js'
 import Globe from 'lucide/dist/esm/icons/globe.js'
 import Gauge from 'lucide/dist/esm/icons/gauge.js'
@@ -58,7 +59,7 @@ import Workfolder from 'lucide/dist/esm/icons/folder.js'
 import Workrestore from 'lucide/dist/esm/icons/panel-right-open.js'
 import Workdown from 'lucide/dist/esm/icons/chevron-down.js'
 import Workshield from 'lucide/dist/esm/icons/shield-check.js'
-const icons={tasks:Worktasks,bell:Workbell,clock:Workclock,building:Workbuilding,key:Workkey,review:Workreview,history:Workhistory,training:Worktraining,support:Worksupport,folder:Workfolder,restore:Workrestore,down:Workdown,shield:Workshield,compare:Columns,globe:Globe,gauge:Gauge,weight:Weight,earnings:Chart,payback:CalendarClock,account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
+const icons={specs:Specs,tasks:Worktasks,bell:Workbell,clock:Workclock,building:Workbuilding,key:Workkey,review:Workreview,history:Workhistory,training:Worktraining,support:Worksupport,folder:Workfolder,restore:Workrestore,down:Workdown,shield:Workshield,compare:Columns,globe:Globe,gauge:Gauge,weight:Weight,earnings:Chart,payback:CalendarClock,account:User,calculator:Calculator,box:Box,ruler:Ruler,layers:Layers,truck:Truck,users:UsersRound,help:CircleHelp,menu:Menu,
   full:Maximize,plus:Plus,minus:Minus,fit:Scan,orbit:Orbit,top:Square,front:PanelTop,inside:Eye,calendar:CalendarDays,
   arrow:ArrowUpRight,plc:Cpu,step:Step,play:Play,reset:RotateCcw,close:X,mouse:Mouse,pause:Pause,next:ChevronRight,
   prev:ChevronLeft,check:Check,pen:PenLine,clear:Trash2,share:Share2,lock:Lock,video:Video,outside:EyeOff,
