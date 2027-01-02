@@ -114,7 +114,15 @@ try{
   await settings.close()
   await guest.bringToFront()
   await guest.locator('#login').click()
-  await guest.locator('#task-pane').getByText(/SO-2027-001/).waitFor()
+  const overview=guest.locator('#task-pane')
+  await overview.getByText(/SO-2027-001/).waitFor()
+  await overview.locator('[data-overview-panel=orders] .ch-main[data-area=orders]').waitFor()
+  assert.equal(await overview.locator('#my-support,[data-manual-help],[data-read],[data-manual-access],[data-quick-plc],.ch-more,[data-area=documents],[data-area=guide],[data-area=training],[data-area=support]').count(),0)
+  for(const key of ['tasks','updates','orders']){
+    await overview.locator('[data-overview-tab="'+key+'"]').click()
+    await overview.locator('[data-overview-panel="'+key+'"]').waitFor()
+    assert.equal(await overview.locator('[data-overview-panel]:visible').count(),1)
+  }
   const memberSettings=await openSettings(guest,target.scope)
   assert.match(await memberSettings.innerText('#view'),/SO-2027-001/)
   await memberSettings.close()

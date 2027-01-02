@@ -119,6 +119,11 @@ addEventListener('error',retryEntry,true)</script>
   <div class="task-head"><section><h2 id="pane-title">My Overview</h2><p id="pane-sub"></p></section>
   <div class="task-tools"><button id="task-minimize" aria-label="Minimize workspace" title="Minimize workspace"><i data-ico="minus"></i></button>
   <button id="task-close" aria-label="Close workspace" title="Close workspace"><i data-ico="close"></i></button></div></div>
+  <nav id="overview-nav" aria-label="My Overview" role="tablist">
+    <button id="overview-tab-orders" data-overview-tab="orders" role="tab" aria-selected="true" aria-controls="overview-orders">Orders</button>
+    <button id="overview-tab-tasks" data-overview-tab="tasks" role="tab" aria-selected="false" aria-controls="overview-tasks" tabindex="-1">My Tasks<b id="overview-pending" hidden></b></button>
+    <button id="overview-tab-updates" data-overview-tab="updates" role="tab" aria-selected="false" aria-controls="overview-updates" tabindex="-1">Updates</button>
+  </nav>
   <div id="workspace-body"><div id="workspace-list"></div></div>
 </aside>
 <aside id="support-pane" aria-label="Support" hidden></aside>

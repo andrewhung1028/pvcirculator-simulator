@@ -8,7 +8,7 @@ const topics=[
   [/\b(bom|spares?|parts?|part number|parts list)\b|零件|備品|料號|物料/i,
     'In Manuals & Handover, open Parts list · Service BOM. Search by station, part name or code. Confirm the installed revision before ordering.', 'documents','Open parts list','bom'],
   [/\b(manuals?|documents?|handover|maintenance|installation|sat|training)\b|手冊|交機|保養|安裝/i,
-    'Choose the equipment in My Overview. Open Manuals & Handover here or in My Overview. Use the arrow for individual titles. Your assignment determines which files you can view or download.', 'documents','Open manuals'],
+    'Select your equipment in My Overview. In My Support, choose Help & manuals, then Manuals & Handover. Use the arrow to see available titles. Viewing and downloading require separate permissions.', 'documents','Open manuals'],
   [/\b(orders?|progress|dates?|delivery|shipping)\b|進度|交期|訂單/i,
     'In My Overview, select the site and equipment. Open Track my order or Order details to see published updates for that equipment.', 'orders','Open order details'],
   [/\b(plc|start|simulate|simulator|simulation|pause|resume|feed|line|batch)\b|模擬|進料/i,
@@ -24,15 +24,29 @@ const topics=[
 ]
 export function assistant(root,{has,go}){
   let connected=false,knowledge=false,checked=false,busy=false,epoch=0
-  root.innerHTML='<div class="ask-scroll"><div class="ask-intro"><p class="ask-status" role="status">Checking AI availability…</p>'+
+  root.innerHTML='<div class="ask-scroll"><div class="ask-intro">'+
     '<h3>How can we help?</h3><p>Ask about the showroom or find the right place to start.</p><div class="ask-suggestions"></div></div>'+
     '<div class="ask-log" role="log" aria-label="Questions and answers"></div></div>'+
-    '<form class="ask-form"><p class="ask-privacy"></p><div><textarea rows="2" maxlength="1000" aria-label="Your question" placeholder="Ask a question…"></textarea>'+
+    '<form class="ask-form"><p class="ask-privacy" role="status">Omit private details and IDs.</p><div><textarea rows="2" maxlength="1000" aria-label="Your question" placeholder="Ask a question…"></textarea>'+
     '<button class="primary" aria-label="Send question" disabled>'+icon('right',18)+'</button></div><button type="button" class="ask-clear" hidden>Clear conversation</button></form>'
   const find=s=>root.querySelector(s),input=find('textarea'),form=find('form'),send=find('button.primary'),log=find('.ask-log'),clear=find('.ask-clear')
+  // An answer can outlive an individual permission on the same order.
+  const shortcuts=new Map()
+  function refreshAccess(){
+    if(!log.children.length)welcome()
+    for(const [button,link] of shortcuts)renderShortcut(button,link)
+  }
+  function renderShortcut(button,{id,label,book}){
+    if(!['help','live','plc','signin'].includes(id)&&!has(id)){
+      if(has('guide')){id='guide';label='Check workspace access'}
+      else{id='signin';label='Sign in'}
+    }
+    button.hidden=id==='signin'&&document.getElementById('account').hidden
+    button.textContent=label
+    button.onclick=()=>go(id,book)
+  }
   function status(){
-    find('.ask-status').textContent=connected?(knowledge?'AI guide · Website knowledge':'AI assistant'):'Website guide · AI not connected'
-    find('.ask-privacy').textContent=connected?(knowledge?'AI matches your question to reviewed answers on this site. Omit private details and IDs.':'Only your question goes to AI. Omit private details, order numbers and equipment IDs.'):'This guide answers common questions on this device. For personal help, choose Live chat.'
+    find('.ask-privacy').textContent=connected?(knowledge?'AI matches your question to reviewed answers on this site. Omit private details and IDs.':'Only your question goes to AI. Omit private details, order numbers and equipment IDs.'):'AI is offline. The website guide can answer common questions on this device. For personal help, choose Live chat.'
   }
   function welcome(){
     const list=['How do I use the PLC simulator?',has('documents')?'Where are my equipment manuals?':'How do I explore a station?',has('orders')?'How do I check my order?':'How do I sign in?']
@@ -100,15 +114,11 @@ export function assistant(root,{has,go}){
     if(stamp!==epoch)return
     waiting.remove()
     const result=bubble(source,answer)
-    if(id&&!['help','live','plc','signin'].includes(id)&&!has(id)){
-      if(has('guide')){id='guide';label='Check workspace access'}
-      else{id='signin';label='Sign in'}
-    }
-    if(id&&!(id==='signin'&&document.getElementById('account').hidden)){
-      const b=document.createElement('button')
-      b.textContent=label
-      b.onclick=()=>go(id,book)
-      result.append(b)
+    if(id){
+      const button=document.createElement('button'),link={id,label,book}
+      shortcuts.set(button,link)
+      renderShortcut(button,link)
+      result.append(button)
     }
     busy=false
     update()
@@ -129,11 +139,12 @@ export function assistant(root,{has,go}){
     input.value=''
     clear.hidden=true
     find('.ask-intro').hidden=false
+    shortcuts.clear()
     log.replaceChildren()
     update()
     welcome()
     find('.ask-scroll').scrollTop=0
   }
   clear.onclick=()=>{reset();input.focus()}
-  return {show,reset}
+  return {show,reset,refreshAccess}
 }

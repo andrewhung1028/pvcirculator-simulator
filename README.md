@@ -37,9 +37,9 @@
 - Quick Sign-in 由使用者在登入或 My Account 勾選。這台瀏覽器會保存一筆加密的帳號提示，固定 30 天到期。每次重新登入仍須通過 Microsoft 或個人 Passkey 驗證，並重新查核有效授權。Sign out 保留已選的提示，Switch account 清除提示和本瀏覽器的兩類工作階段，Forget this device 只移除提示。
 - Manuals & Handover 提供 3.0 Standard 第 02 版審閱資料。取得清單與下載分別核對文件權限 30 和 31。M01 無訂單指派時只預覽通用內容。模型與設備對照在 server/handover.js。僅收錄工程 BOM r4 中選定的維修項目，設計數量須按實機覆核。未知值與訓練範例標為琥珀色。工程定版、現場操作與正式驗收各自需要核准文件。
 - 登入後在首頁展開 My Overview。右側工作區依 Microsoft 同仁或個人 Passkey 客戶的有效指派載入，縮小後可還原。不同訂單依所選範圍分開顯示。工作區可見時每 15 秒重新查詢，分頁隱藏時清除內容。Role guide 是職責說明，不代表已指派工作或具備操作權。後台仍會重新核對身分與授權。
-- 桌面版以視窗寬度的 25% 顯示各區，最多三欄。PLC Monitor、My Overview 和 My Support 都開啟時，工具分頁會與 My Overview 共用一欄。小於 950 像素的畫面改用單區切換。Help 和 My Overview 共用手冊授權，捷徑預設收合。
+- 桌面版以視窗寬度的 25% 顯示各區，最多三欄。PLC Monitor、My Overview 和 My Support 都開啟時，工具分頁會與 My Overview 共用一欄。小於 950 像素的畫面改用單區切換。My Overview 預設顯示 Orders，可切換至 My Tasks 和 Updates。右上角「？」是 My Support 的單一入口，提供 Ask AI、Live chat 和 Help & manuals。手冊捷徑預設收合，依有效指派與權限顯示。
 - 點右上角帳號圖示可確認角色、切換帳號或登出。My Setting 在新分頁開啟。M01 或獲委派的同仁可以從 Manage staff & roles 進入管理畫面，權限仍由伺服器核對。
-- My Support 的 `PV_SUPPORT_AI=knowledge` 模式顯示 AI guide。伺服器以 `server/support-intent.js` 比對 `server/support-topics.js` 的英中問法，傳回已編寫的網站導覽，低信心或現場作業問題交由真人。此模式不發出外部模型請求。更新時只用公開介面文字在內部以 Codex CLI 整理候選問法，核對答案和角色限制，並執行 `node --test tests/assistant.test.js`。不得將網站訪客訊息、帳號、對話紀錄或訂單提供給 CLI。瀏覽器只顯示當前身分有權開啟的捷徑。
+- My Support 的 `PV_SUPPORT_AI=knowledge` 模式在 Ask AI 分頁提供網站導覽。伺服器以 `server/support-intent.js` 比對 `server/support-topics.js` 的英中問法，傳回已編寫的網站導覽，低信心或現場作業問題交由真人。此模式不發出外部模型請求。更新時只用公開介面文字在內部以 Codex CLI 整理候選問法，核對答案和角色限制，並執行 `node --test tests/assistant.test.js`。不得將網站訪客訊息、帳號、對話紀錄或訂單提供給 CLI。瀏覽器只顯示當前身分有權開啟的捷徑。
 - 內部人員使用 `node tools/support-review.js prompt` 產出已遮蔽公用信箱的公開問答檢查稿，核對後才在獨立唯讀目錄交給已登入的 Codex CLI。將回覆另存 JSON，以 `node tools/support-review.js check <review.json>` 對照每個主題的兩種語言。這個步驟不修改站內內容，也不會在網站收到訊息時自動執行。
 - 如未選用知識庫模式，只有同時設定伺服器端 `OPENAI_API_KEY` 和 `OPENAI_MODEL` 才會使用外部模型進行即時生成，傳送使用者本次輸入的問題。未設定或服務中斷時顯示網站導覽。正式站不使用個人訂閱憑證。
 - Live chat 在 `server/staff-directory.sql` 後安裝 `server/live-support.sql`。於 Vercel 正式環境設定獨立的 `CRON_SECRET`，由 `vercel.json` 每分鐘呼叫 `/api/support-cleanup` 執行 `SELECT public.pv_support_purge()` 清除閒置資料。M01 在 Live chat 設為 Available 後可接待。30 秒無連線更新即離線，對話 15 分鐘無新訊息即失效，結束時刪除訊息。離線郵件由使用者自行確認寄出。

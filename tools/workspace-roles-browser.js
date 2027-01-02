@@ -67,7 +67,7 @@ async function pageFor(who,width=1440){
   page.on('pageerror',err=>errors.push(err.message))
   page.on('dialog',d=>{errors.push('Unexpected dialog');d.dismiss()})
   await page.goto(origin+'/')
-  await page.locator('#task-pane [data-area=tasks]').waitFor()
+  await page.locator('#workspace-list > :visible').first().waitFor()
   return page
 }
 try{
@@ -101,7 +101,78 @@ try{
   // Optional mobile document pass using the same authority, fixtures and role checks.
   const manualsOnly=process.argv.includes('--manuals')
   const supportCounts={desk:0,requester:0}
-  async function checkLive(p,who,role){
+  const overview={
+    orders:['orders','equipment','customers','delivery','activation','organization'],
+    tasks:['tasks','reviews'],
+    updates:['alerts','recent','history']
+  }
+  const supportTools=['guide','documents','training','support']
+  const shortcuts=['orientation','maintenance','site','installation','handover','bom']
+  async function selectOverview(p,tab){
+    await p.click('#task-pane [data-overview-tab='+tab+']')
+    await p.locator('#task-pane [data-overview-panel='+tab+']').waitFor()
+  }
+  async function checkOverview(p,id,phase,allowed){
+    const pane=p.locator('#task-pane')
+    assert.deepEqual(await pane.locator('[data-overview-tab]').evaluateAll(bs=>bs.map(b=>b.dataset.overviewTab)),Object.keys(overview))
+    assert.deepEqual(await pane.locator('[data-overview-panel]').evaluateAll(bs=>bs.map(b=>b.dataset.overviewPanel)),Object.keys(overview))
+    assert.equal(await pane.locator('#my-support,[data-manual-help],[data-manual-access],[data-quick-plc],.ch-more,[data-read],[aria-controls=manual-links]').count(),0)
+    assert.equal(await pane.locator('#workspace-scope').count(),0,'Single assignment needs no switcher')
+    const keys=root=>root.locator('[data-area]').evaluateAll(bs=>bs.map(b=>b.dataset.area).sort())
+    assert.deepEqual(await keys(pane),allowed.filter(x=>!supportTools.includes(x)).sort(),id+' '+phase+' Overview')
+    // Default orders, then each tab in turn, without losing the assigned equipment.
+    for(const tab of Object.keys(overview)){
+      if(tab!=='orders')await selectOverview(p,tab)
+      const visible=pane.locator('[data-overview-panel]:visible')
+      assert.equal(await visible.count(),1)
+      assert.equal(await visible.getAttribute('data-overview-panel'),tab)
+      assert.deepEqual(await keys(visible),overview[tab].filter(x=>allowed.includes(x)).sort(),id+' '+phase+' '+tab)
+      const active=pane.locator('[data-overview-tab][aria-selected=true]')
+      assert.equal(await active.getAttribute('aria-controls'),await visible.getAttribute('id'))
+      assert((await pane.innerText()).includes(f.A.equipment))
+      assert.doesNotMatch(await pane.textContent(),/Organization B|PVC-22-TW-002|SO-B/)
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    }
+    await selectOverview(p,'orders')
+  }
+  async function openOverview(p,area){
+    const tab=Object.keys(overview).find(t=>overview[t].includes(area))
+    assert(tab,area+' is not an Overview feature')
+    await selectOverview(p,tab)
+    await p.click('#task-pane [data-overview-panel='+tab+'] [data-area='+area+']')
+    await p.locator('#work-'+area).waitFor()
+  }
+  async function helpAndManuals(p){
+    if(!await p.isVisible('#support-pane')){
+      const face=p.locator('#work-tabs [data-face=support]')
+      if(await face.isVisible())await face.click()
+      else await p.click('#help')
+    }
+    await p.click('[data-support-mode=help]')
+    await p.locator('#support-help').waitFor()
+    assert.equal(await p.getAttribute('#help','aria-expanded'),'true')
+    assert.equal(await p.locator('#support-pane > section:visible').count(),1)
+    return p.locator('#support-access')
+  }
+  async function checkSupportAccess(p,allowed){
+    const help=await helpAndManuals(p)
+    const keys=await help.locator('[data-help-go]').evaluateAll(bs=>bs.map(b=>b.dataset.helpGo).sort())
+    assert.deepEqual(keys,[...allowed.filter(x=>supportTools.includes(x)),'plc'].sort())
+    if(!allowed.includes('documents')){
+      assert(await help.locator('.support-locked').isVisible())
+      assert.equal(await help.locator('[data-read],[aria-controls=support-manual-links]').count(),0)
+    }
+    return help
+  }
+  async function openSupportTool(p,area){
+    const help=await helpAndManuals(p)
+    await help.locator('[data-help-go='+area+']').click()
+    await p.locator(area==='plc'?'#hmi':'#work-'+area).waitFor()
+    // On a phone the new tool has its own face. On desktop dismiss Support
+    // so the next Overview action is available even with PLC running.
+    if(await p.isVisible('#support-pane'))await p.click('#support-close')
+  }
+  async function checkLive(p,who,role,allowed){
     const chat=(cookie,op,body={},status=200)=>call(cookie,{action:'support-chat',op,...body},status)
     const live=p.locator('#support-live')
     const message='Manuals question from '+role
@@ -111,10 +182,12 @@ try{
     assert(await entry.isVisible())
     assert.equal(await p.locator('header [aria-controls="support-pane"]').count(),1)
     assert.equal(await p.locator('#support-toggle').count(),0)
-    await p.click('#my-support')
+    assert.equal(await p.locator('#my-support').count(),0)
+    await entry.click()
     await p.locator('#support-pane[aria-label="My Support"]').waitFor()
     assert.equal(await entry.getAttribute('aria-expanded'),'true')
-    await p.getByText('AI guide · Website knowledge',{exact:true}).waitFor()
+    assert.equal(await p.locator('.ask-status').count(),0)
+    await p.locator('.ask-privacy').filter({hasText:'AI matches'}).waitFor()
     const question=p.locator('.ask-form textarea')
     await question.fill('Where is the parts list?')
     await question.press('Enter')
@@ -123,7 +196,7 @@ try{
     await response.locator('button').waitFor()
     assert.equal(await response.locator('strong').innerText(),'AI guide')
     assert.match(await response.innerText(),/Service BOM/)
-    const entitled=!!await p.locator('#task-pane [data-area=documents]').count()
+    const entitled=allowed.includes('documents')
     assert.equal(await response.locator('button').innerText(),entitled?'Manuals & Handover':'Check workspace access')
     await p.click('[data-support-mode=live]')
     if(role==='M01'){
@@ -182,13 +255,15 @@ try{
     }
   }
   async function expandShortcuts(p){
-    const toggle=p.locator('[aria-controls="manual-links"]')
+    const help=await helpAndManuals(p)
+    const toggle=help.locator('[aria-controls=support-manual-links]')
     assert.equal(await toggle.getAttribute('aria-expanded'),'false')
-    assert.equal(await p.locator('#task-pane [data-read]:visible').count(),0)
+    assert.equal(await help.locator('[data-read]:visible').count(),0)
     await toggle.click()
     assert.equal(await toggle.getAttribute('aria-expanded'),'true')
-    assert.equal(await p.locator('#task-pane [data-read]:visible').count(),6)
-    assert(await p.locator('#task-pane').isVisible())
+    assert.deepEqual(await help.locator('[data-read]:visible').evaluateAll(bs=>bs.map(b=>b.dataset.read)),shortcuts)
+    assert.equal(await p.locator('#task-pane [data-read]').count(),0)
+    return toggle
   }
   async function exerciseManuals(who,id,phase,allowed,rights){
     const mode=id.startsWith('M')?'staff':'customer'
@@ -206,14 +281,20 @@ try{
       }else assert.equal(result.content,undefined)
     }
     const p=await pageFor(who,390)
-    await checkLive(p,who,id)
-    await p.click('#support-close')
-    await p.locator('#task-pane').waitFor()
+    await checkOverview(p,id,phase,allowed)
+    await checkLive(p,who,id,allowed)
+    await checkSupportAccess(p,allowed)
+    for(const area of supportTools.filter(x=>x!=='documents'&&allowed.includes(x))){
+      await openSupportTool(p,area)
+      assert.equal(await p.locator('#work-strip [aria-selected=true]').getAttribute('data-switch'),area)
+    }
+    await openSupportTool(p,'plc')
+    assert.equal(await p.getAttribute('#exhibit','data-face'),'plc')
     if(allowed.includes('documents')){
       await expandShortcuts(p)
       assert.equal(await p.locator('#work-documents').count(),0)
       for(const file of files.slice(0,5)){
-        await p.click('#task-pane [data-read='+file+']')
+        await p.click('#support-access [data-read='+file+']')
         const d=p.locator('[data-book='+file+'][open]')
         await d.locator('details summary').first().click()
         assert.equal(await d.locator('article:visible').count(),file==='site'?3:4)
@@ -226,13 +307,13 @@ try{
           const [result]=await Promise.all([p.waitForEvent('download'),p.click('[data-file=register]')])
           assert.equal(readFileSync(await result.path(),'utf8').trim().split('\r\n').length,61)
         }
-        await p.click('[data-face=overview]')
+        await p.click('#work-tabs [data-face=support]')
       }
-      await p.click('#task-pane [data-read=bom]')
+      await p.click('#support-access [data-read=bom]')
       await p.fill('.manual-search','SEHT1204')
       await p.getByText('2 matching parts').waitFor()
       assert.equal(await p.locator('[data-library] article').count(),236)
-    }else assert.equal(await p.locator('[data-read],[data-area=documents],[aria-controls=manual-links]').count(),0)
+    }else assert.equal(await p.locator('[data-read],[data-area=documents],[data-help-go=documents],[aria-controls=support-manual-links]').count(),0)
     await p.context().close()
     assert.deepEqual(errors,[])
     console.log('PASS',phase,id,canSave?'read and download':hasView?'read only':id==='M01'?'model preview':'restricted')
@@ -241,7 +322,6 @@ try{
   async function checkProfile(p,id,rights){
     const staff=id.startsWith('M')
     assert.equal(await p.locator('#ws-user,#people,#task-pane :is(#my-setting,#workspace-tag,[data-area=staff],[data-area=account])').count(),0)
-    assert(await p.locator('#task-pane #my-support').isVisible())
     await p.click('#account')
     const profile=p.locator('#profile')
     await profile.waitFor()
@@ -277,32 +357,21 @@ try{
     }
     if(await profile.isVisible())await p.keyboard.press('Escape')
     await profile.waitFor({state:'hidden'})
-    await p.locator('#task-pane [data-area=tasks]').waitFor()
+    await p.locator('#task-pane [data-overview-panel=orders]').waitFor()
   }
   async function checkShared(p,allowed,who,id){
     // Three pinned panels leave room for only one of Overview and its current tool.
-    await checkLive(p,who,id)
+    await checkLive(p,who,id,allowed)
     await p.locator('#work-tabs [data-face=overview]').click()
     assert(await p.locator('#task-pane').isVisible())
     assert(await p.locator('#work-zone').isHidden())
-    await p.click('[data-support-mode=help]')
-    await p.locator('#support-help').waitFor()
-    assert.equal(await p.getAttribute('#help','aria-expanded'),'true')
-    assert.equal(await p.locator('#support-pane > section:visible').count(),1)
-    const help=p.locator('#support-access')
-    const docs=allowed.includes('documents')
-    assert.equal(await help.locator('[data-help-go=documents]').count(),docs?1:0)
-    if(docs){
-      const toggle=help.locator('[aria-controls=support-manual-links]')
-      assert.equal(await toggle.getAttribute('aria-expanded'),'false')
-      await toggle.click()
-      const keys=async root=>root.locator('[data-read]').evaluateAll(els=>els.map(el=>el.dataset.read))
-      assert.deepEqual(await keys(help),await keys(p.locator('#task-pane')))
+    const help=await checkSupportAccess(p,allowed)
+    if(allowed.includes('documents')){
+      await expandShortcuts(p)
       await help.locator('[data-read=maintenance]').click()
       await p.locator('#work-documents [data-book=maintenance][open]').waitFor()
     }else{
-      assert.equal(await help.locator('[data-read]').count(),0)
-      await p.click('#task-pane [data-area=tasks]')
+      await openOverview(p,'tasks')
     }
     assert(await p.locator('#task-pane').isHidden())
     assert(await p.locator('#work-zone').isVisible())
@@ -319,21 +388,20 @@ try{
   async function exercise(who,id,phase,allowed,cells,rights){
     if(manualsOnly)return exerciseManuals(who,id,phase,allowed,rights)
     const p=await pageFor(who)
-    const menu=await p.locator('#task-pane [data-area]').evaluateAll(bs=>bs.map(b=>b.dataset.area))
     const customer=!id.startsWith('M')
-    assert.deepEqual([...menu].sort(),[...allowed].sort(),id+' '+phase)
+    await checkOverview(p,id,phase,allowed)
     await checkProfile(p,id,rights)
     if(customer){
-      const lead=p.locator('.ch-summary')
+      const lead=p.locator('[data-overview-panel=orders] .ch-summary')
       const summary=await lead.innerText()
       assert.match(summary,phase==='post'?/Handover complete/:/42\.5%/)
       assert.doesNotMatch(summary,/65\.00|Private/)
       assert.equal(await p.locator('#work-zone').isVisible(),false)
       assert.equal(await p.locator('#hmi').isVisible(),false)
       assert(await lead.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('#workspace-body').getBoundingClientRect().bottom))
-      assert.equal(await p.locator('.ch-main').getAttribute('data-area'),phase==='post'?'documents':'orders')
-      await p.click('.ch-main')
-      await p.locator(phase==='post'?'#work-documents':'#work-orders').waitFor()
+      assert.equal(await lead.locator('.ch-main').getAttribute('data-area'),'orders')
+      await lead.locator('.ch-main').click()
+      await p.locator('#work-orders').waitFor()
       await p.click('.work-panel:visible .tab-help')
       const guide=p.locator('#work-guide')
       assert.equal(await guide.locator('.ch-steps li').count(),3)
@@ -354,20 +422,17 @@ try{
       await guide.getByText('How do I return to My Overview?',{exact:true}).click()
       await guide.locator('[data-home]').click()
       assert(await p.locator('#work-zone').isHidden())
-      await p.click('[data-manual-help]')
+      await openSupportTool(p,'guide')
       await guide.getByText('How do I use the PLC simulator?',{exact:true}).click()
       await guide.locator('[data-jump=plc]').click()
       await p.locator('#hmi').waitFor()
-      await p.click('.ch-more summary')
     }else{
-      await p.click('[data-manual-help]')
+      await openSupportTool(p,'guide')
       assert.match(await p.locator('#work-guide').innerText(),/staff workspace/)
-      assert.equal(await p.locator('#task-pane [data-read]').count(),allowed.includes('documents')?6:0)
     }
     assert.equal((await p.locator('#task-pane').boundingBox()).width,360)
-    const area=x=>'[data-area="'+x+'"]'
-    await p.click(area('tasks'))
-    if(!customer)await p.click('#plc-toggle')
+    await openOverview(p,'tasks')
+    if(!customer)await openSupportTool(p,'plc')
     await p.selectOption('#hmi-speed','32')
     await p.click('label:has(#hmi-auto-resume)')
     await p.click('#hmi-run')
@@ -379,16 +444,18 @@ try{
     const start=await p.locator('#hmi-clock').textContent()
     await p.click('#hmi-materials')
     for(const x of [...allowed.filter(x=>x!=='tasks'),'orders']){
-      await p.click(area(x))
+      if(supportTools.includes(x))await openSupportTool(p,x)
+      else await openOverview(p,x)
       assert.equal(await p.locator('#work-strip [aria-selected=true]').getAttribute('data-switch'),x)
       if(x==='documents'){
-        await expandShortcuts(p)
-        await p.click('#task-pane [data-read=orientation]')
+        const toggle=await expandShortcuts(p)
+        await p.click('#support-access [data-read=orientation]')
         const book=p.locator('#work-documents [data-book=orientation][open]')
         await book.waitFor()
         await book.locator('details summary').first().click()
-        await p.click('[aria-controls="manual-links"]')
-        assert.equal(await p.locator('#task-pane [data-read]:visible').count(),0)
+        await toggle.click()
+        assert.equal(await p.locator('#support-access [data-read]:visible').count(),0)
+        await p.click('#support-close')
         assert(await book.locator('details[open]').first().isVisible())
         assert.match(await book.innerText(),/Assumption/)
         assert.equal(await p.locator('#work-documents [data-file]').count(),rights.includes(31)?9:0)
@@ -426,13 +493,17 @@ try{
       for(const x of ['overview','work','plc'])await p.click('[data-face='+x+']')
       if(customer){
         await p.click('[data-face=overview]')
-        await p.click('[data-manual-help]')
+        await openSupportTool(p,'guide')
         await p.locator('#work-guide').waitFor()
         await p.click('[data-face=overview]')
-        await p.click('[data-quick-plc]')
+        await openSupportTool(p,'plc')
       }
       await p.locator('#hmi').waitFor()
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      if(customer){
+        await p.click('#work-tabs [data-face=support]')
+        await p.click('#support-close')
+      }
       await p.setViewportSize({width:1440,height:950})
     }
     await p.click('[data-dismiss=tasks]')
@@ -508,7 +579,7 @@ try{
     await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})))
     await updated
   }
-  await page.click('[data-manual-help]')
+  await openSupportTool(page,'guide')
   assert.equal(await page.locator('#work-guide [data-jump=orders]').count(),0)
   await changeMember(f.buyer,restricted,'invite',{phase:'pre',roles:['R08'],deny:[30]})
   await refresh()
@@ -517,22 +588,29 @@ try{
   assert.equal(await page.locator('[data-area=documents],.ch-summary').count(),0)
   await changeMember(restricted,restricted,'accept')
   await refresh()
-  await page.click('[data-manual-access]')
-  await page.getByText(/Your current role cannot view documents/).waitFor()
-  assert.equal(await page.locator('[data-area=documents],[data-jump=documents]').count(),0)
+  const restrictedHelp=await helpAndManuals(page)
+  await restrictedHelp.locator('.support-locked').waitFor()
+  assert.equal(await page.locator('[data-area=documents],[data-jump=documents],[data-help-go=documents],[data-read]').count(),0)
+  await call(restricted.cookie,{action:'portal-handover',mode:'customer',scope:f.A.scope,file:'maintenance'},403)
   await changeMember(f.buyer,restricted,'assign',{phase:'pre',roles:['R08']})
   await refresh()
-  await page.click('[data-area=documents]')
+  await restrictedHelp.locator('[data-help-go=documents]').click()
   await page.locator('#work-documents').waitFor()
-  await page.click('#help')
+  await expandShortcuts(page)
+  await page.click('[data-support-mode=ask]')
+  await page.getByRole('button',{name:'Where are my equipment manuals?'}).click()
+  const shortcut=page.locator('.ask-log button')
+  await shortcut.filter({hasText:'Manuals & Handover'}).waitFor()
   await page.click('[data-support-mode=help]')
-  await page.locator('#support-access [data-help-go=documents]').waitFor()
-  await page.click('[aria-controls=support-manual-links]')
-  assert.equal(await page.locator('#support-access [data-read]:visible').count(),6)
   await changeMember(f.buyer,restricted,'assign',{phase:'pre',roles:['R08'],deny:[30]})
   await refresh()
   await page.locator('#work-documents').waitFor({state:'detached'})
-  assert.equal(await page.locator('[data-switch=documents],[data-jump=documents],[data-help-go=documents],[aria-controls=manual-links],[data-read]').count(),0)
+  await page.click('[data-support-mode=ask]')
+  await shortcut.filter({hasText:'Check workspace access'}).click()
+  await page.locator('#work-guide').waitFor()
+  await page.click('[data-support-mode=help]')
+  await restrictedHelp.locator('.support-locked').waitFor()
+  assert.equal(await page.locator('[data-switch=documents],[data-jump=documents],[data-help-go=documents],[aria-controls=support-manual-links],[data-read]').count(),0)
   await page.click('#support-close')
   await call(restricted.cookie,{action:'portal-handover',mode:'customer',scope:f.A.scope,file:'maintenance'},403)
   await changeMember(f.buyer,restricted,'revoke')
@@ -541,6 +619,29 @@ try{
   assert.doesNotMatch(await page.locator('#work-panels').textContent(),/SO-2027|PVC-22|42\.50%/)
   await page.context().close()
   console.log('PASS unassigned, invitation, denied manuals, grant, removal and revocation')
+  // A separate reader has two assignments. Switching tabs preserves the selector,
+  // while selecting a different assignment must replace the order in the open tool.
+  const dual=await f.reader(f.C)
+  await f.B.grant(dual.customer)
+  const multi=await pageFor(dual,manualsOnly?390:1440)
+  const picker=multi.locator('#workspace-scope')
+  assert.deepEqual((await picker.locator('option').evaluateAll(els=>els.map(e=>e.value))).sort(),[f.B.scope,f.C.scope].sort())
+  const [current,other]=await picker.inputValue()===f.C.scope?[f.C,f.B]:[f.B,f.C]
+  await openOverview(multi,'orders')
+  assert.equal(await multi.locator('#work-orders .ch-number').innerText(),current.order)
+  if(manualsOnly)await multi.click('#work-tabs [data-face=overview]')
+  for(const tab of ['tasks','updates']){
+    await selectOverview(multi,tab)
+    assert(await picker.isVisible())
+    assert.equal(await picker.inputValue(),current.scope)
+  }
+  await picker.selectOption(other.scope)
+  await multi.locator('#task-pane [data-overview-panel=orders] .ch-order strong').filter({hasText:other.order}).waitFor()
+  assert.equal(await picker.inputValue(),other.scope)
+  assert.equal(await multi.locator('#work-orders .ch-number').textContent(),other.order)
+  assert(!(await multi.locator('#work-panels').textContent()).includes(current.order))
+  await multi.context().close()
+  console.log('PASS assignment preserved across Overview tabs, refreshed after scope change')
   await verify('pre')
   const source=await f.A.source('CS06',{switched:true,sat:'test SAT',s035:'test handover',ms04:'MS04',p21:'P21',g08:'G08'})
   let revision=0
@@ -553,7 +654,7 @@ try{
   assert.deepEqual(supportCounts,{desk:2,requester:48})
   assert.equal((await f.db.query('SELECT 1 FROM pv_support_rooms')).rows.length,0)
   console.log('PASS 50 My Support roles: 2 M01 desk workflows, 48 requester chats, 240 denied staff actions')
-  console.log(manualsOnly?'PASS 50 mobile manual views and file access checks':'PASS 50 workspaces, 2970 permissions, order isolation, tabs and PLC state')
+  console.log(manualsOnly?'PASS 50 mobile workspaces, Overview tabs, Support, manuals and file access checks':'PASS 50 workspaces, 2970 permissions, order isolation, tabs and PLC state')
 }finally{
   await browser.close()
   await f.db.close()

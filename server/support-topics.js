@@ -188,8 +188,8 @@ export const topics = [
   },
   {
     key: 'workspace', action: 'guide',
-    en: 'Open My Overview from the account menu. Check the selected site and equipment, then choose a task or document to open it in a tab. On a desktop, PLC Monitor and Support can stay open beside the workspace. Use Help & manuals for the Workspace guide.',
-    zh: '從帳號選單開啟 My Overview，確認廠區與設備，再選任務或文件，以分頁開啟。桌面版可在工作區旁保留 PLC Monitor 和 Support。需要導覽時，請在 Help & manuals 選 Workspace guide。',
+    en: 'Open My Overview from the account menu. Select your site and equipment, then use Orders, My Tasks or Updates. For manuals and the Workspace guide, select the question mark at the top right and choose Help & manuals.',
+    zh: '從帳號選單開啟 My Overview，選擇廠區與設備後，可切換 Orders、My Tasks 或 Updates。若要查閱手冊或 Workspace guide，請點右上角的問號，再選 Help & manuals。',
     examples: [
       'Where is my main workspace with the selected site, equipment and documents?',
       'How do I get back to My Overview and open my work in tabs?',
@@ -229,8 +229,8 @@ export const topics = [
   },
   {
     key: 'members', action: 'organization',
-    en: 'If you manage customer members, select the equipment in My Overview. Open More tools, Members & access, then Manage members & permissions. Choose a verified contact to invite or edit. Invitations appear in the portal for the member to accept.',
-    zh: '有客戶成員管理權限時，先在 My Overview 選設備，再依序開啟 More tools、Members & access、Manage members & permissions。選擇已驗證的聯絡人進行邀請或編輯。受邀者需在平台接受邀請。',
+    en: 'If you manage customer members, select the equipment in My Overview. In Orders, choose Members & access, then Manage members & permissions. Choose a verified contact to invite or edit. Invitations appear in the portal for the member to accept.',
+    zh: '有客戶成員管理權限時，先在 My Overview 選設備，再依序開啟 Orders、Members & access、Manage members & permissions。選擇已驗證的聯絡人進行邀請或編輯。受邀者需在平台接受邀請。',
     examples: [
       'invite plant users', 'invite a supervisor', 'buyer admin invite plant supervisor', '邀請廠長', '邀請客戶管理員',
       'Where can a customer administrator invite a colleague to access our equipment?',
@@ -271,8 +271,8 @@ export const topics = [
   },
   {
     key: 'orders', action: 'orders',
-    en: 'In My Overview, select the site and equipment. Choose Track my order before handover or Order details afterward. The customer view shows published updates for that assignment. Check whether the delivery date is marked Estimated or Confirmed.',
-    zh: '在 My Overview 選擇廠區與設備。交機前選 Track my order，交機後選 Order details。客戶只能看到該指派範圍內已發布的進度。交期請留意 Estimated（預估）或 Confirmed（已確認）標示。',
+    en: 'In My Overview, select the site and equipment. In Orders, choose Track my order before handover or Order details afterward. The customer view shows published updates for that assignment. Check whether the delivery date is marked Estimated or Confirmed.',
+    zh: '在 My Overview 選擇廠區與設備。開啟 Orders，交機前選 Track my order，交機後選 Order details。客戶只能看到該指派範圍內已發布的進度。交期請留意 Estimated（預估）或 Confirmed（已確認）標示。',
     examples: [
       'Where can I see the latest published progress on my equipment order?',
       'How do I track my order before the equipment is handed over?',
@@ -312,8 +312,8 @@ export const topics = [
   },
   {
     key: 'manuals', action: 'documents',
-    en: 'After signing in, select your equipment in My Overview. Open Help & manuals and choose Manuals & Handover. Expand a title, then a chapter. The arrow beside the library shows available shortcuts. Viewing and downloading require separate permissions.',
-    zh: '登入後在 My Overview 選擇設備，開啟 Help & manuals，再選 Manuals & Handover。點書名後展開章節。書庫旁的箭頭可展開可用的快捷入口。檢視與下載需要不同權限。',
+    en: 'After signing in, select your equipment in My Overview. Select the question mark at the top right to open My Support. Choose Help & manuals, then Manuals & Handover. Expand a title, then a chapter. The arrow beside the library shows available shortcuts. Viewing and downloading require separate permissions.',
+    zh: '登入後在 My Overview 選擇設備，點右上角問號開啟 My Support，選 Help & manuals，再選 Manuals & Handover。點書名後展開章節。書庫旁的箭頭可展開可用的快捷入口。檢視與下載需要不同權限。',
     examples: [
       'Where is the equipment manual library after I sign in?',
       'How do I find a particular chapter in the user manual?',
@@ -432,8 +432,8 @@ export const topics = [
   },
   {
     key: 'reception', action: 'live',
-    en: 'With an active M01 platform role, open My Support and select Live chat. Choose Available to receive requests, then Accept to take a conversation. Queue returns to the list. Go offline stops new requests and lets you finish active chats.',
-    zh: '具備有效 M01 平台角色時，開啟 My Support 並選 Live chat。點 Available 開始接待，點 Accept 接手對話。選 Queue 返回清單。Go offline 會停止接收新請求，仍可完成現有對話。',
+    en: 'As M01, select the question mark at the top right to open My Support, then choose Live chat. Choose Available to receive requests, then Accept to take a conversation. Queue returns to the list. Go offline stops new requests and lets you finish active chats.',
+    zh: '具備有效 M01 平台角色時，點右上角問號開啟 My Support，再選 Live chat。點 Available 開始接待，點 Accept 接手對話。選 Queue 返回清單。Go offline 會停止接收新請求，仍可完成現有對話。',
     examples: [
       'As a support agent, where do I go available to receive live chats?',
       'How can staff accept a waiting customer conversation from the chat queue?',
@@ -452,8 +452,8 @@ export const topics = [
   },
   {
     key: 'chat', action: 'live',
-    en: 'Open Support, or My Support after signing in, and choose Live chat. If the team is available, type a question and select Send. Wait for a team member to accept the chat. Keep passwords, personal information and confidential details out of your message.',
-    zh: '開啟 Support，登入後則開啟 My Support，選 Live chat。若團隊在線，輸入問題後點 Send，等待同仁接待。訊息中請勿填入密碼、個資或機密內容。',
+    en: 'Select the question mark at the top right, then choose Live chat. If the team is available, type a question and select Send. Wait for a team member to accept the chat. Keep passwords, personal information and confidential details out of your message.',
+    zh: '點右上角的問號，再選 Live chat。若團隊在線，輸入問題後點 Send，等待同仁接待。訊息中請勿填入密碼、個資或機密內容。',
     examples: [
       'open chat', 'chat with team', 'start a live conversation', '開始線上諮詢', '開始線上對談', '線上聊天', '線上找同仁聊天', '和你們的同仁聊一下', '轉接真人服務',
       'Where can I start a live chat to ask the support team a question?',

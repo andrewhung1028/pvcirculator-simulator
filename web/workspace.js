@@ -128,11 +128,33 @@ export function workspace({mobile,refresh,closeSide,profile,help,showSide,releas
   small.onclick=()=>{setTasks('mini');dock.focus()}
   dock.onclick=()=>setTasks('open')
   $('task-close').onclick=()=>{setTasks('closed');avatar.focus()}
-  function setManualLinks(expanded){
-    const toggle=list.querySelector('[aria-controls="manual-links"]')
-    if(!toggle)return
-    toggle.setAttribute('aria-expanded',String(expanded))
-    $('manual-links').hidden=!expanded
+  const overviewNav=$('overview-nav')
+  const overviewTabs=[...overviewNav.querySelectorAll('[data-overview-tab]')]
+  let category='orders'
+  function selectCategory(key,focus=false){
+    const changed=key!==category
+    category=key
+    for(const tab of overviewTabs){
+      const selected=tab.dataset.overviewTab===key
+      tab.setAttribute('aria-selected',String(selected))
+      tab.tabIndex=selected?0:-1
+      const page=$(tab.getAttribute('aria-controls'))
+      if(page)page.hidden=!selected
+      if(selected&&focus)tab.focus({preventScroll:true})
+    }
+    if(changed)$('workspace-body').scrollTop=0
+  }
+  overviewNav.onclick=e=>{
+    const tab=e.target.closest('[data-overview-tab]')
+    if(tab)selectCategory(tab.dataset.overviewTab)
+  }
+  overviewNav.onkeydown=e=>{
+    const i=overviewTabs.indexOf(e.target),n=overviewTabs.length
+    if(i<0)return
+    const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key]
+    if(next===undefined)return
+    e.preventDefault()
+    selectCategory(overviewTabs[next].dataset.overviewTab,true)
   }
   function menu(switched){
     const {orders,order:o,staff}=data
@@ -143,37 +165,13 @@ export function workspace({mobile,refresh,closeSide,profile,help,showSide,releas
       orders.map(x=>'<option value="'+esc(x.id)+'" '+(scope===x.id?'selected':'')+'>'+esc([x.organization,x.site,x.order_ref,x.equipment,x.audience].join(' · '))+'</option>').join('')+'</select>':''
     const picker='<div class="ws-scope" title="'+esc(label)+'">'+icon(o?'box':'shield',20)+'<div>'+region+'</div>'+
       (select?icon('down',16)+select:'')+'</div>'
-    const moreOpen=list.querySelector('.ch-more')?.open
-    const manualsOpen=!switched&&$('manual-links')?.hidden===false
     pane.classList.add('customer-home')
-    pane.querySelector('[data-manual-help]')?.remove()
-    {
-      const head=pane.querySelector('.task-tools')
-      head.insertAdjacentHTML('afterbegin','<button data-area="guide" data-manual-help>'+icon('help',17)+'Help &amp; Guide</button>')
-    }
-    list.innerHTML=(staff?staffHome(data,items,picker):home(data,items,picker,select))+
-      '<button id="my-support" aria-controls="support-pane">'+icon('support',19)+'My Support'+icon('next',16)+'</button>'
-    $('my-support').onclick=()=>support.open()
-    const more=list.querySelector('.ch-more')
-    if(more&&moreOpen)more.open=true
-    if(manualsOpen)setManualLinks(true)
+    list.innerHTML=staff?staffHome(data,items,picker):home(data,items,picker,select)
+    const pending=item('tasks')?.pending||0
+    $('overview-pending').textContent=pending?String(pending):''
+    $('overview-pending').hidden=!pending
+    selectCategory(switched?'orders':category)
   }
-  pane.addEventListener('click',e=>{
-    const toggle=e.target.closest('[aria-controls="manual-links"]')
-    if(toggle)return setManualLinks(toggle.getAttribute('aria-expanded')!=='true')
-    const book=e.target.closest('[data-read]')
-    if(book&&item('documents')){
-      open('documents')
-      readBook(panel('documents').querySelector('[data-library]'),book.dataset.read)
-    }
-    if(e.target.closest('[data-quick-plc]'))open('plc')
-    if(e.target.closest('[data-manual-access]')){
-      open('guide')
-      const target=$('work-guide').querySelector('details')
-      target.open=true
-      target.scrollIntoView({block:'nearest'})
-    }
-  })
   function paint(){
     for(const button of pane.querySelectorAll('[data-area]')){
       const id=button.dataset.area
@@ -250,7 +248,8 @@ export function workspace({mobile,refresh,closeSide,profile,help,showSide,releas
     if(!item(id))return
     paint()
     const next=current?strip.querySelector('[aria-selected=true]'):pane.querySelector('[data-area="'+id+'"]')
-    next?.focus({preventScroll:true})
+    if(next?.getClientRects().length)next.focus({preventScroll:true})
+    else overviewNav.querySelector('[aria-selected=true]')?.focus({preventScroll:true})
   }
   function minimize(){hiddenZone=true;face='overview';paint()}
   pane.onclick=e=>{const b=e.target.closest('[data-area]');if(b)open(b.dataset.area)}
@@ -306,7 +305,9 @@ export function workspace({mobile,refresh,closeSide,profile,help,showSide,releas
     busy=loggedIn=false
     data=null;items=[];version=''
     for(const el of [list,tabs,strip])el.replaceChildren()
-    pane.querySelector('[data-manual-help]')?.remove()
+    $('overview-pending').textContent=''
+    $('overview-pending').hidden=true
+    if(reset)selectCategory('orders')
     pane.classList.remove('customer-home')
     panels.replaceChildren()
     $('pane-sub').textContent=''

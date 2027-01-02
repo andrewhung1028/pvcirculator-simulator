@@ -24,8 +24,7 @@ export function supportPanel({root,display,help,choose}){
   const ai=assistant($('support-ask'),{has,go(id,book){
     if(id==='help'||id==='live')select(id)
     else if(id==='signin')$('account').click()
-    else if(id==='plc'){if($('hmi').hidden)$('plc-toggle').click();else choose('plc')}
-    else if(has(id))choose(id,book)
+    else if(id==='plc'||has(id))choose(id,id==='documents'?book:undefined)
   }})
   function access(){
     // Only list navigation the current workspace grants. Document reads still go through the server.
@@ -40,7 +39,10 @@ export function supportPanel({root,display,help,choose}){
       (has('documents')?manualLinks(action('documents','Manuals & Handover',pack?label:'Check document availability','folder'),pack,'support-manual-links'):
         info?'<p class="support-locked">'+icon('lock',16)+'<span>'+(order?'Manuals are unavailable for this assignment. Ask your administrator about document access.':'No equipment is assigned to this account.')+'</span></p>':
           ($('account').hidden?'':action('signin','Sign in for equipment manuals','Customers and staff','lock')))+
-      (has('guide')?action('guide','Workspace guide','Tasks, access and navigation','help'):'')
+      (has('guide')?action('guide','Workspace guide','Tasks, access and navigation','help'):'')+
+      (has('training')?action('training','Training','View your training permissions','training'):'')+
+      (has('support')?action('support','Technical Support','View your service permissions','support'):'')+
+      action('plc','PLC simulator','Practice with a simulated line','plc')
   }
   function select(next){
     mode=next
@@ -69,7 +71,6 @@ export function supportPanel({root,display,help,choose}){
   function sync(){
     const on=shown&&active
     trigger.setAttribute('aria-expanded',String(on))
-    $('my-support')?.setAttribute('aria-expanded',String(on))
     live.visible(on&&mode==='live')
     if(on&&mode==='ask')ai.show()
   }
@@ -106,7 +107,7 @@ export function supportPanel({root,display,help,choose}){
       button.setAttribute('aria-expanded',String(!links.hidden))
     }else if(button.dataset.read&&has('documents'))choose('documents',button.dataset.read)
     else if(button.dataset.helpGo==='signin')$('account').click()
-    else if(has(button.dataset.helpGo))choose(button.dataset.helpGo)
+    else if(button.dataset.helpGo==='plc'||has(button.dataset.helpGo))choose(button.dataset.helpGo)
   }
   function reset(){
     ai.reset()
@@ -118,7 +119,6 @@ export function supportPanel({root,display,help,choose}){
   }
   addEventListener('pagehide',reset)
   return {
-    open,
     visible(value){if(active!==value){active=value;sync()}},
     clear(full){
       if(full&&identity){
@@ -148,6 +148,7 @@ export function supportPanel({root,display,help,choose}){
         if(keep)guide.querySelector('[aria-controls="support-manual-links"]')?.click()
       }
       if(switched)ai.reset()
+      else ai.refreshAccess()
       sync()
     }
   }
